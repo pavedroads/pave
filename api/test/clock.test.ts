@@ -97,6 +97,8 @@ test('Somebody deletes a record, or changes a line: that night Security hears, a
   await nightly(pave, bucket)
   await Promise.all(pave.steps.busy.values())
   assert.match(w.github.repo('clusters').issues[0]!.body, new RegExp(`Security has to look[^]*${two} is missing`))
+  store.over(`${one}/000001.json`, store.objects.get(`${one}/000001.json`)!)
+  assert.ok((await compare(pave, bucket)).includes(`${one}, line 1: somebody wrote over the copy outside. The first text is still there, below the new one`), 'also when the new text is the same: ours may have been changed first')
   store.objects.delete(`${three}/000001.json`)
   assert.ok((await compare(pave, bucket)).includes(`${three}, line 1: the copy outside does not have it any more`), 'and the other way round')
 })
