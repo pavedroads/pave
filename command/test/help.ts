@@ -1,5 +1,6 @@
 // Starts the real command, as a person does, against the stand-in. Nothing here touches the keys, folders or browser of whoever runs the tests.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -10,6 +11,9 @@ import { StandIn } from './stand-in.ts'
 export type Ran = { exit: number, out: string, err: string, page?: string }
 // PAVE_FILE=dist/pave-linux-x64 runs the same tests with the one file that people install.
 const [program, first] = process.env.PAVE_FILE ? [resolve(process.env.PAVE_FILE), []] : [process.execPath, [join(import.meta.dirname, '..', 'main.ts')]]
+
+/** `script` makes a real terminal. */
+export const terminal = process.platform === 'linux' && spawnSync('script', ['--version']).status === 0
 
 /** A folder, a platform and a command of one test. */
 export async function platform(t: TestContext) {
@@ -54,7 +58,23 @@ export async function platform(t: TestContext) {
       for (const pipe of [child.stdout, child.stderr]) pipe.on('data', part => { out += part; if (word.test(out)) done() })
       void ended.then(() => failed(new Error(`it ended before: ${out}`)))
     })
-    return { said: () => out, stop: async () => { child.kill('SIGINT'); return ended } }
+    return { said: () => out, stop: async () => { child.kill('SIGINT'); return ended }, kill: async () => { child.kill('SIGKILL'); await once(child, 'exit') } }
   }
-  return { it, folder, env, pave, until, write: (path: string, text: string) => { mkdirSync(join(folder, path, '..'), { recursive: true }); writeFileSync(join(folder, path), text) } }
+  /** At a terminal: after each word on the screen somebody types the next thing, or pastes it in several pieces. `behind` runs in the same shell afterwards. */
+  const atTerminal = (typed: string, answers: [RegExp, ...string[]][], { behind = '', more = {} }: { behind?: string, more?: Record<string, string> } = {}) => new Promise<{ exit: number, screen: string }>((done, failed) => {
+    const quoted = [program, ...first].map(word => `'${word}'`).join(' ')
+    const child = spawn('script', ['-qefc', `trap : INT; ${quoted} ${typed}; ended=$?; ${behind || ':'}; exit $ended`, '/dev/null'], { cwd: folder, env: { ...env, TERM: 'xterm', ...more } as NodeJS.ProcessEnv })
+    let screen = '', from = 0
+    child.stdout.on('data', async part => {
+      screen += part
+      const found = answers[0]?.[0].exec(screen.slice(from))
+      if (!found) return
+      const [, ...pieces] = answers.shift()!
+      from = screen.length
+      for (const piece of pieces) { child.stdin.write(piece); await new Promise(next => setTimeout(next, 5)) }
+    })
+    child.stdin.on('error', () => {})
+    child.on('error', failed).on('close', code => done({ exit: code ?? 1, screen: screen.replace(/\r/g, '') }))
+  })
+  return { it, folder, env, pave, until, atTerminal, write: (path: string, text: string) => { mkdirSync(join(folder, path, '..'), { recursive: true }); writeFileSync(join(folder, path), text) } }
 }

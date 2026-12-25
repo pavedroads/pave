@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { platform } from './help.ts'
+import { platform, terminal } from './help.ts'
+import { soon } from './words.ts'
 import { step } from '../follow.ts'
 
 test('Leila asks', async t => {
@@ -99,12 +100,38 @@ test('A release Leila did not ask for', async t => {
 test('An ask for an exception and for a partner carry all that Security needs', async t => {
   const { it, pave } = await platform(t)
   await pave('login')
-  assert.equal((await pave('exception request SEC-04 --app payouts --reason "The new library breaks our file" --protects "Nobody can call the job" --until 2027-01-20')).exit, 10)
-  assert.deepEqual(it.asked.at(-1)!.body, { rule: 'SEC-04', app: 'payouts', reason: 'The new library breaks our file', protects: 'Nobody can call the job', ends: '2027-01-20' })
+  assert.equal((await pave(`exception request SEC-04 --app payouts --reason "The new library breaks our file" --protects "Nobody can call the job" --until ${soon}`)).exit, 10)
+  assert.deepEqual(it.asked.at(-1)!.body, { rule: 'SEC-04', app: 'payouts', reason: 'The new library breaks our file', protects: 'Nobody can call the job', ends: soon })
   const ran = await pave('partner request identity-check --app merchant-app --reason "Check a business is real" --sends "name, address, company number"')
   assert.match(ran.out, /^Sent to Security as P-17\./)
   assert.deepEqual(it.asked.at(-1)!.body, { partner: 'identity-check', app: 'merchant-app', reason: 'Check a business is real', sends: ['name', 'address', 'company-number'] })
   assert.match((await pave('exception request SEC-04 --app payouts --reason x --protects y --until tomorrow')).err, /tomorrow is not a day/)
+})
+
+test('Whoever asked looks again at the ask itself, because pave todo shows only what waits for them', async t => {
+  const { pave } = await platform(t)
+  await pave('login')
+  assert.match((await pave(`exception request SEC-04 --app payouts --reason x --protects y --until ${soon}`)).out, /Look again: pave why E-9$/)
+  assert.match((await pave('partner request identity-check --app merchant-app --reason x --sends name')).out, /Look again: pave why P-17$/)
+})
+
+const isNew = () => ({ status: 400, body: { message: 'new-bank is new. Say what it does for us, and its address in each environment.', page: 'https://pavedroads.dev/paths/connect-a-partner/' } })
+const whole = { partner: 'new-bank', app: 'payouts', reason: 'A second bank', sends: ['amount'], purpose: 'Pays businesses out', addresses: { staging: ['test.bank.example'], production: ['api.bank.example'] } }
+test('A partner that nobody knows yet: at a terminal it asks for the two things that Security wants to know', { skip: !terminal && 'needs a terminal from `script`', timeout: 20_000 }, async t => {
+  const { it, pave, atTerminal } = await platform(t)
+  await pave('login')
+  it.says['POST /v1/partners?plan=yes'] = isNew
+  const typed = 'partner request new-bank --app payouts --reason "A second bank" --sends amount'
+  const { exit, screen } = await atTerminal(typed, [[/What do they do for us\?/, 'Pays businesses out\r'], [/Where do we reach them\?.*:/, 'staging=test.bank.example, production=api.bank.example\r']])
+  assert.equal(exit, 10, screen)
+  assert.match(screen, /new-bank is new here, so Security wants to know two things more\.\n/)
+  assert.deepEqual(it.asked.at(-1)!.body, whole)
+
+  // A script gives both as flags, and hears it when they are missing.
+  assert.equal((await pave(`${typed} --purpose "Pays businesses out" --address staging=test.bank.example --address production=api.bank.example`)).exit, 10)
+  assert.deepEqual(it.asked.at(-1)!.body, whole)
+  it.says['POST /v1/partners'] = isNew
+  assert.deepEqual((({ exit, err }) => [exit, err])(await pave(typed)), [3, 'new-bank is new. Say what it does for us, and its address in each environment.\nAdd --purpose "…" and --address staging=…'])
 })
 
 test('Sofia says no', async t => {

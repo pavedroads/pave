@@ -68,6 +68,8 @@ It knows every command and flag, and the names of the apps that you saw last.
 
 In the key store of your system: the keychain on a Mac, the keyring on a Linux desktop. Where there is none, as over SSH, it is a file in `~/.config/pave` that only you can read. `pave logout` takes it away. A sign-in on another computer stays until it ends there.
 
+Each platform has a sign-in of its own. When `PAVE_ADDRESS` names another one, such as a stand-in, you sign in there too, and it never sees the sign-in of the first.
+
 ## In a script
 
 `--json` prints the answer of Pave as it is. It asks nothing, and shows no colours. The number at the end says how it went, so a script can act on it:

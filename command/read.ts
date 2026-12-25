@@ -66,7 +66,7 @@ function find(words: string[]): { command?: Command, rest: string[] } {
 /** "pave create app refunds", "pave refunds status" and "pave deploy refunds" are easy to guess. */
 function guess(first: string, second: string): string | undefined {
   const verb = meant(first, commands.map(c => c.words.split(' ')[1]).filter(Boolean))
-  const same = commands.filter(c => c.words.split(' ')[1] === verb)
+  const same = verb ? commands.filter(c => c.words.split(' ')[1] === verb) : []
   const right = same.find(c => c.words.startsWith(`${second} `)) ?? commands.find(c => c.words === `app ${second}`) ?? same[0]
   return right && `pave ${right.words}`
 }
@@ -87,7 +87,7 @@ export function read(typed: string[]): Typed & { topic?: string } {
     else given.push([name, undefined])
   }
   const has = (name: string) => given.some(([n]) => n === name)
-  const help = has('help') || words[0] === 'help', version = has('version')
+  const help = has('help') || words[0] === 'help', version = has('version') || words[0] === 'version'
   const json = has('json') || given.some(([n, v]) => n === 'output' && v === 'json')
   if (version) return { args: {}, flags, help, version, json }
   const { command, rest } = find(words)
@@ -107,7 +107,7 @@ export function read(typed: string[]): Typed & { topic?: string } {
       const hint = meant(value!, [...flag.words])
       throw yours(`--${flag.name}: ${value} does not exist.${hint ? ` Did you mean ${hint}?` : ''}`, `Use ${flag.words.join(', ')}.`, no('not-a-word'))
     }
-    flags[flag.name] = value ?? 'yes'
+    flags[flag.name] = flag.many && flags[flag.name] ? `${flags[flag.name]}, ${value}` : value ?? 'yes'
   }
   const wanted = command.args ?? [], args: Record<string, string> = {}
   rest.forEach((word, k) => {
