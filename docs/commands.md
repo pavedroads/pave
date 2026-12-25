@@ -75,7 +75,7 @@ pave app run
 
 ### pave app check
 
-Will it pass, and what will change? The same check that the pull request runs. It reads app.yaml in this folder and changes nothing.
+Will it pass, and what will change? It reads app.yaml in this folder by the same rules as the pull request, and changes nothing. The pull request also reads the other files: stand-ins, tests, links, and whether something private is in them.
 
 ```sh
 pave app check
@@ -119,7 +119,7 @@ pave app logs refunds --env staging --since 15m --text error
 
 | | |
 |---|---|
-| `app` | the app. Leave it out in its own folder |
+| `app` | the app, or one part of it: payouts/payout-file |
 | `--env PLACE` | which place. Without it: production, or the last place where it runs. One of: development, staging, production |
 | `--component NAME` | only this one |
 | `--since TIME` | such as 15m, 2h or 1d. Without it: the last hour |

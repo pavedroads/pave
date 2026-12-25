@@ -109,7 +109,7 @@ See whether both fit together, and what our rules say:
 $ npm ci
 $ npm test
 $ pave app check
-No rule says no. The pull request runs the same check.
+No rule says no. The pull request asks the same of app.yaml, and reads the other files too.
 ```
 
 ## 6. Let somebody read it

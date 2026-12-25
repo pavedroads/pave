@@ -6,6 +6,7 @@ import { appName } from '../app-file.ts'
 import type { Input, Output } from '../commands.ts'
 import { End, no, yours } from '../ends.ts'
 import { acceptedLines, facts, follow, type RunRecord } from '../follow.ts'
+import { readable } from '../lines.ts'
 import { change, get, type Accepted } from '../pave.ts'
 import { line, need, yes } from '../questions.ts'
 import { bold, clock, columns, day, dim, green, pounds, red, title, took, yellow } from '../say.ts'
@@ -69,12 +70,13 @@ export async function create(input: Input): Promise<Output> {
     copied ||= /repository ready/.test(text) && copy(name)
     say(copied && /repository ready/.test(text) ? `${text}, and copied to ./${name}` : text)
   })
-  const address = facts(record).address ?? said.address ?? appAddress(name, 'development')
+  // A job opens no door, so there is no address to look at. Its lines say what it did.
+  const address = facts(record).address ?? said.address
   const ended = record.entries.at(-1), asked = Date.parse(record.asked.at)
   return {
     body: record,
     lines: [
-      `Running in development after ${took((ended ? Date.parse(ended.at) : start) - asked)}`, bold(address), '',
+      `Running in development after ${took((ended ? Date.parse(ended.at) : start) - asked)}`, address ? bold(address) : `Its lines: ${bold(`pave app logs ${name}`)}`, '',
       `Next: ${copied ? `cd ${name} && ` : ''}pave app check`,
       dim(`Its page: pave app open ${name}. When customers may have it: pave release promote ${name}`),
     ],
@@ -154,10 +156,10 @@ export function statusLines(app: Status): string[] {
 
 type Line = { at: string, component?: string, text: string }
 export async function logs({ args, flags }: Input): Promise<Output> {
-  const name = appName(args.app, 'pave app logs payouts')
-  const ask = new URLSearchParams(Object.entries({ environment: flags.env, component: flags.component, since: flags.since, text: flags.text }).filter((pair): pair is [string, string] => !!pair[1]))
+  const { app: name, component = flags.component } = parted(args.app, 'pave app logs payouts')
+  const ask = new URLSearchParams(Object.entries({ environment: flags.env, component, since: flags.since, text: flags.text }).filter((pair): pair is [string, string] => !!pair[1]))
   const said = await get<{ lines: Line[], hidden?: string }>(`/v1/apps/${name}/logs${ask.size ? `?${ask}` : ''}`)
-  const rows = said.lines.map(l => [dim(clock(l.at)), l.component ?? '', l.text])
+  const rows = said.lines.map(l => [dim(clock(l.at)), l.component ?? '', readable(l.text, { trace: true })])
   return { body: said, lines: rows.length ? [...columns(rows), dim(said.hidden ?? 'names and accounts are hidden')] : ['No lines in this time. Look further back: --since 1d'] }
 }
 

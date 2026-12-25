@@ -13,7 +13,8 @@ import { build, dockerfileOf, start, startCommand, type Running } from '../run/p
 import { endPrograms, writeDown } from '../run/leftovers.ts'
 import * as stores from '../run/stores.ts'
 import { adding, callers, cluster, forOurPeople, personLine, play } from '../run/ways.ts'
-import { bold, dim, green, list, plain, red } from '../say.ts'
+import { bold, dim, green, list } from '../say.ts'
+import { readable } from '../lines.ts'
 import { signedIn } from '../sign-in.ts'
 
 type Ends = (() => unknown)[]
@@ -153,14 +154,4 @@ async function well(port: number, it: Running, over: () => boolean): Promise<boo
     await new Promise(done => setTimeout(done, 200))
   }
   throw onLaptop(`${it.name} did not answer at /health within a minute.`, 'Its lines above say why. Our clusters ask the same address before anybody is sent to a new version.')
-}
-
-/** The lines of our starter code are JSON. A person reads: call, method GET, route /refunds/:id, status 200, ms 3. The port is the one behind ours, so nobody needs it. */
-export function readable(line: string): string {
-  let said: Record<string, unknown>
-  try { said = JSON.parse(line) } catch { return line }
-  if (typeof said?.event !== 'string') return line
-  const { event, level, time: _time, component: _component, trace: _trace, span: _span, port: _port, ...rest } = said
-  const text = plain([event, ...Object.entries(rest).map(([name, value]) => `${name} ${value}`)].join(', '))
-  return level === 'error' ? red(text) : text
 }

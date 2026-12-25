@@ -59,6 +59,9 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
   await w.until('the tag', () => page(w, 'v1.1.0').draft === false)
   assert.deepEqual([w.github.repo('refunds').refs.get('tags/v1.1.0'), page(w, 'v1.1.0').prerelease], [next.commit, true], 'the tag stands on what was built')
 
+  // The release program still speaks of the version before. Nobody wants to hear that now.
+  w.kube.state('refunds', 'production', {}, 'v1.0.0 was healthy for ten minutes. It is open now')
+  await w.until('the first words are about this version', async () => (await program.pave.steps.waitsFor(record))?.for === 'v1.1.0 starts in production')
   w.deploy()
   for (const [step, share] of [['ten', 10], ['fifty', 50], ['all', 100]] as const) {
     w.kube.state('refunds', 'production', (_, wish) => ({ step, share, next: wish }), `v1.1.0 gets ${share} of 100 calls`)
@@ -96,6 +99,10 @@ test('Pave refuses a promote and says what is missing: staging, 30 minutes, Port
   assert.deepEqual(await ask('leila-haddad', 'refund'), [404, 'There is no app called refund. Did you mean refunds?'])
   w.kube.healthy('refunds', 'staging', 12)
   assert.deepEqual(await ask(), [422, 'v1.0.0 is healthy in staging for 12 minutes. It needs 30.'])
+  // Whoever only looks reads all that will change, and below it what is still missing.
+  const early = (await w.call(program, 'leila-haddad', 'POST', '/v1/releases?plan=yes', { app: 'refunds' })).body.would
+  assert.ok(early.some((line: string) => /^It costs about £\d+ a month more$/.test(line)), JSON.stringify(early))
+  assert.deepEqual(early.slice(-2), ['needs a yes from Sofia or Yuki', 'not yet: v1.0.0 is healthy in staging for 12 minutes. It needs 30. Ask again in 18 minutes'])
   w.kube.state('refunds', 'staging', { ill: new Date().toISOString() })
   assert.deepEqual(await ask(), [422, 'v1.0.0 is not healthy in staging.'])
   w.kube.healthy('refunds', 'staging', 31)

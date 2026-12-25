@@ -112,9 +112,9 @@ export async function hidden(question: string, file: string): Promise<string> {
       stdin.on('data', (piece: string) => {
         try { unseen.take(piece) } catch (error) { return failed(error) }
         if (unseen.behind === undefined) return
-        // An old terminal marks nothing, and sends the next line right behind. All of it ends here, not in the shell.
+        // An old terminal marks nothing, and sends the next line right behind. All of it ends here, not in the shell. On a busy computer the rest is slow, so this waits a second for it.
         clearTimeout(quiet)
-        quiet = setTimeout(() => unseen.behind ? failed(yours('This value has several lines, and only the first one fits here. Nothing was changed.', `Give it from its file: ${file}`)) : done(unseen.value), unseen.behind ? 400 : 60)
+        quiet = setTimeout(() => unseen.behind ? failed(yours('This value has several lines, and only the first one fits here. Nothing was changed.', `Give it from its file: ${file}`)) : done(unseen.value), unseen.behind ? 1000 : 60)
       })
     })
   } finally {

@@ -88,7 +88,7 @@ test('One call that failed counts, although its counter was never seen at 0', as
 })
 
 test('The oldest message, and a run without a good end', async t => {
-  const { store, get } = await scene(t, 'production'), topic = { stream_name: 'refund-asked' }, reader = { ...topic, consumer_name: 'sender' }, goals = async () => Object.fromEntries((await get('/v1/apps/refunds/objectives')).parts.map((one: any) => [one.name, one.goals.goals[0]]))
+  const { store, get } = await scene(t, 'production'), topic = { stream_name: 'refund-asked' }, reader = { ...topic, consumer_name: 'refunds-sender' }, goals = async () => Object.fromEntries((await get('/v1/apps/refunds/objectives')).parts.map((one: any) => [one.name, one.goals.goals[0]]))
   store.arrives('production', { from: ago(60) })
   store.kube('jetstream_consumer_num_pending', 'refunds', 'production', reader, 2); store.kube('jetstream_consumer_num_ack_pending', 'refunds', 'production', reader, 1); store.kube('jetstream_consumer_ack_floor_stream_seq', 'refunds', 'production', reader, 40)
   store.series.push({ labels: { __name__: 'jetstream_stream_last_seq', cluster: 'production', namespace: store.series.at(-1)!.labels.namespace!, ...topic }, points: Array.from({ length: 30 }, (_, i) => [ago(30 - i) / 1000, i < 22 ? 40 : 43]) })          // the 41st came 8 minutes ago

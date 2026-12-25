@@ -39,6 +39,11 @@ const rows = (text: string): string => {
 /** A line with fields says itself which of them is a person, an account or a secret. */
 const FIELD = /(^|_)(password|passwd|pwd|secret|token|key|authorization|cookie|signature|name|holder|payee|payer|customer|e?mail|phone|mobile|address|street|postcode|birthday|birth_?date|iban|sort_?code|account|card|pan|cvv)(_?(number|no|id))?$/
 
+/** What says nothing about anybody, and is what somebody at night looks for: a trace, one step in it, a number that our own apps give away, and the day of a file. A whole word of exactly this form stays. A secret never does, whatever its form. */
+const NUMBER = /^(?:biz|pay|ref|out|ch)_[a-z0-9]{16}(?::[a-z-]{1,20})?$/, SECRET = /pass|pwd|secret|token|auth|cookie|signature/
+const ours = (name: string, value: unknown): boolean => typeof value === 'string' && !SECRET.test(name) && (
+  /^trace(_?id)?$/.test(name) ? /^[0-9a-f]{32}$/.test(value) : /^(span|parent)(_?id)?$/.test(name) ? /^[0-9a-f]{16}$/.test(value) : NUMBER.test(value) || (name === 'key' && /^\d{4}-\d{2}-\d{2}(\.(json|csv|txt|xml))?$/.test(value)))
+
 const hide = (text: string): string => {
   let out = FORMS.reduce((all, [form, instead]) => all.replace(form, instead), rows(text))
   out = out.replace(/\d(?:[ -]?\d){12,18}/g, run => (privateIn(run) ? GONE : run))
@@ -47,7 +52,9 @@ const hide = (text: string): string => {
 const fields = (value: unknown, name = ''): unknown => {
   if (Array.isArray(value)) return value.map(one => fields(one, name))
   if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, one]) => [hide(asText(key)), fields(one, key)]))
-  if (value !== null && typeof value !== 'boolean' && FIELD.test(name.replace(/([a-z])([A-Z])/g, '$1_$2').replace(/-/g, '_').toLowerCase())) return GONE
+  const field = name.replace(/([a-z])([A-Z])/g, '$1_$2').replace(/-/g, '_').toLowerCase()
+  if (ours(field, value)) return value
+  if (value !== null && typeof value !== 'boolean' && FIELD.test(field)) return GONE
   return typeof value === 'string' ? hide(asText(value)) : typeof value === 'number' && hide(String(value)) !== String(value) ? GONE : value
 }
 /** One line as people may see it. */
@@ -87,14 +94,14 @@ const from = (app: string, { componentName, podName = '' }: NonNullable<Entry['m
 
 /** The newest lines of one app in one place, at most a thousand, the oldest first. */
 export async function linesOf(store: Store | undefined, cell: Cell, { environment, component, since, text }: Asked): Promise<Line[]> {
-  const names = Object.keys(cell.components), began = sinceWhen(since)
-  if (component && !names.includes(component)) throw notThere(`${cell.app} has no component called ${component}. It has ${names.join(', ')}`)
+  const names = Object.keys(cell.components), kept = Object.keys(cell.resources ?? {}), began = sinceWhen(since)
+  if (component && ![...names, ...kept].includes(component)) throw notThere(`${cell.app} has no component called ${component}. It has ${[...names, ...kept].join(', ')}`)
   if (!store) throw new Silent('Pave does not know where the lines are')
   const { app } = cell, pass = await store.pass(), to = new Date(Date.now()).toISOString()
   const ask = async (searchPhrase?: string): Promise<Entry[]> => {
     const body = JSON.stringify({
       startTime: new Date(began).toISOString(), endTime: to, limit: MOST, sortOrder: 'desc', searchPhrase,
-      searchScope: { namespace: 'pavedroads', project: app, environment, ...(component ? { component: `${app}-${component}`, allReleaseLines: true } : {}) },
+      searchScope: { namespace: 'pavedroads', project: app, environment, ...(component && names.includes(component) ? { component: `${app}-${component}`, allReleaseLines: true } : {}) },
     })
     let answer: Response
     try { answer = await fetch(`${store.url}/api/v1/logs/query`, { method: 'POST', headers: { authorization: `Bearer ${pass}`, 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(10_000) }) } catch { throw new Silent("OpenRiti's store of lines does not answer") }
@@ -104,6 +111,8 @@ export async function linesOf(store: Store | undefined, cell: Cell, { environmen
   // The store finds a text only with the same capitals, and in no line with quotes around it. So the newest thousand lines are looked through here as well.
   const found = await Promise.all(text ? [ask(text), ask()] : [ask()]), logs = [...new Map(found.flat().map(one => [`${one.timestamp} ${one.metadata?.podName} ${one.log}`, one])).values()]
   return logs.map(({ timestamp, log, metadata = {} }) => ({ at: new Date(timestamp).toISOString(), component: from(app, metadata), copy: metadata.podName?.split('-').at(-1) ?? '', environment, text: shown(log) }))
+    // A database writes a screen every five minutes about itself. Its lines come only to whoever asks for them.
+    .filter(line => (component ? line.component === component : !kept.includes(line.component)))
     // Looked for once more in what is shown, so nobody finds out what stands behind "(hidden)" by asking for it.
     .filter(line => !text || line.text.toLowerCase().includes(text.toLowerCase())).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).slice(-MOST)
 }

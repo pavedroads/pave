@@ -340,6 +340,11 @@ test('In staging a job runs twice before the version is healthy', () => {
   equal(world.state.runs['payout-file'].number, 2)
   world.run(0.4, elsewhere)
   deepEqual([world.state.step, world.state.runs['payout-file'].once], ['healthy', ''])
+  // Seen in staging: both runs had ended, and for 86 seconds nobody could say what the version still waits for.
+  const slow = new World(release('v1', { 'payout-file': 'job' })).run(1, elsewhere), good = { runs: { 'payout-file': 'good' as const } }
+  slow.facts = good; slow.run(0.2, elsewhere); slow.facts = { ...good, mainReady: false }; slow.run(1, elsewhere)
+  deepEqual([slow.state.step, slow.said.at(-1)], ['checking', 'payout-file ran twice, and both runs ended well. Its own clock comes back now'])
+  slow.facts = good; slow.run(0.2, elsewhere); equal(slow.state.step, 'healthy')
   world.wish = release('v2', { 'payout-file': 'job' }); world.facts = {}; world.run(1, elsewhere)
   world.facts = { runs: { 'payout-file': 'bad' } }; world.run(1, elsewhere)
   equal(world.state.step, 'unhealthy')

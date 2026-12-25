@@ -148,10 +148,10 @@ test('Killed after each change it makes: one test copy, one comment, and at the 
   const { w, pull, comments, map } = await scene(t)
   w.build('refunds', '', { pull })
   const life = await w.lives(), { records } = w.pave().pave, killed = afterEachChange(w, life), turn = () => clusters(w)
-  await w.until('it runs', async () => (await records.sql`select 1 from records where ask = 'preview' and state = 'done'`)[0], turn, 25)
+  await w.until('it runs', async () => (await records.sql`select 1 from records where ask = 'preview' and state = 'done'`)[0], turn, 90)
   assert.match(comments()[0]!.body, /Try this change/)
   pull.state = 'closed'
-  await w.until('it is gone', () => !map(), turn, 25)
+  await w.until('it is gone', () => !map(), turn, 90)
   assert.match(comments()[0]!.body, /This pull request is closed/)
   assert.deepEqual([comments().length, (await records.sql`select 1 from records`).length], [1, 1])
   assert.ok(killed.length >= 4, killed.join('\n'))

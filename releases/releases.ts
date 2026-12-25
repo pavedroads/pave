@@ -223,7 +223,11 @@ export function elsewhere(state: State, wish: Release, facts: Facts, rehearse = 
     if (!state.ill) return { state: { ...state, ill: facts.now.toISOString() } }
     return passed(facts.now, state.ill) < 60 ? { state } : go(state, facts, 'checking', {}, `${wish.version} is not healthy`)
   }
-  if (!facts.mainReady) return { state }
+  if (!facts.mainReady) {
+    // A run asked for by hand or by Pave takes the place of the job's own clock, and putting that back takes the cluster about a minute.
+    const ran = Object.entries(state.runs).filter(([, run]) => run.number === 2 && run.once === '').map(([name]) => name).join(', ')
+    return { state, say: ran && Object.values(state.runs).every(run => run.once === '') ? `${ran} ran twice, and both runs ended well. Its own clock comes back now` : undefined }
+  }
   const runs = { ...state.runs }
   for (const [name, part] of Object.entries(wish.parts)) {
     if (part.kind !== 'job' || !rehearse || state.paused.includes(name)) continue
