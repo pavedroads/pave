@@ -1,7 +1,7 @@
 # Spec Delta
 
 ## Purpose
-How a secret gets to a program without anybody seeing it again, and how somebody looks inside a running app for one hour. In production both need a second person, and both end by themselves.
+How a secret gets to a program without anybody seeing it again, and how somebody looks inside a running app for one hour. In production both need a second person.
 
 ## ADDED Requirements
 
@@ -17,15 +17,15 @@ How a secret gets to a program without anybody seeing it again, and how somebody
 - **THEN** exit 3: "refunds has no secret called CARD_KEY. Did you mean CARD_PROCESSOR_KEY?"
 
 ### Requirement: A production secret needs a second person
-Outside production one person is enough. For production the value SHALL be typed and sealed on the laptop first, and the command shows the number of the seal. Then another person who works on the app's code says yes, once both see the same number. The permit names the app, the secret and this seal (`specs/evidence`), and production SHALL take no other. So Pave carries the value, and can neither read nor exchange it.
+Outside production one person is enough. For production the value SHALL be typed and sealed on the laptop first, and the command shows the first 16 letters of the sealed value's digest. Then another person who works on the app's code says yes, once both see the same letters. The permit names the app, the secret and this digest (`specs/evidence`), and production SHALL take no other. Pave carries value and permit, and can neither read nor exchange the value. The permit never goes into our store.
 
 #### Scenario: A new key from the card processor
-- **WHEN** Leila types the value of CARD_PROCESSOR_KEY for production, and Owen sees the same number and agrees
+- **WHEN** Leila types the value of CARD_PROCESSOR_KEY for production, and Owen sees the same 16 letters and agrees
 - **THEN** production has it, and the run record says who set it and who agreed, never the value
 
 #### Scenario: Pave is broken into
 - **WHEN** a thief in Pave hands in a value of their own with Owen's permit
-- **THEN** production refuses it, because the seal is another one
+- **THEN** production refuses it, because its digest is another one
 
 ### Requirement: One hour inside, and it ends by itself
 `pave access request` SHALL open one app in production for one person for 60 minutes at most, once a second person agreed (`guardrails/approval`). Pave puts a tool image beside the program, and every command is recorded; if that can't be written down, the look closes. An alarm tells whoever is on call, past Pave.

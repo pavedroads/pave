@@ -6,15 +6,15 @@ Who somebody is, and for how long Pave believes it.
 ## ADDED Requirements
 
 ### Requirement: One sign-in for the working day
-`pave login` SHALL sign somebody in with their second factor, for the command, the portal and OpenRiti, for ten hours at most, and say until when. The second factor SHALL be asked once more before somebody goes back a version, stops or starts something in production, or puts somebody out.
+`pave login` SHALL sign somebody in with their second factor, for the command, the portal and OpenRiti, for ten hours at most, and say until when. The second factor SHALL be asked once more, after the ask, when somebody goes back a version, stops or starts something in production, or puts somebody out.
 
 #### Scenario: Leila starts the day
 - **WHEN** Leila types `pave login` at 08:00
 - **THEN** they see "Signed in as Leila Haddad, engineer in checkout, until 18:00", and the portal opens without asking
 
 #### Scenario: An agent on Chloe's laptop
-- **WHEN** an agent there types `pave app pause payouts`, while Chloe is signed in
-- **THEN** nothing stops without the second factor
+- **WHEN** an agent there types `pave app pause payouts`, a minute after Chloe signed in
+- **THEN** nothing stops until Chloe gives the second factor again
 
 ### Requirement: Real people come in with their GitHub account
 The sign-in SHALL ask GitHub who a real person is, then ask for their second factor, and let in only an account whose number stands in `org` (`org/people`). Invented people have accounts of the sign-in's own, with stand-in second factors.

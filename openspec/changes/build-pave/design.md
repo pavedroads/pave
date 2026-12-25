@@ -28,9 +28,9 @@ The whole command:
 
 **Pave's GitHub key has a key service of its own** (OpenBao, sign only). A thief in the platform cluster can open pull requests and make a version, but give no yes.
 
-**A yes for something that is no pull request** (a look inside, a production secret): `pave-approval` fetches the ask from our API, shows it and signs a short permit (`specs/evidence`), which production checks. A secret is sealed on the laptop with production's public key, built into the command. The permit names the digest of the sealed value. Its first 16 letters are the number that both people compare: with fewer, a thief could find a value that fits.
+**A yes for something that is no pull request** (a look inside, a production secret): `pave-approval` fetches the ask from our API, shows it and signs a short permit (`specs/evidence`), which production checks. A secret is sealed on the laptop with production's public key, built into the command. The permit names the digest of the sealed value, and comes to Pave with the answer, never into our store. Both people compare the first 16 letters of that digest: with fewer, a thief could find a value that fits.
 
-**`pave app run` touches no database of ours.** Our database image runs on the laptop, in Docker or a program like it.
+**`pave app run` stays on the laptop.** Our database image runs there, in Docker or a program like it, and files of the team answer for what the app calls. Looked at: calls into development, which need a pass that names the person.
 
 **The portal is OpenRiti's, with our own tabs.** They ask our API with the person's own sign-in, because OpenRiti would say yes to everything of ours. In OpenRiti itself people only read.
 

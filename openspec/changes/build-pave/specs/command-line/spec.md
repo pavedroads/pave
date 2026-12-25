@@ -38,11 +38,11 @@ A command SHALL end with an exit code and one sentence: your turn (3, 4, 5), a r
 - **THEN** doctor says how to update it, and "GitHub does not answer. It is not you"
 
 ### Requirement: An app runs on a laptop
-`pave app run` SHALL start the app from the code on the laptop, with a small database of its own and the app's test data. Calls to other apps SHALL go to development, as the person who types. A laptop reaches no database of ours and gets no secret: made-up values take their place, so a call to a partner fails, unless the app brings a stand-in. For each caller in `openTo` it prints a ready call, with a pass for this run.
+`pave app run` SHALL start the app from the code on the laptop, with a small database of its own and the app's test data. It SHALL play each app and partner that the app calls, from a file that the team keeps: `tests/stand-ins/<name>.json`. Without it a call fails, and the answer names the file. The app reaches no other app and no database of ours, and each secret has a made-up value. For each caller in `openTo` it prints a ready call, with a pass for this run.
 
 #### Scenario: Yuki tries refunds
 - **WHEN** Yuki types `pave app run` in refunds
-- **THEN** it keeps its data on their laptop, and calls payments of development as Yuki
+- **THEN** it keeps its data on their laptop, and `tests/stand-ins/payments.json` answers for payments
 
 ### Requirement: pave team changes the team's file
 `pave team` SHALL write each change as one pull request in `org`: the line in the team's file, and the number of an account that comes or leaves for good. It asks whoever has to agree (`guardrails/approval`). Whoever creates a team leads it as approver. `status` shows who has not accepted yet. `retire` SHALL refuse (exit 6) while the team has an app.
