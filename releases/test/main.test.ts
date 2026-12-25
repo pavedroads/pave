@@ -14,12 +14,12 @@ import { frozen, refunds, running } from '../../cells/test/world.ts'
 
 const listen = (server: Server) => new Promise<number>(done => server.listen(0, '127.0.0.1', () => done((server.address() as AddressInfo).port)))
 
-async function start(t: TestContext) {
+async function start(t: TestContext, env: Record<string, string> = {}) {
   const kube = await kubernetes()
   let uses: object[] = []
   const figures = createServer((request, reply) => reply.end(JSON.stringify(request.url === '/v1/uses' ? { uses, refused: [] } : { data: { result: [] } }))), port = await listen(figures), free = createServer(), shown = await listen(free)
   await new Promise(done => free.close(done))
-  const program = spawn(process.execPath, [fileURLToPath(new URL('../../main.ts', import.meta.url)), 'releases'], { env: { KUBE_URL: kube.address, PROMETHEUS_URL: `http://127.0.0.1:${port}`, EVERY_SECONDS: '0.05', FIGURES_PORT: String(shown), USES_OF_THE_KEY: `http://127.0.0.1:${port}/v1/uses` }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const program = spawn(process.execPath, [fileURLToPath(new URL('../../main.ts', import.meta.url)), 'releases'], { env: { KUBE_URL: kube.address, PROMETHEUS_URL: `http://127.0.0.1:${port}`, EVERY_SECONDS: '0.05', FIGURES_PORT: String(shown), USES_OF_THE_KEY: `http://127.0.0.1:${port}/v1/uses`, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
   let said = ''
   for (const stream of [program.stdout, program.stderr]) stream.on('data', text => { said += text })
   t.after(() => { program.kill(); kube.close(); figures.close() })
@@ -109,4 +109,20 @@ test('A use of the emergency key counts once: what was stopped starts again when
   await new Promise(done => setTimeout(done, 300))
   deepEqual([world.state('refunds').paused, world.state('ledger').paused], [[], ['*']])
   equal(world.state('payouts').step, 'latest')                                // that use is older than its last release
+})
+
+test('The clusters carry one release at a time: the next one waits, says for whom, and then starts', async t => {
+  const world = await start(t, { MOST_AT_ONCE: '1' }), cells = ['refunds', 'payouts', 'ledger'].map(app => (mark: string) => ({ ...refunds({}, mark), app }))
+  for (const cell of cells) world.put(cell('2'), { state: JSON.stringify(running(cell('1'))) })
+  const under = () => ['refunds', 'payouts', 'ledger'].filter(app => world.state(app).step === 'starting')
+  await world.until('one starts', () => under().length > 0)
+  await new Promise(done => setTimeout(done, 300))
+  equal(under().length, 1)
+  const [first] = under(), others = ['refunds', 'payouts', 'ledger'].filter(app => app !== first)
+  for (const app of others) match(world.says(app), new RegExp(`waits until the release of ${first} has ended`))
+  const { next, ...rest } = world.state(first)
+  world.put(cells[['refunds', 'payouts', 'ledger'].indexOf(first)]('2'), { state: JSON.stringify({ ...rest, main: next, next: null, step: 'latest' }) })
+  await world.until('the next one starts', () => others.some(app => world.state(app).step === 'starting'))
+  await new Promise(done => setTimeout(done, 300))
+  equal(under().length, 1)
 })

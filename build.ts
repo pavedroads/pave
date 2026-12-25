@@ -8,8 +8,7 @@ import { dirname, join, sep } from 'node:path'
 const root = import.meta.dirname, build = join(root, 'build'), release = join(root, 'release')
 // GitHub's own command. It checks the signed proofs of an image, also without the internet (api/proofs.ts).
 const GH = { version: '2.102.0', sha256: 'bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386' }
-// A file for a Mac has to be signed on a Mac, so these are not made here.
-const SYSTEMS = ['linux-x64', 'linux-arm64', 'windows-x64']
+const SYSTEMS = ['linux-x64', 'linux-arm64', 'macos-arm64', 'macos-x64', 'windows-x64']      // whoever has a Mac signs the file there, with one line of docs/install.md
 
 const fresh = (folder: string) => { rmSync(folder, { recursive: true, force: true }); mkdirSync(folder, { recursive: true }) }
 const noTests = (from: string) => !from.split(sep).includes('test')

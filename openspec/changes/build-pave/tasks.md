@@ -2,7 +2,7 @@
 
 ## 1. Try what nobody has tried
 
-- [ ] 1.1 Together with proof 2 of `clusters`: a program of ours moves calls between two versions of a small app, 10, 50, 100% and back. Sharing them worked on 25 December, and the figures of each version matched the calls the test sent. Now see that what follows Git leaves the shares alone, and that going back takes less than 5 minutes
+- [x] 1.1 Together with proof 2 of `clusters`: a program of ours moves calls between two versions of a small app, 10, 50, 100% and back. Sharing them worked on 25 December, and the figures of each version matched the calls the test sent. Now see that what follows Git leaves the shares alone, and that going back takes less than 5 minutes
 - [ ] 1.2 Ask GitHub for news of 24 repositories every minute, for an hour first and for a whole day later. The test merges a change every ten minutes, and sees that Pave notices each within a minute and never meets a limit
 - [ ] 1.3 Start the key service for the App `pave` in the platform cluster, and see that nobody can read the key there. Get a token for one repository from it. With it, make a version under the rule `versions`, on the commit we name, while somebody else points the draft to a branch. Merge exactly the commit that has `approval`, once as `success` and once as `neutral`, and take back a "Request changes". See that another commit and another repository are refused, and that the token is useless after an hour
 - [ ] 1.4 With the rights that `org/settings/apps.yaml` gives the App, read `pave-request.json` out of a run, find out how each run ended, read a proof, and write in GitHub's view of deployments. See that no other right is needed, and that a run of a fork gets nothing, also when its branch is called `main`

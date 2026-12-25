@@ -124,11 +124,17 @@ export const pausedIn = (cell: Cell): string[] => [...(cell.paused ? ['*'] : [])
 /** Refuses what can't run together. What the words of a file mean was checked before, in `read.ts`. */
 export function check(cell: Cell, shared: Shared): void {
   const no = (text: string) => { throw new Error(`${cell.app}/${cell.environment}: ${text}`) }
+  // The pass for a called app carries its name, and the clusters themselves take passes for "k3s".
+  if (cell.app === 'k3s' || Object.values(cell.components).some(part => part.calls?.includes('k3s'))) no('no app can be called k3s. The passes of whoever calls it would open Kubernetes')
   for (const [name, part] of Object.entries(cell.components)) {
     if (!shared.types[`${stemOf(part)} ${part.type.split(' ')[1]}`]) no(`${name}: there is no type "${part.type}"`)
     if (`${cell.app}-pr-99999-${name}-next`.length > 52 || TAKEN.test(name)) no(`${name}: take a shorter name that does not end in -next, -rw, -ro or -r`)
     if (cell.resources?.[name]) no(`${name} is a component and a resource. One of them needs another name`)
-    for (const other of part.uses ?? []) if (!cell.resources?.[other]) no(`${name} uses "${other}", which is not under resources`)
+    for (const other of part.uses ?? []) {
+      if (cell.resources?.[other]) continue
+      if (!cell.components[other] || other === name) no(`${name} uses "${other}", which is not in this app`)
+      if (!answers(cell.components[other])) no(`${name} uses ${other}, and a ${word(cell.components[other])} answers nobody. Give it work through a topic`)
+    }
   }
   for (const [name, store] of Object.entries(cell.resources ?? {})) {
     if (!shared.types[store.type]) no(`${name}: there is no type "${store.type}"`)
@@ -141,12 +147,18 @@ export function check(cell: Cell, shared: Shared): void {
 
 const doors = (part: Part): Record<string, string[]> =>
   Array.isArray(part.openTo) ? Object.fromEntries(part.openTo.map(who => [who, ['see']])) : part.openTo ?? {}
-const apps = (part: Part) => Object.keys(doors(part)).filter(who => !who.includes('/') && !['public', 'agents', 'staff'].includes(who)).sort()
+/** The apps that may call this component. Its own app is one of them when another component of it does. */
+const callersOf = (cell: Cell, name: string, part: Part) => [
+  ...Object.keys(doors(part)).filter(who => !who.includes('/') && !['public', 'agents', 'staff'].includes(who)),
+  ...(Object.values(cell.components).some(({ uses }) => uses?.includes(name)) ? [cell.app] : [])
+].sort()
 const partners = (part: Part) => Object.keys(doors(part)).filter(who => who.startsWith('partner/')).map(who => who.slice(8)).sort()
 const staff = (part: Part) => Object.keys(doors(part)).find(who => who === 'staff' || who.startsWith('team/'))
 
+const answers = (part: Part) => ['answers', 'custom'].includes(stemOf(part))
+
 /** Every program that answers has both ports, also without a partner. Otherwise a door that opens or closes would be a new release. */
-const endpoints = (part: Part): Record<string, unknown> => ['answers', 'custom'].includes(stemOf(part))
+const endpoints = (part: Part): Record<string, unknown> => answers(part)
   ? { http: { protocol: 'HTTP', port: 8080 }, callback: { protocol: 'HTTP', port: 8082, basePath: '/callbacks' } } : {}
 
 function clockOf(part: Part): Record<string, unknown> {
@@ -185,7 +197,15 @@ export function freeze(cell: Cell, shared: Shared, place: Place): { release: Rel
       }
     }
     for (const used of part.uses ?? []) {
-      const store = cell.resources![used]
+      const store = cell.resources?.[used]
+      if (!store) {
+        // Another component of the same app. It answers inside the cell, and gets the same kind of pass as from another app.
+        const namespace = cellNamespace(place.project, cell.environment), host = `${place.project}-${used}.${namespace}.svc.cluster.local`
+        env.push({ key: `${upper(used)}_URL`, value: `http://${host}:8080` })
+        reach.push({ host, port: 8080, cell: namespace, label: 'pavedroads.dev/component', value: `${place.project}-${used}` })
+        if (!passes.includes(cell.app)) passes.push(cell.app)
+        continue
+      }
       uses.push({ env: `${upper(used)}_URL`, secret: `${place.project}-${used}.${full}` })
       reach.push({
         host: hostOf(place, cell.environment, used, store), port: PORT[word(store)],
@@ -246,7 +266,7 @@ type Door = { name: string; type: 'inside' | 'public' | 'staff' | 'partner-callb
 
 /** One door for the apps inside, one for the public and their agents, one for our own staff, one for each partner that replies. */
 function doorsOf(name: string, part: Part, place: Place): Door[] {
-  if (!['answers', 'custom'].includes(stemOf(part))) return []
+  if (!answers(part)) return []
   const full = `${place.project}-${name}`
   const host = name === place.front ? place.project : `${name}-${place.project}`
   const lines = (endpoint: string) => [
@@ -347,7 +367,7 @@ export function bind(cell: Cell, wish: Release, state: State, shared: Shared, pl
   }
 
   for (const name of namesIn(state)) {
-    const part = cell.components[name] ?? { type: '', copies: 1 }
+    const part = cell.components[name] ?? { type: '', copies: 1 }, callers = callersOf(cell, name, part)
     const { kind, main, next } = linesOf(state, name)
     const full = `${project}-${name}`, owner = { projectName: project, componentName: full }
     const paused = [...state.paused, ...pausedIn(cell)].some(one => one === '*' || one === name)
@@ -359,7 +379,7 @@ export function bind(cell: Cell, wish: Release, state: State, shared: Shared, pl
     const base = { size: part.size ?? 'small', owner: cell.owner }, copies = paused ? 0 : part.copies ?? 1
     const config = kind === 'job' ? { ...base, clock: place.production && part.schedule !== 'by hand', once: state.runs[name]?.once ?? '' }
       : kind === 'worker' ? { ...base, copies }
-      : { ...base, copies, open: state.open, callers: apps(part), keys: apps(part).length > 0 ? shared.keys?.[place.production ? 'production' : 'nonprod'] ?? '' : '', places: place.callsFrom }
+      : { ...base, copies, open: state.open, callers, keys: callers.length > 0 ? shared.keys?.[place.production ? 'production' : 'nonprod'] ?? '' : '', places: place.callsFrom }
     // A job that is paused stops at once, so its clock goes away with the run.
     add('ReleaseBinding', `${full}-${environment}`, {
       owner, environment, releaseName: main, state: main && !(paused && kind === 'job') ? 'Active' : 'Undeploy', componentTypeEnvironmentConfigs: config
