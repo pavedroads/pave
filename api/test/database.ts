@@ -28,7 +28,7 @@ async function server(): Promise<string> {
 export async function database(t: TestContext): Promise<{ url: string; admin: string }> {
   const root = await server(), name = `t_${randomBytes(6).toString('hex')}`, sql = postgres(root, { max: 1, onnotice: () => {} })
   await sql`do $$ begin create role app login; exception when duplicate_object or unique_violation then null; end $$`
-  await sql.unsafe(`create database ${name}`)
+  await sql.unsafe(`create database ${name} owner app`)              // as CloudNativePG makes it
   const admin = root.replace(/postgres$/, name), inside = postgres(admin, { max: 1, onnotice: () => {} })
   await inside.unsafe(await readFile(new URL('../schema.sql', import.meta.url), 'utf8'))
   await inside.end()

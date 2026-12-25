@@ -34,6 +34,8 @@ test('Somebody changes the past', async t => {
   assert.equal(digestOf(rest), digest)
   await assert.rejects(sql`update entries set who = 'evil' where n = 3`, /permission denied/)
   await assert.rejects(sql`delete from entries where n = 3`, /permission denied/)
+  await assert.rejects(sql`drop table entries cascade`, /must be owner/, 'also the owner of the database takes no table away')
+  await assert.rejects(sql`drop function never_changes() cascade`, /must be owner/)
   await assert.rejects(root`update entries set who = 'evil' where n = 3`, /never changed/)
   await root`alter table entries disable trigger all`
   await root`update entries set who = 'evil' where n = 3`
