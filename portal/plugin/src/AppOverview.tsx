@@ -8,7 +8,7 @@ import { usePave } from './ask'
 import { CallsChart } from './CallsChart'
 import { appPage, partPage, teamPage, useApp } from './entity'
 import { Answered, Big, Card, Cards, Code, Figures, GoalMeter, Health, Line, Note, Quiet, RecordLink, Rows } from './look'
-import { about, askedBy, clock, count, day, large, moment, plain, pounds, sentence, some, takenBack, title, waiting, waits, wellIn } from './words'
+import { about, askedBy, clock, count, day, large, moment, plain, pounds, sentence, silence, some, takenBack, title, waiting, waits, wellIn } from './words'
 
 export const AppOverview = () => <AppAnswer app={useApp().app} />
 
@@ -33,7 +33,7 @@ function Overview({ answer, early }: { answer: App; early: boolean }) {
           <Card title="Under way">
             {answer.open.map(o => (
               <Typography key={o.record}>
-                <b>{about(o.ask)}</b>{waiting(o.waitsFor || 'its next step', o.since && moment(o.since, asOf))}{o.usually && ` This usually takes ${o.usually}.`} Run record <RecordLink record={o.record} />.
+                <b>{about(o.ask)}</b>{waiting(o.waitsFor || 'its next step', o.since && moment(o.since, asOf))}{o.usually && !silence(o.waitsFor) && ` This usually takes ${o.usually}.`} Run record <RecordLink record={o.record} />.
               </Typography>
             ))}
           </Card>

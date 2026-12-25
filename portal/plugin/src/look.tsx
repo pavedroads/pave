@@ -187,17 +187,18 @@ export function GoalMeter({ goal }: { goal: Goal }) {
   )
 }
 
-/** A plain table. A column whose head begins with ">" holds figures and stands on the right. */
+/** A plain table. A column whose head begins with ">" holds figures and stands on the right. One in which no row has an answer is left out. */
 export function Rows({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   const classes = useStyles()
   const side = (n: number) => (head[n].startsWith('>') ? classes.right : undefined), plain = (n: number) => head[n].replace(/^>/, '')
   const isNothing = (cell: ReactNode) => cell === undefined || cell === null || cell === '' || cell === false
+  const shown = head.map((_, n) => n).filter(n => !rows.length || rows.some(cells => !isNothing(cells[n])))
   return (
     <div style={{ overflowX: 'auto' }}>
       <MuiTable className={classes.table} size="small">
-        <TableHead><TableRow>{head.map((name, n) => <TableCell key={name} className={side(n)}>{plain(n)}</TableCell>)}</TableRow></TableHead>
+        <TableHead><TableRow>{shown.map(n => <TableCell key={head[n]} className={side(n)}>{plain(n)}</TableCell>)}</TableRow></TableHead>
         <TableBody>
-          {rows.map((cells, n) => <TableRow key={n}>{cells.map((cell, i) => <TableCell key={head[i]} className={side(i)} data-head={plain(i)}>{isNothing(cell) ? null : <div>{cell}</div>}</TableCell>)}</TableRow>)}
+          {rows.map((cells, n) => <TableRow key={n}>{shown.map(i => <TableCell key={head[i]} className={side(i)} data-head={plain(i)}>{isNothing(cells[i]) ? null : <div>{cells[i]}</div>}</TableCell>)}</TableRow>)}
         </TableBody>
       </MuiTable>
     </div>

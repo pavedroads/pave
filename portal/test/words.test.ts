@@ -64,7 +64,10 @@ test('What Pave does not know breaks no page', () => {
 
 test('What something waits for, and what is a sentence already', () => {
   assert.equal(waits('the database'), 'Waits for the database')
+  assert.equal(waits('the check of pave-approval'), 'Waits for our own check')
   assert.equal(waits('v1.1.0 gets 10 of 100 calls'), 'v1.1.0 gets 10 of 100 calls')
+  for (const said of ['GitHub asks us to wait until 06:40', 'GitHub does not answer', 'The store of figures does not answer']) assert.equal(waiting(said, '06:32 today'), `${said}. It goes on by itself after that.`)
+  assert.equal(waits('the platform cluster, which does not answer'), 'Waits for the platform cluster, which does not answer')
   assert.deepEqual([sentence('Runs in staging'), sentence('Runs in staging.')], ['Runs in staging.', 'Runs in staging.'])
   assert.deepEqual([large('v1.0.0 starts'), large('no fix yet')], ['v1.0.0 starts', 'No fix yet'])
 })
