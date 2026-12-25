@@ -57,6 +57,14 @@ test('Yuki looks for stuck refunds', async t => {
   assert.deepEqual([(await yuki.see(record)).body.state, (await yuki.type(record, 'health')).status, await door().looks()], ['over', 409, []])
 })
 
+test('The approval machine sends one yes several times at the same moment, and the record says it once', async t => {
+  const { as, answer, read } = await scene(t), { body: { record } } = await as('yuki-tanaka').ask()
+  const heard = await Promise.all(Array.from({ length: 5 }, () => answer(record)))
+  assert.deepEqual(heard.map(one => one.status), [200, 200, 200, 200, 200])
+  const { agreed, entries } = await read(record)
+  assert.deepEqual([agreed.length, entries.filter((entry: any) => entry.what === 'agreed').length], [1, 1])
+})
+
 test('Who may agree to a look finds it on their page, and an open look says only until when', async t => {
   const { w, program, as, door, answer, minutes } = await scene(t), { body: { record } } = await as('yuki-tanaka').ask({ minutes: 20 })
   const waits = async (who: string) => (await w.call(program, who, 'GET', '/v1/waiting')).body.waits.filter((one: any) => one.record === record).map((one: any) => one.what)

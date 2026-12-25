@@ -274,10 +274,11 @@ async function approvalAnswers({ pave, body }: Call): Promise<Answer> {
   const row = await pave.records.row(String(body.record ?? ''))
   if (!row) throw notThere(`There is no record ${body.record}`)
   if (!['yes', 'no'].includes(body.answer)) throw wrong('answer is yes or no')
-  const by: string[] = [body.by].flat().map(String), what = body.answer === 'yes' ? 'agreed' : by.every(who => who === row.person) ? 'took-back' : 'said-no', had = await pave.records.entries(row.record)
+  const by: string[] = [body.by].flat().map(String), what = body.answer === 'yes' ? 'agreed' : by.every(who => who === row.person) ? 'took-back' : 'said-no'
+  // The approval machine sends a yes until it hears from us, so the same one can come several times, also at the same moment.
   // Nobody else has to agree to a look outside production, and then the approval machine names nobody.
-  if (!by.length && body.answer === 'yes' && !had.some(entry => entry.what === 'let-through')) await pave.records.say(row.record, 'pave-approval', 'let-through', { says: 'nobody else has to agree here', ...(body.permit ? { permit: body.permit } : {}) })
-  for (const who of by) if (!had.some(entry => entry.what === what && entry.who === who)) await pave.records.say(row.record, who, what, { ...(body.note ? { note: body.note } : {}), ...(body.reason ? { reason: body.reason } : {}), ...(body.commit ? { commit: body.commit } : {}), ...(body.permit ? { permit: body.permit } : {}) })
+  if (!by.length && body.answer === 'yes') await pave.records.once(row.record, 'pave-approval', 'let-through', { says: 'nobody else has to agree here', ...(body.permit ? { permit: body.permit } : {}) })
+  for (const who of by) await pave.records.once(row.record, who, what, { ...(body.note ? { note: body.note } : {}), ...(body.reason ? { reason: body.reason } : {}), ...(body.commit ? { commit: body.commit } : {}), ...(body.permit ? { permit: body.permit } : {}) })
   void pave.steps.go(row.record, true)
   return { body: { record: row.record, state: row.state } }
 }

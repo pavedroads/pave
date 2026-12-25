@@ -85,6 +85,15 @@ export class Records {
     return this.sql.begin(sql => this.add(sql, record, who, what, data)) as Promise<Entry>
   }
 
+  /** The same, unless this person said it here before. The look and the line are one piece of work: two calls at the same moment would both find nothing, and both write. */
+  once(record: string, who: string, what: string, data?: Record<string, any>): Promise<void> {
+    return this.sql.begin(async sql => {
+      await sql`select 1 from records where record = ${record} for update`
+      const [had] = await sql`select 1 from entries where record = ${record} and who = ${who} and what = ${what} limit 1`
+      if (!had) await this.add(sql, record, who, what, data)
+    }) as Promise<void>
+  }
+
   /** What a step said and how far it came go down together, or neither does. So a step that was cut off says nothing twice. */
   together(record: string, said: Said[], change: (sql: Inside) => Promise<unknown>): Promise<void> {
     return this.sql.begin(async sql => { for (const [who, what, data] of said) await this.add(sql, record, who, what, data); await change(sql) }) as Promise<void>
