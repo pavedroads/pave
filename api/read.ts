@@ -15,7 +15,7 @@ import { notThere, notYou } from './no.ts'
 import { PLACES, type Pave } from './pave.ts'
 import { findingsOf, inWords, ruleOf, saidOf } from './porthos.ts'
 import type { Entry, Row } from './records.ts'
-import { called, type Org, type Somebody } from './rights.ts'
+import { called, isApp, type Org, type Somebody } from './rights.ts'
 import { secretsOf } from './secrets.ts'
 import { path, type Answer, type Call, type Route } from './server.ts'
 import { agentSays, agentsWait } from './agents.ts'
@@ -61,8 +61,6 @@ async function apps({ pave, org }: Call): Promise<Answer> {
     teams: [...org.teams.values()].map(team => ({ name: team.name, purpose: team.purpose, lead: name(team.lead) })), ways,
   } }
 }
-const OURS = ['.github', 'agents', 'clusters', 'deployments', 'golden-paths', 'guardrails', 'handbook', 'images', 'org', 'pave', 'porthos', 'porthos-results', 'specs', 'workflows']
-const isApp = (repository: string): boolean => !OURS.includes(repository) && !repository.startsWith('team-')
 
 const parts = (stand: Stand | undefined, environment: string): object[] => {
   if (!stand) return [{ environment, waitsFor: environment === 'production' ? 'the first release' : 'the first version' }]
