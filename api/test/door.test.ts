@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { test, type TestContext } from 'node:test'
 import { broken } from '../records.ts'
 import { appFile } from './company.ts'
+import { carry, tellLate } from '../papers.ts'
 import { world } from './world.ts'
 
 async function scene(t: TestContext) {
@@ -103,6 +104,24 @@ test('Somebody has to go at once: Pave carries the order of pave-approval to the
   await w.until('both are there', () => papers.length === 2)
   assert.deepEqual(papers, ['POST /v1/orders the.out.paper', 'POST /v1/orders the.in.paper'])
   assert.equal((await w.call(program, 'daniel-okafor', 'POST', '/v1/approval/orders', { paper: 'one.of.mine' })).status, 403)
+})
+
+test('An order of Security that waits for more than a minute calls Platform at any hour, says in public neither who nor why, and ends by itself', async t => {
+  const w = await world(t), { pave } = w.pave(), { sql } = pave.records, alarms = () => w.github.repo('clusters').issues, wait = (seconds: number) => sql`update seen set at = ${new Date(Date.now() - seconds * 1000)} where source = 'paper:one'`
+  w.github.addRepo('clusters', {})
+  await sql`insert into seen (source, mark, at) values ('paper:one', 'for.owen-price.signed', now())`
+  await assert.rejects(carry(pave), /The sign-in does not take an order/)
+  await wait(50); await tellLate(pave)
+  assert.equal(alarms().length, 0, 'it may be over in a moment')
+  await wait(70); await tellLate(pave); await tellLate(pave)
+  await w.until('Platform is called', () => alarms().length)
+  await tellLate(pave)
+  assert.deepEqual([alarms().length, alarms()[0]!.title], [1, 'The sign-in does not take an order of Security'])
+  assert.match(alarms()[0]!.body, /Platform has to look\.[\s\S]*close their sign-in by hand[\s\S]*http:\/\/approve\.pavedroads\.localhost:7080\/hurry/)
+  assert.doesNotMatch(alarms()[0]!.body, /owen/i)
+  await sql`update seen set mark = '' where source = 'paper:one'`
+  await tellLate(pave)
+  assert.deepEqual([alarms()[0]!.state, (await sql`select state from records where ask = 'alarm'`).map(one => one.state)], ['closed', ['done']])
 })
 
 test('What the portal and the command read: people, apps, a team, costs, and why something is here', async t => {
