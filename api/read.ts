@@ -8,6 +8,7 @@ import { changesOf, names } from './changed.ts'
 import { costOf, teamCost } from './costs.ts'
 import { callsOf, doesOf, firstOf, goalsOf, kept, old, partsOf, promiseOf } from './goals.ts'
 import { versions, type Draft } from './image.ts'
+import { imagesOf } from './images.ts'
 import { HIDDEN, linesOf } from './logs.ts'
 import type { Stand } from './maps.ts'
 import { morningOf } from './morning.ts'
@@ -237,6 +238,7 @@ export const reading: Route[] = [
   ['GET', path('/v1/apps/{app}/releases'), 'person', releases], ['GET', path('/v1/apps/{app}/cost'), 'person', cost], ['GET', path('/v1/apps/{app}/objectives'), 'person', objectives], ['GET', path('/v1/apps/{app}/security'), 'person', security],
   ['GET', path('/v1/apps/{app}/why'), 'person', async call => ({ body: await why(call, call.params[0]!) })], ['GET', path('/v1/teams/{team}'), 'person', team],
   ['GET', path('/v1/records/{record}'), 'guest', record],
+  ['GET', path('/v1/images'), 'person', async ({ pave, org, who }) => ({ body: await imagesOf(pave, who, [...org.repositories].filter(([app, { retired }]) => !retired && isApp(app)).map(([app, { team }]) => ({ app, team }))) })],
   ['GET', path('/v1/records'), 'guest', async call => { const [app = '', part] = (call.query.get('about') ?? '').split('/'); return { body: await why(call, app, part) } }],
   ['GET', path('/v1/secrets'), 'person', async call => {
     const app = call.query.get('app') ?? '', file = (teamOf(call.org, app), await call.pave.appFile(app, 'main'))
