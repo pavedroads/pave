@@ -61,7 +61,7 @@ export class GitHub {
   readonly tokens = new Map<string, Promise<Token>>()
   readonly seen = new Map<string, Seen>()
   readonly told = new Map<string, { text: string; data: any }>()
-  hour: Hour | undefined
+  hours: Hour[] = []
   private kept = 0
   installation: Promise<number> | undefined
   quietUntil = 0
@@ -107,20 +107,25 @@ export class GitHub {
   /** Read by people, so it is London time, and the minute is over when they try again. */
   private wait(): Silent { return new Silent(`GitHub asks us to wait until ${clock(this.quietUntil)}`) }
 
-  /** GitHub names the hour of all our tokens together in each answer, and its end a few seconds earlier or later from one answer to the next. An answer that comes late still names the hour before. */
+  /**
+   * GitHub keeps more than one count for all our tokens and gives them one name: what stands in Git (`/git/…`) has an hour of its own.
+   * So an answer counts in the hour whose end it names. GitHub names that a few seconds earlier or later from one answer to the next.
+   */
   count(answer: Response): void {
-    const { headers } = answer, until = Number(headers.get('x-ratelimit-reset')) * 1000, left = Number(headers.get('x-ratelimit-remaining') ?? NaN)
-    if (!until || !(left >= 0) || (headers.get('x-ratelimit-resource') ?? 'core') !== 'core') return
-    const later = until - (this.hour?.until ?? 0)
-    if (later < -60_000) return
-    if (later > 60_000) this.hour = { left, of: 0, until, free: 0, most: new Map() }
-    const hour = this.hour!, who = asks.getStore() ?? 'nobody named it'
-    hour.left = Math.min(hour.left, left); hour.of = Number(headers.get('x-ratelimit-limit'))
+    const { headers } = answer, now = Date.now(), until = Number(headers.get('x-ratelimit-reset')) * 1000, left = Number(headers.get('x-ratelimit-remaining') ?? NaN), of = Number(headers.get('x-ratelimit-limit'))
+    if (!(until > now) || !(left >= 0) || (headers.get('x-ratelimit-resource') ?? 'core') !== 'core') return
+    let hour = this.hours.find(one => Math.abs(one.until - until) < 60_000)
+    if (!hour) this.hours = [...this.hours.filter(one => one.until > now), hour = { left, of, until, free: 0, most: new Map() }]
+    const who = asks.getStore() ?? 'nobody named it'
+    hour.left = Math.min(hour.left, left)
     if (answer.status === 304) hour.free++; else hour.most.set(who, (hour.most.get(who) ?? 0) + 1)
   }
+  /** Of the hours that run now, the one with the least left. */
+  get hour(): Hour | undefined { return this.hours.filter(one => one.until > Date.now()).sort((one, other) => one.left - other.left)[0] }
   /** Waits until the hour is over, when it is only comfort and little is left. */
   spare(): void {
-    if (this.hour && this.hour.until > Date.now() && this.hour.left < KEPT && COMFORT.includes(asks.getStore() ?? '')) throw new Silent(`Little is left of GitHub's hour, so this waits until ${clock(this.hour.until)}`)
+    const { hour } = this
+    if (hour && hour.left < KEPT && COMFORT.includes(asks.getStore() ?? '')) throw new Silent(`Little is left of GitHub's hour, so this waits until ${clock(hour.until)}`)
   }
   /** What GitHub said, with its mark, the newest last. The oldest goes when all of it gets too large. */
   keep(name: string, one: Seen | undefined): void {

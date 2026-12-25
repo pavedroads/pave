@@ -10,16 +10,17 @@ export function sayHour({ left, of, until, free, most }: Hour): string {
   return `GitHub counted ${asked} questions of this program and ${free} were free, because nothing had changed. ${left} of ${of} are left until ${clock(until)}. Most came from: ${all.slice(0, 8).map(([who, n]) => `${who} ${n}`).join(', ')}`
 }
 
-/** A line each ten minutes and one for each hour that is over. Platform hears of it when a tenth is left. */
+/** A line each ten minutes for each of GitHub's counts, and one for each hour that is over. Platform hears of it when a tenth is left of one of them. */
 export function watchTheHour(pave: Pave): () => Promise<void> {
-  let said = 0, before: Hour | undefined
+  let said = 0, before: Hour[] = []
   return async () => {
-    const { hour } = pave.github, now = Date.now()
-    if (before && before !== hour) pave.log({ level: 'info', text: `The hour is over. ${sayHour(before)}` })
-    before = hour
-    if (!hour || hour.until < now) return
-    if (now - said >= 10 * 60_000) { said = now; pave.log({ level: 'info', text: sayHour(hour) }) }
-    if (hour.left < hour.of / 10) await alarm(pave, NEARLY, 'platform', { lines: [sayHour(hour)] })
-    else if (hour.left > hour.of / 2) await fineAgain(pave, NEARLY)
+    const now = Date.now(), hours = pave.github.hours.filter(one => one.until > now)
+    for (const one of before) if (!hours.includes(one)) pave.log({ level: 'info', text: `The hour is over. ${sayHour(one)}` })
+    before = hours
+    if (!hours.length) return
+    if (now - said >= 10 * 60_000) { said = now; for (const one of hours) pave.log({ level: 'info', text: sayHour(one) }) }
+    const tight = hours.find(one => one.left < one.of / 10)
+    if (tight) await alarm(pave, NEARLY, 'platform', { lines: [sayHour(tight)] })
+    else if (hours.every(one => one.left > one.of / 2)) await fineAgain(pave, NEARLY)
   }
 }
