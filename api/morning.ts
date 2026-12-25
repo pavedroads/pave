@@ -15,6 +15,9 @@ export function morningBefore(now: number): number {
   return dueBetween(NINE, today - DAYS, today - 1)!
 }
 
+/** "a yes from Security and from Sofia or Yuki" is two people's turn, not one long name. */
+export const yesFrom = (waits: string): string[] => waits.replace(/^a yes from /, '').split(' and from ')
+
 export async function morningOf(pave: Pave, team: string, apps: string[]): Promise<{ list: Line[] } | { waitsFor: string }> {
   const since = morningBefore(Date.now()), day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' })
   try {
@@ -24,7 +27,8 @@ export async function morningOf(pave: Pave, team: string, apps: string[]): Promi
       return [
         ...alarms.filter(one => !one.over).map(one => ({ kind: 'alarm' as const, what: `${one.incident}: ${one.what}`, app, link: one.page })),
         ...[...does?.aside ?? []].filter(([, n]) => n > 0).map(([topic, n]) => ({ kind: 'put-aside' as const, what: `${n} ${n === 1 ? 'message' : 'messages'} of ${topic} failed five times in the last 7 days`, app })),
-        ...findings.map(one => ({ kind: 'finding' as const, what: `${inWords(one)}. ${one.lastDay ? `Last day ${day(one.lastDay)}` : 'No fix yet'}`, app, link: `https://github.com/pavedroads/porthos-results/issues/${one.number}` })),
+        // Without a last day there is no fix yet, so nobody can do anything about it this morning. It stays on the page of the app.
+        ...findings.filter(one => one.lastDay).map(one => ({ kind: 'finding' as const, what: `${inWords(one)}. Last day ${day(one.lastDay!)}`, app, link: `https://github.com/pavedroads/porthos-results/issues/${one.number}` })),
         ...updates(open.data).map(pull => ({ kind: 'update' as const, what: String(pull.title), app, link: pull.html_url })),
         ...updates(closed.data).filter(pull => pull.merged_at && Date.parse(pull.merged_at) > since).map(pull => ({ kind: 'merged' as const, what: String(pull.title), app, link: pull.html_url })),
       ]
