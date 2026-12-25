@@ -31,7 +31,9 @@ export class Ours {
       asked = this.ask(repository).finally(() => this.asking.delete(repository))
       this.asking.set(repository, asked)
     }
-    try { return await asked } catch (error) {
+    // Whoever has something older does not wait long for GitHub. The question goes on, and its answer counts for the next one.
+    const enough = had && !newest ? [new Promise<never>((_, no) => setTimeout(() => no(new Silent('GitHub does not answer')), this.github.settings.patience.short).unref())] : []
+    try { return await Promise.race([asked, ...enough]) } catch (error) {
       if (!(error instanceof Silent) || newest) throw error
       const old = had?.tree ?? (NEEDED.includes(repository) ? await this.shelf?.read(repository) : undefined)
       if (!old) throw error

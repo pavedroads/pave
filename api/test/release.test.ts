@@ -8,8 +8,10 @@ import { appFile } from './company.ts'
 import { world, type World } from './world.ts'
 
 /** refunds v1.0.0 runs in production, and v1.1.0 is ready in staging since 31 minutes. */
-async function ready(t: TestContext) {
+type Patience = { long: number; short: number }
+async function ready(t: TestContext, patience?: Patience) {
   const w = await world(t)
+  if (patience) w.parts.github.patience = patience
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
   w.github.addRepo('refunds', { 'app.yaml': appFile() })
   const program = await w.start(), turn = () => { w.approve(title => /production/.test(title)); w.deploy(); w.porthos() }
@@ -26,8 +28,8 @@ const production = (w: World) => parse(w.github.file('deployments', 'apps/refund
 const page = (w: World, version: string) => w.github.repo('refunds').releases.find(one => one.tag_name === version)!
 
 /** Puts v1.0.0 live, then builds v1.1.0 with another setting and brings it to staging. */
-async function second(t: TestContext) {
-  const s = await ready(t), { w, program, turn } = s, one = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
+async function second(t: TestContext, patience?: Patience) {
+  const s = await ready(t, patience), { w, program, turn } = s, one = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
   await sofia(w, program, one.body.record)
   await w.until('v1.0.0 is on its way', () => production(w), () => { w.approve(); w.deploy() })
   w.deploy(); w.kube.healthy('refunds', 'production')
@@ -304,6 +306,28 @@ test('03:12: Chloe, on call, goes back alone, while GitHub and the approval mach
   assert.deepEqual([page(w, 'v1.0.0').make_latest, page(w, 'v1.1.0').prerelease], ['true', true])
   assert.match(page(w, 'v1.1.0').body, new RegExp(`\\nWent back: \\d\\d:\\d\\d, ${back.body.record}$`))
   assert.doesNotMatch([...w.github.repos.values()].flatMap(repo => [...repo.commits.values()].map(c => c.message).concat(repo.pulls.map(p => p.body))).join('\n'), /INC-209/, 'the reason stays in the record')
+})
+
+test('03:12, and GitHub takes every question and never answers: Chloe goes back within seconds, and everybody reads how it stands', async t => {
+  const { w, program, first } = await second(t, { long: 6_000, short: 600 }), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
+  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('deployments').pulls.at(-1)!.title))
+  await sofia(w, program, record)
+  await w.until('Git names it', () => production(w).version === 'v1.1.0')
+  w.deploy(); w.kube.healthy('refunds', 'production')
+  await w.until('Latest', async () => (await program.pave.records.row(record))!.state === 'done')
+  w.github.mood = 'hangs'
+  const timed = async (who: string, method: string, path: string, body?: object) => { const began = Date.now(), said = await w.call(program, who, method, path, body); return { ...said, ms: Date.now() - began } }
+  const plan = await timed('chloe-dubois', 'POST', '/v1/apps/refunds/rollback?plan=yes', { reason: 'INC-209' }), back = await timed('chloe-dubois', 'POST', '/v1/apps/refunds/rollback', { reason: 'INC-209' })
+  assert.deepEqual([plan.status, back.status, back.body.from, back.body.to], [200, 202, 'v1.1.0', 'v1.0.0'], JSON.stringify([plan.body, back.body]))
+  assert.deepEqual({ ...w.kube.order('refunds', 'production'), id: '' }, { id: '', do: 'rollback', by: 'chloe-dubois' })
+  const pages = await Promise.all(['/v1/apps/refunds', '/v1/apps/refunds/releases', `/v1/records/${back.body.record}`].map(path => timed('chloe-dubois', 'GET', path)))
+  assert.deepEqual(pages.map(one => [one.status, one.body.message]), [[200, undefined], [503, 'GitHub does not answer. It is not you.'], [200, undefined]], 'only the list of versions lies at GitHub alone')
+  // One short wait at the start, and then nobody waits for each question again. Everything together has to end long before whoever asked gives up.
+  assert.ok(plan.ms < 4_000 && [back, ...pages].every(one => one.ms < 6_000), `nobody waits for a silent GitHub again and again: ${[plan, back, ...pages].map(one => one.ms).join(', ')} ms`)
+  w.kube.state('refunds', 'production', state => ({ step: 'returned', share: 100, next: state.healthy[1], healthy: [state.healthy[1]!], held: true, asked: w.kube.order('refunds', 'production').id }))
+  w.github.mood = 'well'
+  await w.until('it ends', async () => (await program.pave.records.row(back.body.record))!.state === 'done', () => w.approve())
+  assert.deepEqual([production(w).version, production(w).image], ['v1.0.0', first.image])
 })
 
 test('The emergency key took an app back while Pave was off: Pave puts Git right, and a record says who did it', async t => {

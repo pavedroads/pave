@@ -1,6 +1,5 @@
 // GitHub, for our programs. They sign in as one of our Apps, with a token for one repository, only the rights of one step, and one hour at most.
 // The key of the App never comes here: a key service signs. GitHub never calls us, so we ask, and most answers are "nothing new", which cost nothing.
-// The approval machine has a copy of this file, byte for byte.
 import { AsyncLocalStorage } from 'node:async_hooks'
 
 export type Right = 'read' | 'write'
@@ -21,6 +20,7 @@ export class Refused extends Error {
 export const isMissing = (error: unknown): boolean => error instanceof Refused && [404, 422].includes(error.status)
 
 const LONGEST = 20_000           // milliseconds for one answer
+const SHORT = 5_000              // for the first word of an answer, when somebody waits for it in front of a screen, or when GitHub did not answer just before
 const LARGEST = 32 * 1024 * 1024 // bytes of one answer
 const base64url = (data: unknown): string => Buffer.from(JSON.stringify(data)).toString('base64url')
 
@@ -42,7 +42,7 @@ export function keyService(address: string, key: string, pass: () => Promise<str
   }
 }
 
-type Settings = { app: number; sign: Sign; url?: string; owner?: string }
+type Settings = { app: number; sign: Sign; url?: string; owner?: string; patience?: { long: number; short: number } }
 type Token = { token: string; until: number }
 type Seen = { mark: string; text: string; next?: string }
 /** One hour of GitHub, as its answers count it. `most`: who asked how often. What did not change since is free. */
@@ -65,8 +65,11 @@ export class GitHub {
   private kept = 0
   installation: Promise<number> | undefined
   quietUntil = 0
+  /** It let a question wait until we gave up. From then on one question at a time finds out whether it is back, and everybody else hears at once that it is silent. */
+  private hangs = false
+  private looking = false
 
-  constructor(settings: Settings) { this.settings = { url: 'https://api.github.com', owner: 'pavedroads', ...settings } }
+  constructor(settings: Settings) { this.settings = { url: 'https://api.github.com', owner: 'pavedroads', patience: { long: LONGEST, short: SHORT }, ...settings } }
 
   /** One repository, with the rights of one step. */
   with(repository: string, rights: Rights): Repository { return new Repository(this, repository, rights) }
@@ -138,13 +141,24 @@ export class GitHub {
   /** Everything goes through here, so nothing is asked while GitHub wants to be left alone. */
   async send(method: string, url: string, headers: Record<string, string>, body?: unknown): Promise<Response> {
     if (this.quietUntil > Date.now()) throw this.wait()
+    const look = this.hangs, { long, short } = this.settings.patience
+    if (look && this.looking) throw new Silent('GitHub does not answer')
+    if (look) this.looking = true
+    // Whoever is on call goes back within seconds, also when GitHub hangs: Pave has kept what it needs for that. A change gets its time, or nobody knows whether it was made.
+    const reads = method === 'GET' || url.endsWith('/access_tokens'), patience = reads && (look || /^(GET|POST) /.test(asks.getStore() ?? '')) ? short : long
+    const stop = new AbortController(), began = performance.now(), over = setTimeout(() => stop.abort(), patience)
     let answer: Response
     try {
       answer = await fetch(url, {
-        method, signal: AbortSignal.timeout(LONGEST), body: body === undefined ? undefined : JSON.stringify(body),
+        method, signal: stop.signal, body: body === undefined ? undefined : JSON.stringify(body),
         headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'user-agent': 'pavedroads', ...headers },
       })
-    } catch { throw new Silent('GitHub does not answer') }
+      this.hangs = false
+    } catch {
+      this.hangs ||= performance.now() - began >= short        // one that refuses at once costs nobody any time
+      throw new Silent('GitHub does not answer')
+    } finally { clearTimeout(over); if (look) this.looking = false }
+    setTimeout(() => stop.abort(), long).unref()               // the rest of the answer
     if (answer.status >= 500) { await answer.body?.cancel(); throw new Silent(`GitHub answers ${answer.status}`) }
     if (answer.status === 429 || answer.status === 403) {
       const wait = Number(answer.headers.get('retry-after') ?? NaN), none = answer.headers.get('x-ratelimit-remaining') === '0'

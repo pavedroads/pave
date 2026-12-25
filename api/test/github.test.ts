@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { StandInGitHub, standInKeyService } from '../../test/github.ts'
-import { GitHub, Refused, Silent, keyService, type Rights } from '../github.ts'
+import { GitHub, Refused, Silent, askedBy, keyService, type Rights } from '../github.ts'
 
-async function scene(t: TestContext) {
+async function scene(t: TestContext, patience?: { long: number; short: number }) {
   const world = await new StandInGitHub().listen()
   const app = world.addApp(6385407, 'pavedroads-pave', { contents: 'write', pull_requests: 'write', workflows: 'write', issues: 'write', deployments: 'write', checks: 'read', actions: 'read', attestations: 'read' })
   world.addRepo('deployments', { 'README.md': 'cells' }); world.addRepo('refunds')
   const keys = await standInKeyService(app)
   t.after(() => Promise.all([world.close(), keys.close()]))
-  const github = new GitHub({ app: app.number, sign: keyService(keys.url, 'pave', async () => 'let-me-sign'), url: world.url })
+  const github = new GitHub({ app: app.number, sign: keyService(keys.url, 'pave', async () => 'let-me-sign'), url: world.url, ...(patience ? { patience } : {}) })
   return { world, keys, app, github, asked: (method: string, path: RegExp) => world.asked.filter(a => a.method === method && path.test(a.path)) }
 }
 const read: Rights = { contents: 'read' }, write: Rights = { contents: 'write', pull_requests: 'write' }
@@ -85,6 +85,28 @@ test('GitHub is silent, or our key service: it is nobody\'s fault, and nothing i
   for (const mood of ['off', 'broken'] as const) { world.mood = mood; await assert.rejects(repo.get(''), Silent, mood) }
   world.mood = 'well'
   assert.equal((await repo.get('')).name, 'deployments')
+})
+
+test('GitHub takes every question and never answers: the first ones wait, then one at a time finds out whether it is back', async t => {
+  const { world, github } = await scene(t, { long: 900, short: 150 }), repo = github.with('deployments', read), took = async (work: () => Promise<unknown>) => { const began = Date.now(); await assert.rejects(work(), Silent); return Date.now() - began }
+  await repo.get('')
+  world.mood = 'hangs'
+  assert.ok(await took(() => askedBy('GET /v1/apps/refunds', () => repo.get(''))) < 500, 'whoever reads for a person does not wait for long')
+  const before = world.unheard, waits = await Promise.all(Array.from({ length: 9 }, () => took(() => repo.get(''))))
+  assert.equal(world.unheard - before, 1, 'one question goes out')
+  assert.deepEqual([waits.filter(ms => ms < 100).length, waits.every(ms => ms < 500)], [8, true], 'and all others hear it at once')
+  world.mood = 'well'
+  assert.equal((await repo.get('')).name, 'deployments')
+  assert.equal((await Promise.all(Array.from({ length: 9 }, () => repo.get('')))).length, 9, 'and everything is as before')
+})
+
+test('one that refuses at once costs nobody any time, so everybody goes on asking', async t => {
+  const { world, github } = await scene(t), repo = github.with('deployments', read)
+  await repo.get('')
+  world.mood = 'off'
+  const before = world.unheard
+  for (const said of await Promise.allSettled(Array.from({ length: 5 }, () => repo.get('')))) assert.equal(said.status, 'rejected')
+  assert.equal(world.unheard - before, 5)
 })
 
 test('when we asked too often, we wait and do not go on asking', async t => {
