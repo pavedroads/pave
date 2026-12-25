@@ -175,9 +175,9 @@ development  v1.0.0: OpenRiti says nothing about this app`)
 test('Whoever waits for an app waits for its version, not for a partner or for the end of a look inside', async t => {
   const { it, pave } = await platform(t)
   await pave('login')
-  const since = new Date(Date.now() - 80_000).toISOString(), partner = { record: 'P-103', ask: 'partner', waitsFor: 'a yes from Security', since }, look = { record: 'R-1065', ask: 'access', waitsFor: 'the end of the look at 05:15', since }
+  const since = '2026-12-25T04:13:46Z', partner = { record: 'P-103', ask: 'partner', waitsFor: 'a yes from Security', since }, look = { record: 'R-1065', ask: 'access', waitsFor: 'the end of the look at 05:15', since }
   let builds = true
-  it.says['GET /v1/apps/refunds'] = () => ({ status: 200, body: { name: 'refunds', team: 'checkout', open: [look, partner, ...(builds ? [{ record: 'R-1042', ask: 'image', waitsFor: 'staging', since }] : [])] } })
+  it.says['GET /v1/apps/refunds'] = () => ({ status: 200, body: { name: 'refunds', team: 'checkout', open: [look, partner, ...(builds ? [{ record: 'R-1042', ask: 'image', waitsFor: 'staging', since: new Date(Date.now() - 80_000).toISOString() }] : [])] } })
   it.says['GET /v1/records/R-1042'] = () => { builds = false; return { status: 200, body: { record: 'R-1042', ask: 'image', state: 'done', asked: { person: 'Marta Nowak', at: since }, entries: [] } } }
   const beside = ['Also open: R-1065 waits for the end of the look at 05:15. The app does not wait for it.', 'Also open: P-103 waits for a yes from Security. The app does not wait for it.'], now = await pave('app status refunds')
   assert.deepEqual([now.exit, now.out.split('\n')], [10, ['Accepted 1 min 20 s ago, not ready.', 'Waiting for: staging', 'Or wait here: pave app status refunds --wait', ...beside]])
