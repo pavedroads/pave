@@ -33,6 +33,17 @@ export PATH="$HOME/.local/bin:$PATH"
 
 `pave doctor` tells you when there is a newer version, and what to type for it.
 
+## What your system says about it
+
+Nobody has bought a maker's certificate for this file yet. On 25 December 2026 we asked both systems, on machines of GitHub:
+
+| System | Its own check | What it says | Does it start? |
+|---|---|---|---|
+| macOS | `spctl --assess --type execute pave` | `rejected` | Yes, from the terminal, fetched and signed with the lines above |
+| Windows | `Get-AuthenticodeSignature pave.exe` | `NotSigned` | Yes, from the terminal |
+
+Fetch it with the lines above, and not with a browser. A browser marks what it fetches, and then the system asks more. We have not tried that way.
+
 ## The Tab key
 
 It knows every command and flag, and the names of the apps that you saw last.

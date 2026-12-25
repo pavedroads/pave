@@ -111,8 +111,12 @@ const addresses = (app: string, part: string, component: Component, kept: stores
   ...(component.calls ?? []).map(name => [name.replace(/^partner\//, ''), ways.get(name)]),
 ].filter(([, url]) => url).map(([name, url]) => [`${capitals(name!)}_URL`, url!]))
 
-/** No key of ours is on a laptop. The word says so to whoever finds it in a log. */
-const madeUp = (component: Component) => Object.fromEntries((component.secrets ?? []).map(name => [name, `made-up-${randomBytes(12).toString('hex')}`]))
+/** No key of ours is on a laptop. The word says so to whoever finds it in a log. One name has one value in all components. */
+const values = new Map<string, string>()
+const madeUp = (component: Component) => Object.fromEntries((component.secrets ?? []).map(name => {
+  if (!values.has(name)) values.set(name, `made-up-${randomBytes(12).toString('hex')}`)
+  return [name, values.get(name)]
+}))
 
 /** Asks /health until the app says it is well, as our clusters do. */
 async function well(port: number, it: Running, over: () => boolean): Promise<boolean> {
