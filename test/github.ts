@@ -7,7 +7,7 @@ import { crc32, deflateRawSync, gzipSync } from 'node:zlib'
 type Tree = Map<string, string>
 export type Commit = { sha: string; tree: Tree; parents: string[]; message: string; by: string; at: string }
 export type Pull = { number: number; title: string; body: string; head: string; base: string; from: string; by: string; state: 'open' | 'closed'; merged: string | null; labels: string[]; updated: string; reviews: { id: number; by: string; state: string }[] }
-export type Check = { id: number; name: string; head: string; app: number; status: string; conclusion: string | null; output?: any; details_url?: string }
+export type Check = { id: number; name: string; head: string; app: number; status: string; conclusion: string | null; output?: any; details_url?: string; annotations?: { title: string; message: string }[] }
 export type Run = { id: number; name: string; path: string; event: string; branch: string; head: string; status: string; conclusion: string | null; attempt: number; by: string; from: string; shared: { path: string; ref: string }[]; artifacts: Map<string, Buffer>; created: string; updated: string; jobs?: { name: string; conclusion: string; steps: { name: string; conclusion: string }[] }[] }
 export type Release = { id: number; tag_name: string; name: string; body: string; draft: boolean; prerelease: boolean; make_latest?: string; target_commitish: string; published_at: string | null; assets?: { id: number; name: string; data: Buffer }[] }
 export type Issue = { number: number; repository: string; at: string; closed: string | null; title: string; body: string; by: string; state: 'open' | 'closed'; labels: string[]; assignees: string[]; comments: { id: number; by: string; body: string }[] }
@@ -276,6 +276,7 @@ export class StandInGitHub {
     // Checks and runs
     if (rest === '/check-runs' && method === 'POST') return ok(checkOf(this.check(name, body.head_sha, body.name, body.conclusion ?? null, given!.app.number, { output: body.output, details_url: body.details_url })), 201)
     if ((hit = on('/check-runs/(\\d+)'))) { const one = repo.checks.find(c => c.id === Number(hit![1])); if (!one) return no(404, 'Not Found'); if (method === 'PATCH') Object.assign(one, { conclusion: body.conclusion ?? one.conclusion, status: body.status ?? (body.conclusion ? 'completed' : one.status), output: body.output ?? one.output }); return ok(checkOf(one)) }
+    if ((hit = on('/check-runs/(\\d+)/annotations'))) return paged(repo.checks.find(c => c.id === Number(hit![1]))?.annotations ?? [], one => ({ path: '.github', annotation_level: 'failure', ...one }))
     if ((hit = on('/commits/([^/]+)/check-runs'))) { const wanted = query.get('check_name'), app = query.get('app_id'); return paged(repo.checks.filter(c => c.head === hit![1] && (!wanted || c.name === wanted) && (!app || c.app === Number(app))).reverse(), checkOf, 'check_runs') }
     if (rest === '/actions/runs') { const head = query.get('head_sha'), event = query.get('event'); return paged(repo.runs.filter(r => (!head || r.head === head) && (!event || r.event === event)), r => this.runOf(repo, r), 'workflow_runs') }
     if ((hit = on('/actions/workflows/([^/]+)/runs'))) { const event = query.get('event'); return paged(repo.runs.filter(r => r.path.endsWith(`/${hit![1]}`) && (!event || r.event === event)), r => this.runOf(repo, r), 'workflow_runs') }
