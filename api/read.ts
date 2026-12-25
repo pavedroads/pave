@@ -24,7 +24,7 @@ import { called, isApp, worksFor, type Org, type Somebody } from './rights.ts'
 import { secretsOf } from './secrets.ts'
 import { NOBODY_KNOWS, latestOf, runsInShort, runsNow, sharesOf } from './stands.ts'
 import { path, type Answer, type Call, type Route } from './server.ts'
-import { agentSays, agentsWait } from './agents.ts'
+import { agentSays, agentsWait, usesAgent } from './agents.ts'
 import { tasksWait } from './tasks.ts'
 import { isTool, newest } from './tools.ts'
 
@@ -258,7 +258,7 @@ function mayRead(org: Org, who: Somebody, row: Row, entries: Entry[]): boolean {
 async function record({ pave, org, who, params }: Call): Promise<Answer> {
   const row = await pave.records.row(params[0]!), read = row && await pave.records.read(row.record)
   if (!row || !read) throw notThere(`There is no record ${params[0]}`)
-  if (!mayRead(org, who, row, read.entries)) throw notYou(`${row.record} is for ${called(row.team ?? 'security')}, for Security, and for whoever stands in it`)
+  if (!mayRead(org, who, row, read.entries) && !await usesAgent(pave, who, row.ask, read.entries[0].data.agent)) throw notYou(`${row.record} is for ${called(row.team ?? 'security')}, for Security, and for whoever stands in it`)
   const waits = row.state === 'open' ? await pave.steps.waitsFor(row.record) : undefined, address = read.entries.findLast((entry: Entry) => entry.data.address)?.data.address
   return { body: { ...read, page: pave.page(row.record), says: sentenceOf({ ...row, input: read.entries[0].data }), ...(waits ? { waitsFor: waits.for, since: waits.since ?? row.asked_at.toISOString(), usually: await usually(pave, row, waits.for), ...(await asksForYes(pave, row.record, read.entries) ? { yes: pave.yesPage(row.record) } : {}) } : {}), ...(address ? { address } : {}) } }
 }

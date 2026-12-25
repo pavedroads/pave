@@ -151,6 +151,13 @@ export async function agentsWait({ pave, org, who }: Pick<Call, 'pave' | 'org' |
   })
 }
 
+/** Why an agent stands still is read by whoever could let it go on: every team that uses it. For all of them, every team that uses any. */
+export async function usesAgent(pave: Pave, who: Somebody, ask: string, agent: string): Promise<boolean> {
+  if (ask !== 'agent-pause' && ask !== 'agent-resume') return false
+  const cards = cardsOf(await agentsOf(pave)).filter(card => agent === 'all' || card.name === agent)
+  return who.teams.some(({ team }) => cards.some(card => Object.values(card.levels).some(teams => Object.hasOwn(teams, team))))
+}
+
 export function switchSteps(pave: Pave): Record<string, Handler> {
   return {
     /** The switch counts already. This only waits until no task is in the middle of something, so the record can say that it stands still. */
