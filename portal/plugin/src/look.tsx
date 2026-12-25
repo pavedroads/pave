@@ -14,9 +14,9 @@ import { makeStyles } from '@material-ui/core/styles'
 import Good from '@material-ui/icons/CheckCircleOutline'
 import Bad from '@material-ui/icons/ErrorOutline'
 import Waiting from '@material-ui/icons/RadioButtonUnchecked'
-import type { Card as Answer, Goal, Refusal, Time } from './answers'
+import type { Card as Answer, Goal, Place, Refusal, Time } from './answers'
 import type { Asked } from './ask'
-import { goal as goalWords, isTime, moment, noNewer, pounds } from './words'
+import { goal as goalWords, isTime, large, moment, noNewer, pounds, sentence, waits, wellIn } from './words'
 
 const useStyles = makeStyles(theme => ({
   card: { height: '100%', margin: 0 },
@@ -168,6 +168,21 @@ export function Line({ mark, name, children }: { mark?: ReactNode; name: ReactNo
   const classes = useStyles()
   return <div className={classes.row}>{mark}<span>{name}</span>{children !== undefined && <span className={classes.end}>{children}</span>}</div>
 }
+
+/** Which version runs where, how many of 100 calls it has, and what it waits for. */
+export const Places = ({ places }: { places: Place[] }) => (
+  <>
+    {places.map(place => (
+      <Fragment key={`${place.environment} ${place.version}`}>
+        <Line mark={<Health healthy={wellIn(place)} />} name={<b>{place.environment}</b>}>
+          {place.version ? <Code>{place.version}{place.share !== undefined && place.share < 100 && ` ${place.share}%`}</Code> : <Quiet>waits for {place.waitsFor ?? 'a version'}</Quiet>}
+        </Line>
+        {place.version && place.waitsFor && !place.says && <Quiet>{sentence(waits(place.waitsFor))}</Quiet>}
+        {place.says && <Quiet>{sentence(large(place.says))}</Quiet>}
+      </Fragment>
+    ))}
+  </>
+)
 
 /** One goal: the figure, the goal beside it, and how much of the limit is used. */
 export function GoalMeter({ goal }: { goal: Goal }) {

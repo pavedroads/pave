@@ -225,6 +225,7 @@ test('On a phone every answer of a table is seen, with its head in front of it',
 test('v1.2.1 gets half of the calls', async () => {
   await moment('half-way')
   has(await look('Owen Price', refunds, 'Runs now'), 'Waits for 10 minutes of real calls, since 16:42 today.', 'Run record R-1096.', 'v1.1.0 50%', 'v1.2.1 50%')
+  has(await look('Owen Price', '/catalog/pavedroads/component/refunds-api', 'Runs now'), 'v1.1.0 50%', 'v1.2.1 50%')
   await moment('morning')
 })
 
