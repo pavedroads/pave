@@ -26,11 +26,21 @@ const FORMS: [RegExp, string][] = [
   [/\b[A-Z]{2}\d{2} ?[A-Z0-9]{4}(?: ?[A-Z0-9]{4}){2,6}(?: ?[A-Z0-9]{1,3})?\b/g, GONE], [/\b\d{2}-\d{2}-\d{2}[ ,/]+\d{8}\b/g, GONE], [/\+\d(?:[ ()-]{0,2}\d){8,14}\b/g, GONE],
   [/\b(Mr|Mrs|Ms|Miss|Dr)\b\.? \p{Lu}[\p{L}'-]+(?: \p{Lu}[\p{L}'-]+)*/gu, `$1 ${GONE}`],
 ]
+// A database repeats the row that it refused, and the order that failed. So what stands in a row goes out, and the names of its columns stay.
+const ROWS: [RegExp, string][] = [
+  [/(\bKey \([^=]*\)=)\(.*\)/gs, `$1${GONE}`], [/(\brow contains )\(.*\)/gs, `$1${GONE}`], [/(\bCOPY \S+, line \d+(?:, column [^:]+)?: )".*"/gs, `$1${GONE}`],
+  [/(\binvalid input (?:syntax|value) for [^:]+: )".*"/gs, `$1${GONE}`], [/(\$\d+ = )'(?:[^']|'')*'/g, `$1${GONE}`],
+]
+const ORDER = /\bselect\b.+\bfrom\b|\binsert\s+into\b|\bupdate\s+\S+\s+set\b|\bdelete\s+from\b|\bvalues\s*\(/is
+const rows = (text: string): string => {
+  const out = ROWS.reduce((all, [form, instead]) => all.replace(form, instead), text)
+  return ORDER.test(out) ? out.replace(/'(?:[^']|'')*'/g, `'${GONE}'`).replace(/(?<![\w$.])\d{5,}(?![\w.])/g, GONE) : out
+}
 /** A line with fields says itself which of them is a person, an account or a secret. */
 const FIELD = /(^|_)(password|passwd|pwd|secret|token|key|authorization|cookie|signature|name|holder|payee|payer|customer|e?mail|phone|mobile|address|street|postcode|birthday|birth_?date|iban|sort_?code|account|card|pan|cvv)(_?(number|no|id))?$/
 
 const hide = (text: string): string => {
-  let out = FORMS.reduce((all, [form, instead]) => all.replace(form, instead), text)
+  let out = FORMS.reduce((all, [form, instead]) => all.replace(form, instead), rows(text))
   out = out.replace(/\d(?:[ -]?\d){12,18}/g, run => (privateIn(run) ? GONE : run))
   return privateIn(out.replaceAll(GONE, ' . ')) ? `${GONE}: this line looks private` : out
 }
@@ -72,15 +82,18 @@ export function passFrom(realm: string, file: string): () => Promise<string> {
   }
 }
 
+/** The Observer names only components of our own. The lines of a database, a topic or a store of files say it in the name of their pod: `ledger-db-1`. */
+const from = (app: string, { componentName, podName = '' }: NonNullable<Entry['metadata']>): string => (componentName ?? podName.replace(/-\d+$/, '')).replace(`${app}-`, '').replace(/-next$/, '') || app
+
 /** The newest lines of one app in one place, at most a thousand, the oldest first. */
 export async function linesOf(store: Store | undefined, cell: Cell, { environment, component, since, text }: Asked): Promise<Line[]> {
-  const names = Object.keys(cell.components), from = sinceWhen(since)
+  const names = Object.keys(cell.components), began = sinceWhen(since)
   if (component && !names.includes(component)) throw notThere(`${cell.app} has no component called ${component}. It has ${names.join(', ')}`)
   if (!store) throw new Silent('Pave does not know where the lines are')
   const { app } = cell, pass = await store.pass(), to = new Date(Date.now()).toISOString()
   const ask = async (searchPhrase?: string): Promise<Entry[]> => {
     const body = JSON.stringify({
-      startTime: new Date(from).toISOString(), endTime: to, limit: MOST, sortOrder: 'desc', searchPhrase,
+      startTime: new Date(began).toISOString(), endTime: to, limit: MOST, sortOrder: 'desc', searchPhrase,
       searchScope: { namespace: 'pavedroads', project: app, environment, ...(component ? { component: `${app}-${component}`, allReleaseLines: true } : {}) },
     })
     let answer: Response
@@ -90,7 +103,7 @@ export async function linesOf(store: Store | undefined, cell: Cell, { environmen
   }
   // The store finds a text only with the same capitals, and in no line with quotes around it. So the newest thousand lines are looked through here as well.
   const found = await Promise.all(text ? [ask(text), ask()] : [ask()]), logs = [...new Map(found.flat().map(one => [`${one.timestamp} ${one.metadata?.podName} ${one.log}`, one])).values()]
-  return logs.map(({ timestamp, log, metadata = {} }) => ({ at: new Date(timestamp).toISOString(), component: (metadata.componentName ?? '').replace(`${app}-`, '').replace(/-next$/, '') || app, copy: metadata.podName?.split('-').at(-1) ?? '', environment, text: shown(log) }))
+  return logs.map(({ timestamp, log, metadata = {} }) => ({ at: new Date(timestamp).toISOString(), component: from(app, metadata), copy: metadata.podName?.split('-').at(-1) ?? '', environment, text: shown(log) }))
     // Looked for once more in what is shown, so nobody finds out what stands behind "(hidden)" by asking for it.
     .filter(line => !text || line.text.toLowerCase().includes(text.toLowerCase())).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).slice(-MOST)
 }
