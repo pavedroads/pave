@@ -11,7 +11,7 @@ import { versions, type Draft } from './image.ts'
 import { imagesOf } from './images.ts'
 import { HIDDEN, linesOf } from './logs.ts'
 import type { Stand } from './maps.ts'
-import { morningOf } from './morning.ts'
+import { morningOf, yesFrom } from './morning.ts'
 import { notThere, notYou } from './no.ts'
 import { PLACES, type Pave } from './pave.ts'
 import { findingsOf, inWords, ruleOf, saidOf } from './porthos.ts'
@@ -215,7 +215,7 @@ async function team({ pave, org, params, who }: Call): Promise<Answer> {
   return { body: {
     asOf: now(), name: one.name, purpose: one.purpose, buddy: one.buddy, people: Object.entries(one.members).map(([person, { role, away }]) => ({ name: called(person), account: person, role, ...(one.lead === person ? { lead: true } : {}), ...(org.first === person ? { onCall: true } : {}), ...(away ? { away } : {}) })),
     budget: { used: total, limit: one.budget }, apps: own.map(app => { const state = stands.get(app)?.state; return { name: app, ...(state?.main ? { version: state.main.version, healthy: !state.ill, ...(keeps.get(app) === undefined ? {} : { keepsPromise: keeps.get(app) }) } : { waitsFor: 'the first release' }), cost: apps.get(app) } }),
-    waits: mine ? { list: open.filter(row => /a yes/.test(row.input.waits)).map(row => ({ what: sentenceOf(row), since: row.asked_at.toISOString(), who: [row.input.waits.replace(/^a yes from /, '')], record: row.record, yes: pave.yesPage(row.record) })) } : { no: `Only ${called(one.name)} sees what waits for its yes` },
+    waits: mine ? { list: open.filter(row => /a yes/.test(row.input.waits)).map(row => ({ what: sentenceOf(row), since: row.asked_at.toISOString(), who: yesFrom(row.input.waits), record: row.record, yes: pave.yesPage(row.record) })) } : { no: `Only ${called(one.name)} sees what waits for its yes` },
     morning: mine ? await morningOf(pave, one.name, own) : { no: `Only ${called(one.name)} sees its morning list` }, links: { board: 'https://github.com/orgs/pavedroads/projects', wiki: `https://github.com/pavedroads/team-${one.name}/wiki` },
   } }
 }
