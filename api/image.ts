@@ -117,8 +117,8 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
     await older(job)
     const app = job.row.app!, { image } = job.input as Built, stand = await pave.maps.read(app, environment)
     if (runsHere(stand, image) && await answers(pave, app, environment)) {
-      const cell = await pave.cell(app, environment), door = !cell || placeOf(cell).look      // a job opens none, and an address where nobody answers helps nobody
-      job.say('pave-releases', 'healthy', { environment, version: job.results[environment].version, ...(door ? { address: `http://${app}.${environment}.${pave.settings.base}` } : {}) })
+      const cell = await pave.cell(app, environment), [address] = cell ? pave.opensAt(cell) : []      // a job opens none, and an address where nobody answers helps nobody
+      job.say('pave-releases', 'healthy', { environment, version: job.results[environment].version, ...(address ? { address } : {}) })
       return { done: { since: stand!.state!.since } }
     }
     // Until the release program has seen this version, its last sentence is still about the one before.

@@ -1,6 +1,6 @@
 // What every call and every step needs, in one place. `main.ts` makes the real one, the tests make one with stand-ins.
 import { parse } from 'yaml'
-import type { Cell } from '../cells/cells.ts'
+import { pagesOf, placeOf, type Cell, type Opens } from '../cells/cells.ts'
 import { readApp, type AppFile, type Versions } from './cell.ts'
 import type { Figures } from './figures.ts'
 import type { GitHub } from './github.ts'
@@ -47,6 +47,8 @@ export class Pave {
   address(name: string): string { return `http://${name}.${this.settings.base}` }
   page(record: string): string { return `${this.address('portal')}/records/${record}` }
   yesPage(record: string): string { return `${this.address('approve')}/requests/${record}` }
+  /** Where a person can open this app, or its test copy for a pull request, the best address first. Empty: it has no page there. Whoever shows an address of an app asks here. */
+  opensAt(cell: Opens, pullRequest?: number): string[] { return pagesOf(cell, placeOf(cell, pullRequest)).map(name => this.address(name)) }
 
   async org(newest = false): Promise<Org> { return orgOf(await this.ours.main('org', newest)) }
   /** The cell file of an app as it stands on main. */

@@ -1,6 +1,6 @@
 // A test copy of a pull request, with an address of its own. It starts when the checks are green, follows each commit, and goes at the merge or after seven days.
 // What runs is a ConfigMap for the cell maker. Once a minute it is compared with what is open on GitHub, so a copy also goes when Pave was down at the merge.
-import { hostsOf, placeOf, type Cell } from '../cells/cells.ts'
+import type { Cell } from '../cells/cells.ts'
 import { cellOf, type AppFile } from './cell.ts'
 import { registry } from './image.ts'
 import { runsHere, type Preview, type Stand } from './maps.ts'
@@ -62,9 +62,8 @@ async function tell(pave: Pave, app: string, number: number, text: string, first
   told.set(key, body)
 }
 
-const addresses = (pave: Pave, { cell, number }: Pick<Preview, 'cell' | 'number'>): string[] => hostsOf(cell, placeOf(cell, number)).map(host => `http://${host}.staff.development.${pave.settings.base}`)
 function runs(pave: Pave, copy: Preview, commit: string, stand: Stand): string {
-  const at = addresses(pave, copy), open = Object.keys(stand.wish.doors).some(name => name.endsWith('-staff')), last = day(copy.until.slice(0, 10))
+  const at = pave.opensAt(copy.cell, copy.number), open = Object.keys(stand.wish.doors).some(name => name.endsWith('-staff')), last = day(copy.until.slice(0, 10))
   return [
     at.length ? `**Try this change on its test copy: ${list(at)}**` : '**This change runs as a test copy.** It has no address, because no component of this app answers calls.', '',
     ...(at.length ? [open ? 'The address asks you to sign in. Only our own people get in.' : 'Nobody can open it yet: the company sign-in has to stand in front of it, and it is not there. This comment changes when it is.', ''] : []),
@@ -123,7 +122,7 @@ export function previewSteps(pave: Pave, room = ROOM): Record<string, Handler> {
     await stillAsked(job)
     const app = job.row.app!, { image, commit, pull: number } = job.input, name = `${app}-pr-${number}`, stand = await pave.maps.read(name, 'preview'), copy = (await pave.maps.previews()).find(one => one.name === name)
     if (copy && runsHere(stand, image)) {
-      const [address] = addresses(pave, copy)
+      const [address] = pave.opensAt(copy.cell, copy.number)
       await tell(pave, app, number, runs(pave, copy, commit, stand!))
       job.say('pave-releases', 'healthy', { environment: 'preview', version: `pr-${number}`, ...(address ? { address, says: `its test copy runs: ${address}` } : { says: 'its test copy runs' }) })
       return { done: {} }

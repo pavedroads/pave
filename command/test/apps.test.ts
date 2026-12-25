@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { StandIn as Contract } from '@pavedroads/specs/stand-in'
 import { platform } from './help.ts'
 
 const file = `name: payouts
@@ -241,4 +242,37 @@ test('In the folder of an app its name can be left out', async t => {
   it.says['GET /v1/apps/ledger/logs'] = () => ({ status: 200, body: { lines: [{ at: '2026-12-24T09:41:00', component: 'daily-check', text: '{"time":"2026-12-24T09:41:00Z","level":"info","component":"daily-check","event":"the book adds up","entries":4,"trace":"15f9","span":"a1"}' }, { at: '2026-12-24T09:42:00', component: 'daily-check', text: '{"level":"error","event":"the bank is silent"}' }] } })
   assert.equal((await pave('app logs ledger/daily-check')).out, '09:41  daily-check  the book adds up, entries 4, trace 15f9\n09:42  daily-check  error: the bank is silent\nnames and accounts are hidden')
   assert.equal(it.asked.at(-1)!.path, '/v1/apps/ledger/logs?component=daily-check')
+})
+
+test('An app opens where Pave says: the command makes up no address, and names both pages when there are two', async t => {
+  const { it, pave, folder } = await platform(t), at = (name: string) => `http://${name}.${it.address}`, opened = () => readFileSync(join(folder, '.opened'), 'utf8').trim().split('\n').at(-1)
+  await pave('login')
+  it.says['GET /v1/apps/payouts'] = () => ({ status: 200, body: { name: 'payouts', team: 'settlement', addresses: { production: [at('desk-payouts.staff.production')], staging: [at('desk-payouts.staff.staging'), at('payouts.staging')], development: [] } } })
+  const one = await pave('app open payouts --env production'), two = await pave('app open payouts --env staging')
+  assert.deepEqual([one.exit, one.out, two.exit, two.out], [0, at('desk-payouts.staff.production'), 0, `${at('desk-payouts.staff.staging')}\n${at('payouts.staging')}`])
+  assert.equal(opened(), at('desk-payouts.staff.staging'), 'the first one opens')
+  assert.deepEqual(JSON.parse((await pave('app open payouts --env staging --json')).out), { address: at('desk-payouts.staff.staging'), addresses: [at('desk-payouts.staff.staging'), at('payouts.staging')] })
+
+  const none = await pave('app open payouts --env development')
+  assert.deepEqual([none.exit, none.err], [3, 'payouts has no page of its own in development: its app.yaml opens nothing to people.\nSee how it is: pave app status payouts. Its page in the portal: pave app open payouts'])
+  it.says['GET /v1/apps/payouts'] = () => ({ status: 200, body: { name: 'payouts', team: 'settlement', addresses: { development: [at('payouts.development')] } } })
+  const early = await pave('app open payouts --env production')
+  assert.deepEqual([early.exit, early.err], [3, 'payouts does not run in production yet.\nSee how far it is: pave app status payouts'])
+  assert.equal(opened(), at('desk-payouts.staff.staging'), 'and nothing else opened')
+})
+
+test('An older Pave does not know where an app opens: its page in the portal opens, and the command says why', async t => {
+  const { it, pave } = await platform(t), page = `http://portal.${it.address}/apps/refunds`, why = "This Pave can't say yet where refunds opens in production. Here is its page in the portal."
+  await pave('login')
+  const ran = await pave('app open refunds --env production')
+  assert.deepEqual([ran.exit, ran.out], [0, `${why}\n${page}`])
+  assert.deepEqual(JSON.parse((await pave('app open refunds --env production --json')).out), { message: why, address: page })
+})
+
+test('The contract tells the command where payouts opens, and that refunds has no page in production', async t => {
+  const { it, pave } = await platform(t)
+  it.contract = new Contract(); it.person = 'chloe-dubois'
+  await pave('login')
+  assert.equal((await pave('app open payouts --env production')).out, 'http://desk-payouts.staff.production.pavedroads.localhost:7080')
+  assert.match((await pave('app open refunds --env production')).err, /^refunds has no page of its own in production/)
 })

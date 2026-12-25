@@ -84,11 +84,11 @@ async function createApp(call: Call): Promise<Answer> {
   mine(call, team, `A new app of ${called(team)}`)
   const [open] = await pave.records.sql<{ record: string; person: string; data: object }[]>`select r.record, r.person, e.data - 'reason' as data from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'create' and r.app = ${app.name} and r.state = 'open'`
   if (open && sorted(open.data) !== sorted(app)) throw new No(409, `${app.name} is on its way already, with other answers: ${open.record}`, '/no/already-under-way/', { owner: called(open.person), record: open.record })
-  const { pounds, keeps } = open ? { pounds: 0, keeps: {} } : await mayCreate(pave, org, app)
+  const { pounds, keeps } = open ? { pounds: 0, keeps: {} } : await mayCreate(pave, org, app), [address] = pave.opensAt({ app: app.name, environment: 'development', components: { [app.type]: { type: app.type } } })      // the starter code names its one component after its type
   return begin(call, {
     ask: 'create', app: app.name, team, what: app, reason: why(call.body) ?? app.purpose, steps: steps('owner-line', 'repository', 'first-files', 'first-version')(app), usually: '10 minutes', done: 'name, budget', notYet: 'the repository',
-    would: [`repository pavedroads/${app.name}`, `owner ${team} (approvers: ${list(approversOf(org, team).map(firstName))})`, `starter code in ${app.language === 'node' ? 'Node' : 'Java'}, with ${startsWith(app.type, keeps)}`, app.type === 'job' ? 'runs twice for each new version, to see that a second run does no harm, and then by its clock' : `runs at http://${app.name}.development.${pave.settings.base}`, costLine(pounds)],
-    more: app.type === 'job' ? {} : { address: `http://${app.name}.development.${pave.settings.base}` },
+    would: [`repository pavedroads/${app.name}`, `owner ${team} (approvers: ${list(approversOf(org, team).map(firstName))})`, `starter code in ${app.language === 'node' ? 'Node' : 'Java'}, with ${startsWith(app.type, keeps)}`, app.type === 'job' ? 'runs twice for each new version, to see that a second run does no harm, and then by its clock' : address ? `runs at ${address}` : 'runs in development. It has no address, because it answers no calls', costLine(pounds)],
+    more: address ? { address } : {},
     // Two teams can take the same name in the same second. With this lock one after the other looks once more, while the ask is written, and only the first one is.
     also: async (sql, record) => {
       await sql`select pg_advisory_xact_lock(hashtextextended(${`the name ${app.name}`}, 2))`
