@@ -13,11 +13,14 @@ Pave SHALL ask GitHub for news of every repository, and notice a merge, a pull r
 - **THEN** by 10:05:20 Pave has found its request, and starts that version in development
 
 ### Requirement: A workflow's request counts only for what its run is
-Pave SHALL read `ask` in the file that a workflow left in its run (`specs/pave-api`), ask GitHub what that run is, and do no more than it may ask for: `image` for the shared build on `main`, `preview` for a branch, `version` for a tool's build, `copy` for `images`, `news` for `org`, `site` for a team's wiki. A copy of the repository (a fork) gets nothing, whatever its branch is called. Each request is done once, also when the run starts again, or its repository gets another name. A build with a version of the shared build that does not count yet waits for up to three days, and Pave writes down what it waits for.
+Pave SHALL read `ask` in the file that a workflow left in its run (`specs/pave-api`), ask GitHub what that run is, and do no more than it may ask for: `image` for the shared build on `main`, `preview` for a branch, `version` for a tool's build, `copy` for `images`, `news` for `org`, `site` for a team's wiki. A copy of the repository (a fork) gets nothing, whatever its branch is called. Each request is done once, also when the run starts again, or its repository gets another name.
 
 #### Scenario: The build of refunds is started again
 - **WHEN** Leila starts the last build of `main` again
 - **THEN** refunds runs in development as before, with no second run record
+
+### Requirement: A build waits for its version of the shared build
+Pave SHALL leave a build open while the only thing it lacks is that its version of the shared build counts here (`build-versions.yaml` in `guardrails`). It writes down once what the build waits for. After three days it looks at that build no more, unless somebody starts it again.
 
 #### Scenario: Built with a version that does not count yet
 - **WHEN** a build of refunds with v1.1.0 of the shared build ends at 10:04, and Security adds v1.1.0 to `build-versions.yaml` at 11:00
