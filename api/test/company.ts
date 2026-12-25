@@ -12,3 +12,18 @@ export const ORG: Record<string, string> = {
   'teams/platform.yaml': team('platform', 'Keeps the roads', '£1,500', 'mateo-ruiz: platform, tom-fischer: platform'),
   'teams/security.yaml': team('security', 'Keeps us safe', '£300', 'daniel-okafor: security, amara-nwosu: security'),
 }
+
+export const VERSIONS = 'v1.0.0: {api: 3.1.0, web: 3.1.0, worker: 2.0.4, job: 1.3.0, custom: 1.0.2, database: 1.6.2, topic: 1.2.0, files: 1.1.0}\n'
+export const GOLDEN: Record<string, string> = {
+  'versions.yaml': VERSIONS,
+  'start/node/app.yaml': 'apiVersion: pavedroads.dev/v1\nkind: App\nname: starter-app\nowner: starter-team\npurpose: Purpose of the app\ntier: starter-tier\ndata: starter-data\ncomponents:\n  starter-type:\n    type: starter-type\n',
+  'start/node/.github/workflows/ci.yml': 'jobs: {app: {uses: pavedroads/workflows/.github/workflows/app.yml@v1.0.0}}\n', 'start/node/package.json': '{"name": "starter-app"}\n', 'start/node/build/left.txt': 'never taken\n',
+  'start/node/types/api/src/main.ts': "console.log('starter-app answers')\n", 'start/node/types/worker/src/main.ts': "console.log('starter-app works')\n",
+}
+export const GUARDRAILS: Record<string, string> = {
+  'build-versions.yaml': 'app: [v1.0.0]\ntool: [v1.0.0]\nrepository: [v1.0.0]\n', 'blocked.yaml': '[]\n',
+  'partners/card-processor.yaml': "apiVersion: pavedroads.dev/v1\nkind: Partner\nname: card-processor\nowner: security\npurpose: Takes card payments, and sends money back\naddresses:\n  staging: [test.cards.example]\n  production: [api.cards.example]\nopenTo:\n  payments:\n    sends: [amount, token]\n    ends: 2027-12-24\n    record: P-3\n",
+}
+/** The app.yaml of refunds, or of another app, in short. */
+export const appFile = (name = 'refunds', owner = 'checkout', more = '    settings: {REFUND_WINDOW_DAYS: 90}\n    secrets: [CARD_PROCESSOR_KEY]\n'): string =>
+  `apiVersion: pavedroads.dev/v1\nkind: App\nname: ${name}\nowner: ${owner}\npurpose: Gives a customer their money back\ntier: critical\ndata: confidential\ncomponents:\n  api:\n    type: api\n${more}`

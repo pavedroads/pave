@@ -1,0 +1,41 @@
+// The yes and the no come from `pave-approval`, never from here. Pave writes down what it said, and the steps read it.
+import { bring, close, type Change } from './changes.ts'
+import type { Pave } from './pave.ts'
+import type { Entry } from './records.ts'
+import { called, list, approversOf, firstName, type Org } from './rights.ts'
+import { End, type Handler, type Job, type Turn } from './steps.ts'
+
+/** Somebody said no, took it back, or says it was not them. */
+const ENDS: Record<string, { state: 'refused' | 'taken-back'; text: (who: string) => string }> = {
+  'said-no': { state: 'refused', text: who => `${who} said no` },
+  'took-back': { state: 'taken-back', text: who => `${who} took it back` },
+  'not-me': { state: 'refused', text: who => `${who} says it was not them` },
+}
+export async function halted(pave: Pave, record: string): Promise<End | undefined> {
+  const said = (await pave.records.entries(record)).find(entry => ENDS[entry.what])
+  if (!said) return undefined
+  const { state, text } = ENDS[said.what]!
+  return new End(state, text(called(said.who)), said.data.reason ? { reason: said.data.reason } : {}, said.who)
+}
+export const agreed = async (pave: Pave, record: string): Promise<Entry | undefined> => (await pave.records.entries(record)).find(entry => entry.what === 'agreed')
+
+/** A pull request that somebody may say no to. After a no it is closed, `undo` runs, and the ask ends. */
+export async function request(pave: Pave, job: Job, change: Change, undo?: () => Promise<unknown>): Promise<Turn> {
+  const no = await halted(pave, job.record)
+  if (no) { await close(pave.github, job.record, change.repository); await undo?.(); throw no }
+  return bring(pave.github, job, change)
+}
+
+/** An ask that is no pull request. `pave-approval` finds it in the list of open asks. */
+export const aYes = (pave: Pave): Handler => async job => {
+  const no = await halted(pave, job.record)
+  if (no) throw no
+  const yes = await agreed(pave, job.record)
+  return yes ? { done: { by: yes.who, ...yes.data } } : { wait: 60, for: job.input.waits ?? 'a yes' }
+}
+
+/** "a yes from Sofia or Yuki". Whoever asks never counts. */
+export function whoSaysYes(org: Org, team: string, but: string): string {
+  const names = approversOf(org, team).filter(name => name !== but)
+  return names.length > 0 ? `a yes from ${list(names.map(firstName), 'or')}` : `a yes from an approver of ${called(team)}`
+}

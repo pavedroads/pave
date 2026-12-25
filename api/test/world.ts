@@ -1,0 +1,109 @@
+// Everything around Pave, played: GitHub with its registry, the key service, the approval machine, Flux with the cell maker, the release controller and the sign-in.
+import type { TestContext } from 'node:test'
+import { randomUUID } from 'node:crypto'
+import { parse } from 'yaml'
+import { StandInGitHub, standInKeyService } from '../../test/github.ts'
+import type { Cell } from '../../cells/cells.ts'
+import { APPROVAL } from '../changes.ts'
+import { keyService } from '../github.ts'
+import { Maps } from '../maps.ts'
+import { putTogether, start, type Parts, type Program } from '../program.ts'
+import { BUILD_RECORD, PARTS_LIST, READY, workflow } from '../proofs.ts'
+import { BUNDLE, MANIFEST, sha256 } from '../registry.ts'
+import type { Pave } from '../pave.ts'
+import type { News } from '../news.ts'
+import { ORG, GOLDEN, GUARDRAILS, appFile } from './company.ts'
+import { database } from './database.ts'
+import { fakeRegistry } from './fake-registry.ts'
+import { fakeProofs } from './proofs.ts'
+import { StandInKube } from './kube.ts'
+import { standInSignIn } from './sign-in.ts'
+
+const RIGHTS = { contents: 'write', pull_requests: 'write', workflows: 'write', issues: 'write', deployments: 'write', checks: 'read', actions: 'read', attestations: 'read' } as const
+
+export async function world(t: TestContext) {
+  const ends: (() => Promise<unknown>)[] = []
+  t.after(async () => { for (const end of ends.reverse()) await end() })                 // before the database goes, so it comes first here
+  const [github, kube, registry, signIn, { url: database_ }] = await Promise.all([new StandInGitHub().listen(), new StandInKube().listen(), fakeRegistry(), standInSignIn(), database(t)])
+  const app = github.addApp(APPROVAL.app - 4, 'pavedroads-pave', { ...RIGHTS }), keys = await standInKeyService(app), programs: Program[] = [], made: Pave[] = []
+  github.addRepo('org', ORG); github.addRepo('deployments', { 'README.md': 'What runs where' }); github.addRepo('guardrails', GUARDRAILS); github.addRepo('golden-paths', GOLDEN); github.addRepo('porthos', {})
+  github.rule = { check: APPROVAL.check, app: APPROVAL.app }
+  const doors = await door(), parts: Parts = {
+    settings: { base: 'pavedroads.localhost:7080', handbook: 'https://handbook', images: 'ghcr.io/pavedroads', doors: { development: doors.url, staging: doors.url } }, database: database_, github: { app: app.number, url: github.url, sign: keyService(keys.url, 'pave', async () => 'let-me-sign') },
+    maps: new Maps(kube.url, () => 'of-the-pod'), registry: registry.registry, proofs: fakeProofs, signIn: signIn.settings, port: 0, fresh: 0, pace: 0.02, log: line => { if (process.env.LOUD) console.log(JSON.stringify(line)) },
+  }
+  ends.push(() => Promise.all([github, kube, registry, signIn, keys, doors].map(one => one.close())), async () => { for (const one of made) { await one.steps.stop(); await one.records.sql.end({ timeout: 1 }) } }, async () => { for (const one of programs) await one.stop() })
+
+  const it = {
+    github, kube, registry, signIn, keys, parts, doors, app,
+    /** A Pave without its loops: the test decides when each thing happens. */
+    pave: (): { pave: Pave; news: News } => { const one = putTogether(parts); made.push(one.pave); return one },
+    /** The whole program, as it runs in the cluster. */
+    start: async (): Promise<Program> => { const one = await start(parts); programs.push(one); return one },
+    /** pave-approval lets everything in that is open, except what the test names. */
+    approve: (but: (title: string) => boolean = () => false) => {
+      for (const repo of github.repos.values()) for (const pull of repo.pulls) if (pull.state === 'open' && !but(pull.title) && !repo.checks.some(c => c.app === APPROVAL.app && c.head === github.headOf(repo, pull))) github.check(repo.name, github.headOf(repo, pull), APPROVAL.check, 'success', APPROVAL.app)
+    },
+    /** Flux and the cell maker follow Git, and what runs outside production is healthy at once. */
+    deploy: () => {
+      for (const [path, text] of github.main('deployments').tree) {
+        if (!path.startsWith('apps/')) continue
+        const cell = parse(text) as Cell, had = kube.maps.get(`pave-release-${cell.app}-${cell.environment}`), image = had && JSON.parse(had.data.wish!).release.image
+        kube.wish(cell)
+        if (cell.environment !== 'production' && image !== cell.image) kube.healthy(cell.app, cell.environment)
+      }
+    },
+    /** `people.yml` in org: makes the repository of each new line. */
+    people: () => { for (const [name] of Object.entries(parse(github.file('org', 'repositories.yaml')!))) if (!github.repos.has(name)) github.addRepo(name, { 'README.md': `# ${name}` }, 'Initial commit') },
+    /** Our shared build: an image with its proofs, a draft that names it, and a run that asks. */
+    build: (name: string, version = 'v1.0.0', more: { commit?: string; signer?: string; by?: string; event?: string; branch?: string; image?: string } = {}) => {
+      const repo = github.repo(name), commit = more.commit ?? github.main(name).sha, image = more.image ?? registry.manifest(`pavedroads/${name}`, { schemaVersion: 2, mediaType: MANIFEST, config: registry.blob(`pavedroads/${name}`, '{}'), layers: [], annotations: { commit, version } })
+      const signer = more.signer ?? workflow('workflows', 'app.yml', 'v1.0.0')
+      for (const type of [BUILD_RECORD, PARTS_LIST]) attach(name, image, { type, signer, repository: name, branch: 'main', commit, predicate: {} })
+      repo.releases = repo.releases.filter(one => !one.draft || /Run record/.test(one.body))
+      repo.releases.unshift({ id: ++github.count, tag_name: version, name: version, body: `The change\n\nImage: ghcr.io/pavedroads/${name}@${image}\nCommit: ${commit}\n`, draft: true, prerelease: false, target_commitish: 'main', published_at: null })
+      const run = github.run(name, { head: commit, by: more.by ?? 'a-real-account', event: more.event ?? 'push', branch: more.branch ?? 'main', artifacts: { 'pave-request': { 'pave-request.json': JSON.stringify({ apiVersion: 'pavedroads.dev/v1', kind: 'Request', ask: more.event === 'pull_request' ? 'preview' : 'image', image }) } } })
+      return { image, commit, run }
+    },
+    /** Porthos looked at every image that Pave asked about. */
+    porthos: (until = new Date(Date.now() + 48 * 3600_000).toISOString()) => {
+      const repo = github.repo('porthos')
+      for (const { type, payload } of repo.events) if (type === 'look' && !repo.proofs.has(payload.image)) repo.proofs.set(payload.image, [{ type: READY, signer: workflow('porthos', 'look.yml', 'main'), repository: 'porthos', branch: 'main', commit: '', predicate: { image: payload.image, until, exceptions: [] } }])
+    },
+    /** Turns the world until `ready` says so. */
+    until: async (what: string, ready: () => unknown | Promise<unknown>, turn: () => void | Promise<void> = () => {}, seconds = 15) => {
+      for (const end = Date.now() + seconds * 1000; ;) {
+        await turn()
+        const found = await ready()
+        if (found) return found as any
+        if (Date.now() > end) throw new Error(`${what}: it did not happen in ${seconds} seconds`)
+        await new Promise(done => setTimeout(done, 15))
+      }
+    },
+    /** One call as this person. A POST gets a key of its own, unless the test names one. */
+    call: async (program: Program, who: string, method: string, path: string, body?: object, { key = randomUUID() as string, minutesAgo = 0 } = {}) => {
+      const text = body === undefined ? undefined : JSON.stringify(body)
+      const pass = who === 'pave-approval' ? signIn.approval(method, path, text) : who.startsWith('letterbox') ? signIn.program(who.endsWith('production') ? 'production' : 'nonprod', who) : signIn.person(who, minutesAgo)
+      const answer = await fetch(`http://127.0.0.1:${program.port}${path}`, { method, headers: { authorization: pass, ...(method === 'POST' ? { 'idempotency-key': key } : {}) }, ...(text === undefined ? {} : { body: text }) })
+      return { status: answer.status, body: await answer.json() as any }
+    },
+  }
+  const attach = (name: string, subject: string, bundle: object) => {
+    const text = JSON.stringify(bundle), repo = `pavedroads/${name}`, layer = registry.blob(repo, text), config = registry.blob(repo, '{}'), list = `${repo}`, entry = registry.manifest(repo, { schemaVersion: 2, mediaType: MANIFEST, artifactType: BUNDLE, config: { mediaType: 'application/vnd.oci.empty.v1+json', ...config }, layers: [{ mediaType: BUNDLE, ...layer }], subject: { mediaType: MANIFEST, digest: subject, size: 1 } })
+    const had = attached.get(`${list} ${subject}`) ?? []
+    had.push(entry); attached.set(`${list} ${subject}`, had)
+    registry.manifest(repo, { schemaVersion: 2, mediaType: 'application/vnd.oci.image.index.v1+json', manifests: had.map(digest => ({ mediaType: MANIFEST, digest, size: 1, artifactType: BUNDLE })) }, subject.replace(':', '-'))
+  }
+  const attached = new Map<string, string[]>()
+  return it
+}
+export type World = Awaited<ReturnType<typeof world>>
+
+/** Behind it every app answers its /health, unless the test says that it does not. */
+async function door() {
+  const { createServer } = await import('node:http'), ill = new Set<string>(), asked: string[] = []
+  const server = createServer((ask, answer) => { asked.push(`${ask.headers.host}${ask.url}`); answer.writeHead(ill.has(ask.headers.host ?? '') ? 503 : 200).end('{}') })
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
+  return { url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, ill, asked, close: () => new Promise<void>(done => { server.closeAllConnections(); server.close(() => done()) }) }
+}
+export { appFile, sha256 }

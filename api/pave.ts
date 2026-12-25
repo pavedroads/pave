@@ -1,0 +1,83 @@
+// What every call and every step needs, in one place. `main.ts` makes the real one, the tests make one with stand-ins.
+import { parse } from 'yaml'
+import type { Cell } from '../cells/cells.ts'
+import { readApp, type AppFile, type Versions } from './cell.ts'
+import type { GitHub } from './github.ts'
+import type { Maps } from './maps.ts'
+import { Ours } from './ours.ts'
+import type { Checker } from './proofs.ts'
+import type { Records } from './records.ts'
+import type { Registry } from './registry.ts'
+import { orgOf, type Org } from './rights.ts'
+import type { Steps } from './steps.ts'
+
+export type Settings = {
+  base: string                                  // pavedroads.localhost:7080: every address of ours ends with it
+  handbook: string                              // where the pages of a no stand
+  images: string                                // ghcr.io/pavedroads
+  doors: Record<string, string>                 // environment -> how this program reaches the door of its cluster, when not by the public address
+}
+export type Place = 'development' | 'staging' | 'production'
+export const PLACES: Place[] = ['development', 'staging', 'production']
+
+export class Pave {
+  readonly settings: Settings
+  readonly records: Records
+  readonly github: GitHub
+  readonly ours: Ours
+  readonly maps: Maps
+  readonly registry: Registry
+  readonly proofs: Checker
+  readonly log: (line: object) => void
+  steps!: Steps                                 // set once the steps know this Pave
+  readonly good = new Map<string, number>()     // the last good moment of each loop
+
+  constructor(parts: { settings: Settings; records: Records; github: GitHub; maps: Maps; registry: Registry; proofs: Checker; ours?: Ours; log?: (line: object) => void }) {
+    this.settings = parts.settings; this.records = parts.records; this.github = parts.github; this.maps = parts.maps; this.registry = parts.registry; this.proofs = parts.proofs
+    this.ours = parts.ours ?? new Ours(parts.github); this.log = parts.log ?? (line => console.log(JSON.stringify({ at: new Date().toISOString(), ...line })))
+  }
+
+  address(name: string): string { return `http://${name}.${this.settings.base}` }
+  page(record: string): string { return `${this.address('portal')}/records/${record}` }
+  yesPage(record: string): string { return `${this.address('approve')}/requests/${record}` }
+
+  async org(newest = false): Promise<Org> { return orgOf(await this.ours.main('org', newest)) }
+  /** The cell file of an app as it stands on main. */
+  async cell(app: string, environment: string, newest = false): Promise<Cell | undefined> {
+    const text = (await this.ours.main('deployments', newest)).files.get(cellPath(app, environment))
+    return text === undefined ? undefined : parse(text)
+  }
+  async cells(environment: string): Promise<Cell[]> {
+    const { files } = await this.ours.main('deployments')
+    return [...files].filter(([path]) => path.startsWith('apps/') && path.endsWith(`/${environment}.yaml`)).map(([, text]) => parse(text) as Cell)
+  }
+  /** app.yaml as it stands at a commit. A commit never changes, so it is asked for once. */
+  private readonly apps = new Map<string, AppFile | undefined>()
+  async appFile(app: string, commit: string): Promise<AppFile | undefined> {
+    const key = `${app} ${commit}`
+    if (!this.apps.has(key) || commit === 'main') {
+      const text = await this.github.with(app, { contents: 'read' }).file('app.yaml', commit)
+      if (this.apps.size > 200) this.apps.clear()
+      this.apps.set(key, text === undefined ? undefined : readApp(text))
+    }
+    return this.apps.get(key)
+  }
+
+  /** The versions of our shared builds that count, and the images that nobody may start. */
+  async guardrails(newest = false): Promise<{ accepted: Record<string, string[]>; blocked: Set<string>; files: Map<string, string> }> {
+    const { files } = await this.ours.main('guardrails', newest)
+    return { accepted: parse(files.get('build-versions.yaml') ?? '') ?? {}, blocked: new Set((parse(files.get('blocked.yaml') ?? '') ?? []).map(String)), files }
+  }
+  /** Which version of each type goes with a version of the shared build. */
+  async types(build: string): Promise<Versions> {
+    const all: Record<string, Versions> = parse(await this.ours.file('golden-paths', 'versions.yaml') ?? '') ?? {}, found = all[build]
+    if (!found) throw new Error(`golden-paths/versions.yaml has no line for ${build}`)
+    return found
+  }
+
+  /** Who may do what is known also while GitHub is silent, and after a restart. */
+  async heard(loop: string): Promise<void> { this.good.set(loop, Date.now()) }
+}
+
+export const cellPath = (app: string, environment: string): string => `apps/${app}/${environment}.yaml`
+export const isPractice = (app: string): boolean => app.startsWith('practice-')

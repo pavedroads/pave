@@ -213,8 +213,20 @@ export class StandInGitHub {
       if (!tree) return no(422, 'Tree SHA does not exist')
       return ok({ sha: this.keep(repo, { tree, parents: body.parents ?? [], message: body.message, by }).sha }, 201)
     }
+    if ((hit = on('/git/commits/([0-9a-f]{40})'))) {
+      const c = repo.commits.get(hit[1]!)
+      if (!c) return no(404, 'Not Found')
+      const tree = sha1(JSON.stringify([...c.tree]))
+      repo.trees.set(tree, c.tree)
+      return ok({ sha: c.sha, message: c.message, tree: { sha: tree }, parents: c.parents.map(sha => ({ sha })) })
+    }
+    if ((hit = on('/compare/(.+)\\.\\.\\.(.+)'))) {
+      const line: Commit[] = []
+      for (let at: string | undefined = repo.refs.get(`heads/${hit[2]}`) ?? hit[2]!; at && at !== hit[1]; at = repo.commits.get(at)?.parents[0]) if (repo.commits.has(at)) line.unshift(repo.commits.get(at)!)
+      return ok({ status: line.length ? 'ahead' : 'identical', ahead_by: line.length, total_commits: line.length, commits: line.map(commitOf) })
+    }
     if ((hit = on('/commits/([^/]+)'))) { const c = repo.commits.get(repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!); return c ? ok(commitOf(c)) : no(422, `No commit found for SHA: ${hit[1]}`) }
-    if (rest === '/commits') { const line: Commit[] = []; for (let at: string | undefined = repo.refs.get(`heads/${query.get('sha') ?? 'main'}`) ?? query.get('sha') ?? undefined; at; at = repo.commits.get(at)?.parents[0]) line.push(repo.commits.get(at)!); return paged(line, commitOf) }
+    if (rest === '/commits') { const line: Commit[] = []; for (let at: string | undefined = repo.refs.get(`heads/${query.get('sha') ?? 'main'}`) ?? query.get('sha') ?? undefined; at; at = repo.commits.get(at)?.parents[0]) line.push(repo.commits.get(at)!); const path = query.get('path'); return paged(path ? line.filter(c => c.tree.get(path) !== (c.parents[0] ? repo.commits.get(c.parents[0])!.tree.get(path) : undefined)) : line, commitOf) }
     if ((hit = on('/commits/([^/]+)/pulls'))) return paged(repo.pulls.filter(p => p.merged === hit![1]), p => this.pullOf(repo, p))
 
     // Pull requests
@@ -234,7 +246,7 @@ export class StandInGitHub {
       if (hit[2] === '/commits') { const line: Commit[] = [], start = this.start(repo, this.headOf(repo, pull)); for (let at = this.headOf(repo, pull); at !== start; at = line[0]!.parents[0]!) line.unshift(repo.commits.get(at)!); return paged(line, commitOf) }
       if (hit[2] === '/reviews' && hit[3]) { const review = pull.reviews.find(r => r.id === Number(hit![3])); if (!review) return no(404, 'Not Found'); review.state = 'DISMISSED'; return ok({ id: review.id, state: review.state }) }
       if (hit[2] === '/reviews') return paged(pull.reviews, r => ({ id: r.id, state: r.state, user: { login: r.by } }))
-      if (hit[2] === '/merge') return this.merge(repo, pull, body.sha, by, body.commit_title)
+      if (hit[2] === '/merge') return this.merge(repo, pull, body.sha, by, body.commit_title && `${body.commit_title}\n\n${body.commit_message ?? ''}`.trim())
       if (method === 'PATCH') { if (body.state === 'closed' && pull.state === 'open') pull.state = 'closed'; for (const key of ['title', 'body'] as const) if (body[key] !== undefined) pull[key] = body[key]; pull.updated = now() }
       return ok(this.pullOf(repo, pull))
     }
@@ -321,7 +333,7 @@ export class StandInGitHub {
   }
   private runOf(repo: Repo, r: Run): unknown {
     return {
-      id: r.id, name: r.name, path: r.path, event: r.event, head_branch: r.branch, head_sha: r.head, status: r.status, conclusion: r.conclusion, run_attempt: r.attempt, created_at: r.created, updated_at: r.updated, actor: { login: r.by }, triggering_actor: { login: r.by },
+      id: r.id, name: r.name, path: r.path, event: r.event, head_branch: r.branch, head_sha: r.head, head_commit: { id: r.head, message: repo.commits.get(r.head)?.message ?? '' }, status: r.status, conclusion: r.conclusion, run_attempt: r.attempt, created_at: r.created, updated_at: r.updated, actor: { login: r.by }, triggering_actor: { login: r.by },
       html_url: `https://github.com/pavedroads/${repo.name}/actions/runs/${r.id}`, referenced_workflows: r.shared.map(s => ({ ...s, sha: sha1(s.path) })), head_repository: { full_name: r.from === repo.name ? `pavedroads/${repo.name}` : r.from, id: r.from === repo.name ? repo.id : 1 }, repository: { full_name: `pavedroads/${repo.name}`, id: repo.id },
     }
   }

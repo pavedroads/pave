@@ -1,0 +1,148 @@
+// A merged change reaches staging by itself: proofs, development, healthy, staging, healthy, and then Porthos looks.
+import { request as httpRequest } from 'node:http'
+import { parse } from 'yaml'
+import { placeOf } from '../cells/cells.ts'
+import { bring } from './changes.ts'
+import { cellOf, cellText } from './cell.ts'
+import { Silent } from './github.ts'
+import { runsHere } from './maps.ts'
+import type { Take } from './news.ts'
+import { cellPath, type Pave } from './pave.ts'
+import { BUILD_RECORD, PARTS_LIST, READY, besideImage, workflow } from './proofs.ts'
+import { called } from './rights.ts'
+import { End, type Handler, type Job, type Turn } from './steps.ts'
+
+const MINUTE = 60_000
+export type Built = { image: string; commit: string; build: string }          // build: the version of the shared build
+
+export const takeImage = (pave: Pave): Take => async (asked, from) => {
+  if ((await pave.guardrails()).blocked.has(asked.image!)) { pave.log({ level: 'warn', app: from.repository, text: `${asked.image} is blocked` }); return undefined }
+  const about: Built = { image: asked.image!, commit: from.commit, build: from.build }
+  const { record } = await pave.records.begin({
+    ask: 'image', app: from.repository, team: from.team, person: from.person, what: { ...about, run: from.run }, caller: 'github', key: String(from.run),
+    steps: ['proofs', 'development', 'runs-in-development', 'staging', 'runs-in-staging', 'look', 'ready'].map(name => ({ name, input: about })),
+  })
+  void pave.steps.go(record)
+  return record
+}
+
+/** A draft or a version on GitHub: which image it names, and which ask froze it. */
+export type Draft = { id: number; version: string; image?: string; commit?: string; record?: string; draft: boolean; pre: boolean; body: string; page: string; at?: string }
+export async function versions(pave: Pave, app: string): Promise<Draft[]> {
+  const all = await pave.github.with(app, { contents: 'write' }).all('/releases?per_page=100'), word = (body: string, name: string, form: string) => new RegExp(`^${name}: ${form}\\s*$`, 'm').exec(body)?.[1]
+  return all.map(one => {
+    const body = one.body ?? ''
+    return { id: one.id, version: one.tag_name, image: word(body, 'Image', '\\S+@(sha256:[0-9a-f]{64})'), commit: word(body, 'Commit', '([0-9a-f]{40})'), record: word(body, 'Run record', '([A-Z]+-\\d+)'), draft: one.draft, pre: one.prerelease, body, page: one.html_url, at: one.published_at ?? undefined }
+  })
+}
+
+/** `gh` and the registry say whether this image is what our shared build made from this commit of this app. */
+export async function provenBuild(pave: Pave, app: string, { image, commit, build }: Built): Promise<{ digest: string; bytes: Buffer }> {
+  const beside = await registry(() => besideImage(pave.registry, `pavedroads/${app}`, image)), wanted = { signers: [workflow('workflows', 'app.yml', build)], repository: app, branch: 'main' }
+  const built = await pave.proofs(beside.image, beside.bundles, { type: BUILD_RECORD, ...wanted })
+  await pave.proofs(beside.image, beside.bundles, { type: PARTS_LIST, ...wanted })
+  if (built.commit !== commit) throw Object.assign(new Error('The build record names another commit than the run'), { status: 422 })
+  return beside.image
+}
+export async function registry<T>(ask: () => Promise<T>): Promise<T> {
+  try { return await ask() } catch (error: any) {
+    if (error?.name === 'TypeError' || error?.name === 'TimeoutError' || /\b5\d\d\b/.test(error?.message ?? '')) throw new Silent("GitHub's store for images does not answer")
+    throw error
+  }
+}
+
+/** The yes from Porthos for this image, when there is one that still counts. */
+export async function readyOf(pave: Pave, app: string, image: string): Promise<{ until: string; exceptions: string[] } | undefined> {
+  const said = await pave.github.with('porthos', { attestations: 'read' }).get(`/attestations/${image}?per_page=30`), bundles = (said?.attestations ?? []).map((one: any) => one.bundle).filter(Boolean)
+  if (bundles.length === 0) return undefined
+  const what = await registry(() => pave.registry.document(`pavedroads/${app}`, image))
+  try {
+    const { predicate } = await pave.proofs(what, bundles, { type: READY, signers: [workflow('porthos', 'look.yml', 'main')], repository: 'porthos', branch: 'main' })
+    return Date.parse(predicate.until) > Date.now() ? { until: predicate.until, exceptions: predicate.exceptions ?? [] } : undefined
+  } catch (error: any) { if (error.status === 422) return undefined; throw error }
+}
+
+export function imageSteps(pave: Pave): Record<string, Handler> {
+  /** Another image of this app came after this one. Pave never puts an older one over a newer one. */
+  const older = async (job: Job): Promise<void> => {
+    const [newer] = await pave.records.sql<{ record: string }[]>`select record from records where ask = 'image' and app = ${job.row.app} and asked_at > ${job.row.asked_at} and record <> ${job.record} order by asked_at limit 1`
+    if (newer) throw new End('taken-back', `A newer build came: ${newer.record}`, { newer: newer.record })
+  }
+
+  const proofs: Handler = async job => {
+    await older(job)
+    try { await provenBuild(pave, job.row.app!, job.input) } catch (error: any) { if (error.status === 422) throw new End('refused', error.message); throw error }
+    await job.say('pave', 'proofs-count', { image: job.input.image })
+    return { done: {} }
+  }
+
+  const put = (environment: 'development' | 'staging'): Handler => async job => {
+    await older(job)
+    const app = job.row.app!, { image, commit, build } = job.input as Built, [draft, file, types, org] = [(await versions(pave, app)).find(v => v.image === image), await pave.appFile(app, commit), await pave.types(build), await pave.org()]
+    if (!draft) return late(job, 10, 'the draft that names this image', new End('failed', 'No draft names this image. The build has to run again'))
+    if (!file) throw new End('refused', 'There is no app.yaml at this commit')
+    const team = org.repositories.get(app)?.team
+    if (file.name !== app || file.owner !== team) throw new End('refused', `app.yaml says ${file.name} of ${file.owner}, and org says ${app} of ${team}. Both have to say the same`)
+    const turn = await bring(pave.github, job, {
+      repository: 'deployments', title: `Release ${app} ${draft.version} to ${environment}`, waits: 'the check of pave-approval',
+      text: [`${job.row.person === 'pave' ? 'Pave' : called(job.row.person)} merged this change, and the build is signed.`, `Image ${image}, from commit ${commit.slice(0, 7)}.`],
+      files: async main => {
+        const text = await main(cellPath(app, environment)), before = text === undefined ? undefined : parse(text)
+        return { [cellPath(app, environment)]: before?.image === image ? text! : cellText(cellOf({ app: file, environment, version: draft.version, image, record: job.record, versions: types, before })) }
+      },
+      message: async () => `Image ${image}`,
+    })
+    if ('done' in turn) await job.say('pave', `asked-for-${environment}`, { version: draft.version, ...turn.done })
+    return 'done' in turn ? { done: { ...turn.done, version: draft.version } } : turn
+  }
+
+  const runs = (environment: 'development' | 'staging'): Handler => async job => {
+    await older(job)
+    const app = job.row.app!, { image } = job.input as Built, stand = await pave.maps.read(app, environment)
+    if (runsHere(stand, image) && await answers(pave, app, environment)) {
+      await job.say('pave-releases', 'healthy', { environment, version: job.results[environment].version, address: `http://${app}.${environment}.${pave.settings.base}` })
+      return { done: { since: stand!.state!.since } }
+    }
+    const why = runsHere(stand, image) ? `an answer from http://${app}.${environment}.${pave.settings.base}/health` : (await pave.maps.troubles())[`${app}/${environment}`] ?? stand?.says?.text ?? 'OpenRiti'
+    const turn = late(job, 24 * 60, why, new End('failed', `${app} was not healthy in ${environment} for a day: ${why}`)), since = 'wait' in turn ? turn.keep.since : 0
+    if (Date.now() - since > 10 * MINUTE && !job.kept?.told && 'wait' in turn) { await job.say('pave', 'waits', { environment, for: why }); return { ...turn, keep: { since, told: true } } }
+    return turn
+  }
+
+  /** Porthos looks at this image. When Pave dies right after the call, a second look begins. It changes nothing. */
+  const look: Handler = async job => {
+    if (await readyOf(pave, job.row.app!, job.input.image)) return { done: {} }
+    await pave.github.with('porthos', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: job.row.app, image: job.input.image, record: job.record } })
+    await job.say('pave', 'asked-porthos', {})
+    return { done: { at: new Date(Date.now()).toISOString() } }
+  }
+
+  const ready: Handler = async job => {
+    await older(job)
+    const yes = await readyOf(pave, job.row.app!, job.input.image)
+    if (yes) { await job.say('porthos', 'ready', yes); return { done: yes } }
+    if (Date.now() - Date.parse(job.results.look.at ?? new Date(Date.now()).toISOString()) < 30 * MINUTE) return { wait: 15, for: 'Porthos' }
+    await job.say('pave', 'waits', { for: 'Porthos does not answer. Two people may sign in its place, one of them from Security' })
+    return { done: { silent: true } }
+  }
+
+  return { proofs, development: put('development'), 'runs-in-development': runs('development'), staging: put('staging'), 'runs-in-staging': runs('staging'), look, ready }
+}
+
+/** Wait a little more, or end it after so many minutes. */
+export function late(job: Job, minutes: number, what: string, end: End, wait = 5): Turn {
+  const since: number = job.kept?.since ?? Date.now()
+  if (Date.now() - since > minutes * MINUTE) throw end
+  return { wait, for: what, keep: { ...job.kept, since } }
+}
+
+/** Does the app answer behind its own door? One that opens none is not asked. */
+async function answers(pave: Pave, app: string, environment: 'development' | 'staging'): Promise<boolean> {
+  const cell = await pave.cell(app, environment)
+  if (!cell || !placeOf(cell).look) return true
+  const host = `${app}.${environment}.${pave.settings.base}`, way = new URL(pave.settings.doors[environment] ?? `http://${host}`)
+  return new Promise(done => {
+    const ask = httpRequest({ host: way.hostname, port: way.port || 80, path: '/health', headers: { host }, timeout: 3_000 }, answer => { answer.resume(); done(answer.statusCode === 200) })
+    ask.on('timeout', () => ask.destroy()).on('error', () => done(false)).end()
+  })
+}

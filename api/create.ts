@@ -1,0 +1,113 @@
+// A new app: one line in `org`, a repository, one commit with starter code, and the first version runs.
+import { takenEndings, takenWords, longestName } from '@pavedroads/specs/words'
+import { costOfNew, teamCost } from './costs.ts'
+import { Refused } from './github.ts'
+import { request } from './halt.ts'
+import { late } from './image.ts'
+import { limit, No, wrong } from './no.ts'
+import type { Pave } from './pave.ts'
+import { called, type Org } from './rights.ts'
+import { End, type Handler } from './steps.ts'
+import { reservedIn } from './words.ts'
+
+export type NewApp = { name: string; team: string; type: string; language: string; purpose: string; tier: 'critical' | 'standard' | 'low'; data: string }
+const TYPES = ['api', 'web', 'worker', 'job'], LANGUAGES = ['node', 'java'], TIERS = ['critical', 'standard', 'low'], DATA = ['public', 'internal', 'confidential']
+
+/** Reads what the command sent, and says in one sentence what does not fit. */
+export function newApp(body: any): NewApp {
+  const { name, team, type, language = 'node', purpose, tier, data } = body ?? {}, one = (what: string, value: unknown, list: string[]) => {
+    if (!list.includes(String(value))) throw wrong(`${what} is ${list.slice(0, -1).join(', ')} or ${list.at(-1)}`)
+  }
+  checkName(name)
+  one('The type', type, TYPES); one('The language', language, LANGUAGES); one('The tier', tier, TIERS); one('The data', data, DATA)
+  if (typeof purpose !== 'string' || purpose.trim().length < 5 || purpose.length > 100 || /[\n\r]/.test(purpose)) throw wrong('Say in one sentence why the app exists')
+  if (typeof team !== 'string') throw wrong('Say which team it belongs to')
+  return { name, team, type, language, purpose: purpose.trim(), tier, data }
+}
+export function checkName(name: unknown): asserts name is string {
+  if (typeof name !== 'string' || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name)) throw wrong('A name has small letters, digits and single hyphens, and begins with a letter', '/no/name-does-not-fit/')
+  if (name.length > longestName) throw wrong(`${name} has ${name.length} letters. A name has at most ${longestName}`, '/no/name-does-not-fit/')
+  if (takenWords.includes(name) || takenEndings.some(end => name.endsWith(end)) || /-(development|staging|production|preview|pr-\d+)$/.test(name) || name.startsWith('team-')) throw wrong(`${name} would clash with a word we use ourselves. Take another name`, '/no/name-does-not-fit/')
+}
+
+/** Limits come first: when one says no, nothing is made. */
+export async function mayCreate(pave: Pave, org: Org, app: NewApp): Promise<{ pounds: number }> {
+  const had = org.repositories.get(app.name)
+  if (had) throw new No(409, `${app.name} belongs to ${called(had.team)}. A name is never given twice`, '/no/name-is-taken/', { owner: had.team })
+  const clash = reservedIn(app.name, [...org.repositories.keys()])
+  if (clash) throw new No(409, `${app.name} is too close to ${clash}: inside OpenRiti the two would share a name`, '/no/name-does-not-fit/')
+  const pounds = costOfNew(app.type, app.tier), { budget } = org.teams.get(app.team)!, { total } = await teamCost(pave, org, app.team)
+  if (total + pounds > budget) {
+    const left = Math.max(0, budget - total)
+    throw limit(`${called(app.team)} has £${left} left, and ${app.name} costs about £${pounds} a month. Ask for more in org/teams/${app.team}.yaml`, '/no/over-the-budget/', { limit: `£${budget} a month`, fix: `org/teams/${app.team}.yaml`, owner: app.team })
+  }
+  return { pounds }
+}
+
+export const costLine = (pounds: number): string => `cost about £${pounds} a month`
+
+export function createSteps(pave: Pave): Record<string, Handler> {
+  /** The one line in org that says whose it is. */
+  const line: Handler = async job => {
+    const { name, team } = job.input as NewApp
+    const turn = await request(pave, job, {
+      repository: 'org', title: `${name} belongs to ${team}`, text: [`${called(job.row.person)} starts ${name}: ${job.input.purpose}.`], waits: 'the check of pave-approval',
+      files: async main => {
+        const text = await main('repositories.yaml') ?? ''
+        if (new RegExp(`^${name}:`, 'm').test(text)) return { 'repositories.yaml': text }
+        return { 'repositories.yaml': withLine(text, name, team) }
+      },
+    })
+    if ('done' in turn) { await pave.ours.main('org', true); await job.say('pave', 'name-is-yours', turn.done) }
+    return turn
+  }
+
+  /** org-admin makes the repository. We only see that it is there. */
+  const repository: Handler = async job => {
+    const { name } = job.input as NewApp, repo = pave.github.with(name, { contents: 'read' })
+    let there
+    try { there = await repo.get('/git/ref/heads/main') } catch (error) { if (!(error instanceof Refused)) throw error }
+    if (there) { await job.say('org-admin', 'repository-ready', { repository: `https://github.com/pavedroads/${name}` }); return { done: { first: there.object.sha } } }
+    return late(job, 30, 'the repository', new End('failed', 'The repository did not come in 30 minutes. Platform is on it', { step: 'repository' }))
+  }
+
+  /** ONE commit with the starter code. Only a repository that holds nothing but GitHub's first commit gets it. */
+  const files: Handler = async job => {
+    const app = job.input as NewApp, repo = pave.github.with(app.name, { contents: 'write', workflows: 'write' }), top = (await repo.get('/git/ref/heads/main')).object.sha as string
+    if (await repo.file('app.yaml', top) !== undefined) return { done: { commit: top } }
+    const head = await repo.get(`/git/commits/${top}`)
+    if (head.parents.length > 0) throw new End('refused', `There is code in ${app.name} already. Pave writes only into an empty repository`)
+    const start = starter(await pave.ours.main('golden-paths').then(tree => tree.files), app), tree = await repo.post('/git/trees', { base_tree: head.tree.sha, tree: [...start].map(([path, content]) => ({ path, mode: modeOf(path, content), type: 'blob', content })) })
+    const commit = await repo.post('/git/commits', { message: `Start ${app.name}\n\n${app.purpose}\n\nRun record: ${job.record}`, tree: tree.sha, parents: [top] })
+    await repo.patch('/git/refs/heads/main', { sha: commit.sha, force: false })
+    await job.say('pave', 'first-files', { files: start.size, commit: commit.sha })
+    return { done: { commit: commit.sha } }
+  }
+
+  const first: Handler = async job => {
+    const { name } = job.input as NewApp, [run] = await pave.records.sql<{ record: string; state: string }[]>`select record, state from records where ask = 'image' and app = ${name} order by asked_at desc limit 1`
+    const healthy = run && (await pave.records.entries(run.record)).find(entry => entry.what === 'healthy' && entry.data.environment === 'development')
+    if (healthy) { await job.say('pave', 'runs', { address: healthy.data.address, version: healthy.data.version }); return { done: { address: healthy.data.address } } }
+    const what = run ? `the first version (${run.record})` : 'the first build'
+    return late(job, 60, what, new End('failed', `${name} is there, and its first version did not run within an hour. Look at the build: https://github.com/pavedroads/${name}/actions`))
+  }
+  return { 'owner-line': line, repository, 'first-files': files, 'first-version': first }
+}
+/** One new line, where the alphabet wants it. Every other line stays as it is. */
+export function withLine(text: string, name: string, value: string): string {
+  const lines = text.replace(/\n*$/, '').split('\n').filter((line, _, all) => line !== '' || all.length > 1), after = lines.findIndex(line => /^[.a-z]/.test(line) && line.split(':')[0]!.localeCompare(name, 'en') > 0)
+  return `${lines.toSpliced(after < 0 ? lines.length : after, 0, `${name}: ${value}`).join('\n')}\n`
+}
+const modeOf = (path: string, text: string): string => (text.startsWith('#!') ? '100755' : '100644')
+
+/** Starter code from golden-paths, with the answers in the place of its words. */
+export function starter(files: Map<string, string>, app: NewApp): Map<string, string> {
+  const top = `start/${app.language}/`, kind = `${top}types/${app.type}/`, taken = new Map<string, string>()
+  for (const from of [top, kind]) for (const [path, text] of files) {
+    if (!path.startsWith(from) || (from === top && path.startsWith(`${top}types/`)) || /(^|\/)(node_modules|build|target)\//.test(path.slice(from.length))) continue
+    taken.set(path.slice(from.length), text)
+  }
+  if (!taken.has('app.yaml')) throw new Error(`golden-paths has no start/${app.language} with an app.yaml for ${app.type}`)
+  const words: [RegExp, string][] = [[/starter-app/g, app.name], [/starter-team/g, app.team], [/starter-tier/g, app.tier], [/starter-data/g, app.data], [/starter-type/g, app.type], [/Purpose of the app/g, app.purpose]]
+  return new Map([...taken].map(([path, text]) => [path, words.reduce((all, [word, answer]) => all.replace(word, () => answer), text)]))
+}

@@ -1,0 +1,86 @@
+// Puts the pieces together: the door for calls, and the loops that go on by themselves. `main.ts` starts it with the real addresses, the tests with stand-ins.
+import type { Server } from 'node:http'
+import { routes } from './calls.ts'
+import { createSteps } from './create.ts'
+import { formSteps } from './forms.ts'
+import { GitHub, type Sign } from './github.ts'
+import { blockSteps } from './block.ts'
+import { imageSteps, takeImage } from './image.ts'
+import { Maps } from './maps.ts'
+import { News } from './news.ts'
+import { orderSteps } from './orders.ts'
+import { Ours } from './ours.ts'
+import { Bucket, sendOutside, type Store } from './outside.ts'
+import { Pave, type Settings } from './pave.ts'
+import type { Checker } from './proofs.ts'
+import { reading } from './read.ts'
+import { Records, openDatabase } from './records.ts'
+import { Registry } from './registry.ts'
+import { releaseSteps } from './release.ts'
+import { secretSteps } from './secrets.ts'
+import { door } from './server.ts'
+import { Steps, onlyOne, type Handler } from './steps.ts'
+import { whoAsks, type Settings as SignIn } from './who-asks.ts'
+
+export type Parts = {
+  settings: Settings; database: string; github: { app: number; url?: string; sign: Sign }; maps: Maps; registry: Registry; proofs: Checker; signIn: SignIn; port: number
+  outside?: Store; fresh?: number; log?: (line: object) => void; pace?: number          // pace: how fast the loops turn, for tests
+}
+export type Program = { pave: Pave; news: News; server: Server; port: number; stop: () => Promise<void> }
+
+/** A step is found by its name, so no name may stand there twice. */
+function together(...all: Record<string, Handler>[]): Record<string, Handler> {
+  const names = all.flatMap(one => Object.keys(one)), twice = names.find((name, i) => names.indexOf(name) !== i)
+  if (twice) throw new Error(`two steps are called ${twice}`)
+  return Object.assign({}, ...all)
+}
+
+/** Everything a Pave needs, without the loops. */
+export function putTogether(parts: Parts): { pave: Pave; news: News } {
+  const github = new GitHub(parts.github), pave = new Pave({ settings: parts.settings, records: new Records(openDatabase(parts.database)), github, maps: parts.maps, registry: parts.registry, proofs: parts.proofs, ours: new Ours(github, parts.fresh), log: parts.log })
+  pave.steps = new Steps(pave.records, together(imageSteps(pave), createSteps(pave), releaseSteps(pave), orderSteps(pave), formSteps(pave), secretSteps(pave), blockSteps(pave)), line => pave.log(line), parts.pace)
+  return { pave, news: new News(pave, { image: takeImage(pave) }, parts.pace) }
+}
+
+export async function start(parts: Parts): Promise<Program> {
+  const { pave, news } = putTogether(parts), { pace = 1 } = parts, server = door(pave, whoAsks(parts.signIn), [...routes, ...reading])
+  await new Promise<void>(done => server.listen(parts.port, done))
+  let stopped = false
+  const waiting = new Set<() => void>(), wait = (seconds: number) => new Promise<void>(done => {
+    const end = () => { clearTimeout(timer); waiting.delete(end); done() }, timer = setTimeout(end, stopped ? 0 : seconds * 1000 * pace)
+    waiting.add(end)
+  })
+  const loop = async (name: string, seconds: number, work: () => Promise<unknown>) => {
+    while (!stopped) {
+      try { await work(); if (name !== 'github') await pave.heard(name) } catch (error: any) { if (!stopped) pave.log({ level: 'warn', loop: name, text: error.message }) }
+      await wait(seconds)
+    }
+  }
+
+  // Two of us may run side by side while a new version starts. Both answer calls, and only one works on steps.
+  const works = (async () => {
+    let lock = await onlyOne(pave.records.sql)
+    while (!lock.mine && !stopped) { await wait(5); lock = await onlyOne(pave.records.sql) }
+    if (stopped) return lock.release()
+    pave.log({ level: 'info', text: 'works on steps' })
+    const bucket = parts.outside && new Bucket(parts.outside)
+    await Promise.all([
+      loop('steps', 2, async () => { await lock.alive(); await pave.steps.look() }),
+      loop('github', 5, () => news.look()),
+      loop('releases', 5, () => pave.maps.all()),
+      ...(bucket ? [loop('outside', 5, () => sendOutside(pave, bucket))] : []),
+    ])
+    await lock.release()
+  })()
+
+  const stop = async () => {
+    if (stopped) return
+    stopped = true
+    for (const end of waiting) end()
+    server.closeAllConnections()
+    await new Promise<void>(done => server.close(() => done()))
+    await Promise.all([pave.steps.stop(), works])
+    await pave.records.sql.end({ timeout: 2 })
+  }
+  return { pave, news, server, port: (server.address() as { port: number }).port, stop }
+}

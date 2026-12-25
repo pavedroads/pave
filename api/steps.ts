@@ -29,8 +29,9 @@ export class Steps {
   readonly handlers: Record<string, Handler>
   readonly busy = new Map<string, Promise<void>>()
   readonly log: (line: object) => void
+  readonly pace: number                          // 1, and less in tests, where nobody waits for minutes
   stopped = false
-  constructor(records: Records, handlers: Record<string, Handler>, log: (line: object) => void = () => {}) { this.records = records; this.handlers = handlers; this.log = log }
+  constructor(records: Records, handlers: Record<string, Handler>, log: (line: object) => void = () => {}, pace = 1) { this.records = records; this.handlers = handlers; this.log = log; this.pace = pace }
 
   /** One look at everything that is due. A record that is worked on already is left alone. */
   async look(): Promise<void> {
@@ -65,7 +66,7 @@ export class Steps {
   }
 
   private async step(row: Row, step: Waiting, results: Record<string, any>): Promise<boolean> {
-    const { sql } = this.records, { record, n, name } = step, at = (seconds: number) => new Date(Date.now() + seconds * 1000)
+    const { sql } = this.records, { record, n, name } = step, at = (seconds: number) => new Date(Date.now() + seconds * 1000 * this.pace)
     await sql`update steps set state = 'running' where record = ${record} and n = ${n}`
     try {
       const handler = this.handlers[name]
@@ -94,18 +95,26 @@ export class Steps {
   }
 
   /** What an open record waits for, and since when. */
-  async waitsFor(record: string): Promise<{ step: string; for: string; since?: string } | undefined> {
+  async waitsFor(record: string): Promise<{ step: string; for: string; since?: string; failing?: true } | undefined> {
     const [next] = await this.records.sql<{ name: string; result: any }[]>`select name, result from steps where record = ${record} and state in ('waiting', 'running') order by n limit 1`
-    return next && { step: next.name, for: next.result?.for ?? '', ...(next.result?.since ? { since: next.result.since } : {}) }
+    return next && { step: next.name, for: next.result?.for ?? '', ...(next.result?.since ? { since: next.result.since } : {}), ...(next.result?.failing ? { failing: true as const } : {}) }
   }
 
   /** Lets what is under way come to its end, and begins nothing new. */
   async stop(): Promise<void> { this.stopped = true; await Promise.allSettled(this.busy.values()) }
 }
 
-/** Only one Pave works at a time, also while a new one starts beside the old one. Gives false while another one works. */
-export async function onlyOne(sql: Sql): Promise<{ mine: boolean; release: () => Promise<void> }> {
+/** Only one Pave works at a time, also while a new one starts beside the old one. `mine` is false while another one works. */
+export type Lock = { mine: boolean; alive: () => Promise<void>; release: () => Promise<void> }
+export async function onlyOne(sql: Sql): Promise<Lock> {
   const held = await sql.reserve(), [row] = await held<{ mine: boolean }[]>`select pg_try_advisory_lock(5047) as mine`
-  if (!row?.mine) { held.release(); return { mine: false, release: async () => {} } }
-  return { mine: true, release: async () => { await held`select pg_advisory_unlock(5047)`; held.release() } }
+  if (!row?.mine) { held.release(); return { mine: false, alive: async () => {}, release: async () => {} } }
+  return {
+    mine: true, release: async () => { await held`select pg_advisory_unlock(5047)`; held.release() },
+    // The lock lives as long as this one connection. When that is gone, somebody else may work, so we have to begin anew.
+    alive: async () => {
+      const [still] = await held<{ still: boolean }[]>`select exists (select 1 from pg_locks where locktype = 'advisory' and objid = 5047 and pid = pg_backend_pid()) as still`
+      if (!still?.still) { console.error('The lock is gone'); process.exit(1) }
+    },
+  }
 }

@@ -1,0 +1,266 @@
+// Every call that asks for something. Each one checks first, writes the ask down with its number, and only then something happens.
+import { createHash } from 'node:crypto'
+import { costLine, mayCreate, newApp } from './create.ts'
+import { readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
+import { whoSaysYes } from './halt.ts'
+import { mayStart, target, whereBack } from './orders.ts'
+import { limit, No, notThere, notYou, wrong } from './no.ts'
+import { isPractice } from './pave.ts'
+import type { NewAsk, Plan } from './records.ts'
+import { candidate, planOf } from './release.ts'
+import { approversOf, called, firstName, list, worksFor, type Org } from './rights.ts'
+import { answerLetter, letters, numberOf, readSecret, sealOf } from './secrets.ts'
+import { path, type Answer, type Call, type Route } from './server.ts'
+import { meant } from './words.ts'
+
+/** The team of an app, or a no that helps. */
+export function teamOf(org: Org, app: string): string {
+  const had = org.repositories.get(app)
+  if (had?.retired) throw notThere(`${app} was retired on ${had.retired}. Its name is never given again`)
+  if (had) return had.team
+  const close = meant(app, [...org.repositories.keys()])
+  throw notThere(`There is no app called ${app}.${close ? ` Did you mean ${close}?` : ''}`)
+}
+const nameOfTeam = (org: Org, name: unknown): string => { if (typeof name !== 'string' || !org.teams.has(name)) throw notThere(`There is no team called ${name}. There is ${list([...org.teams.keys()])}`); return name }
+
+/** Only an engineer or an approver of the team, and whoever is on call where that is said. */
+function mine({ org, who }: Call, team: string, what: string, also: { onCall?: boolean; security?: boolean } = {}): void {
+  if (worksFor(who, team) || (also.onCall && who.onCall) || (also.security && who.security)) return
+  const names = approversOf(org, team).map(firstName)
+  throw notYou(`${what} belongs to ${called(team)}. An engineer or an approver of that team can do it${also.onCall ? ', or whoever is on call' : ''}`, { owner: team, ...(names.length ? { ask: list(names, 'or') } : {}) })
+}
+/** In production the second factor has to be fresh. */
+function fresh(call: Call): void {
+  if (Date.now() - call.signedInAt > 5 * 60_000) throw new No(401, 'This changes production. Show your second factor again, then it happens', '/no/sign-in-again/', { again: true })
+}
+
+type About = Omit<NewAsk, 'caller' | 'key' | 'person'> & {
+  would: string[]; usually: string; yes?: boolean; more?: object; done?: string; notYet?: string
+  first?: (record: string) => Promise<unknown>          // what has to lie ready before the first step
+}
+/** Writes the ask down, begins, and says what it waits for. */
+async function begin(call: Call, { would, usually, yes, more, done, notYet, first, ...ask }: About): Promise<Answer> {
+  const { pave, who } = call
+  if (call.plan) return { body: { would } }
+  const { record, joined } = await pave.records.begin({ ...ask, person: who.name, caller: `person:${who.name}`, key: call.key })
+  if (!joined) await first?.(record)
+  await Promise.race([pave.steps.go(record), new Promise(later => setTimeout(later, 4_000).unref())])
+  const row = (await pave.records.row(record))!, waits = await pave.steps.waitsFor(record)
+  const page = yes && row.state === 'open' ? pave.yesPage(record) : pave.page(record)
+  if (row.state === 'refused' || row.state === 'failed') throw new No(422, String((await pave.records.entries(record)).at(-1)?.data.text ?? 'It did not work'), '/no/not-found/', {})
+  if (waits?.failing) throw new No(503, `${waits.for}. It is not you`, '/no/our-turn/', { ...(done ? { done } : {}), ...(notYet ? { notYet } : {}), record })
+  return { status: 202, body: { record, page, waitsFor: waits?.for ?? '', usually, ...(joined ? { message: `${record} goes on by itself.${waits?.for ? ` Waiting for ${waits.for}.` : ''} It is not you` } : {}), ...more } }
+}
+const steps = (...names: string[]) => (input: Record<string, any> = {}): Plan => names.map(name => ({ name, input }))
+
+async function createApp(call: Call): Promise<Answer> {
+  const { pave, org } = call, app = newApp(call.body), team = nameOfTeam(org, app.team)
+  mine(call, team, `A new app of ${called(team)}`)
+  const waiting = await pave.records.sql<{ record: string }[]>`select record from records where ask = 'create' and app = ${app.name} and state = 'open'`
+  const { pounds } = waiting.length ? { pounds: 0 } : await mayCreate(pave, org, app)
+  return begin(call, {
+    ask: 'create', app: app.name, team, what: app, reason: app.purpose, steps: steps('owner-line', 'repository', 'first-files', 'first-version')(app), usually: '10 minutes', done: 'name, budget', notYet: 'the repository',
+    would: [`repository pavedroads/${app.name}`, `owner ${team} (approvers: ${list(approversOf(org, team).map(firstName))})`, `starter code in ${app.language === 'node' ? 'Node' : 'Java'}, with one component ${app.type}`, `runs at http://${app.name}.development.${pave.settings.base}`, costLine(pounds)],
+    more: { address: `http://${app.name}.development.${pave.settings.base}` },
+  })
+}
+
+/** pause, resume, start, stop: one person, at once. */
+const orderCall = (what: 'pause' | 'resume' | 'start' | 'stop') => async (call: Call): Promise<Answer> => {
+  const { pave, org, body, who } = call, [app = ''] = call.params, team = teamOf(org, app), environment = String(body.environment ?? 'production')
+  if (!['development', 'staging', 'production'].includes(environment)) throw wrong(`There is no environment ${environment}`)
+  const stops = what === 'pause' || what === 'stop', part: string | undefined = body.component === undefined ? undefined : String(body.component)
+  mine(call, team, app, { onCall: true, security: stops || who.security })
+  const { stand, cell } = await target(pave, app, environment, part), reason = body.reason === undefined && !stops ? undefined : sentence(body.reason, 'why')
+  if (environment === 'production') fresh(call)
+  const thing = part ? `${app}/${part}` : app, isJob = !!part && stand.wish.release.parts[part]?.kind === 'job'
+  if (what === 'start' && isJob && !stand.wish.paused.includes(part!) && !stand.state?.paused.includes(part!)) {
+    const last = stand.state?.runs[part!], extra = environment === 'production' && body.missed !== true
+    if (last?.once) throw new No(409, `${thing} runs by hand already`, '/no/already-under-way/')
+    const waits = whoSaysYes(org, team, who.name), input = { do: 'run', environment, part, waits, kind: 'start' }
+    return begin(call, { ask: 'start', app, team, reason, what: { part, environment }, steps: steps(...(extra ? ['yes'] : []), 'order', 'heard')(input), usually: '3 minutes', yes: extra, would: [`one run of ${thing} in ${environment}`, ...(extra ? [`needs ${waits}`] : [])] })
+  }
+  if (!stops) await mayStart(pave, app, cell, part, who.security)
+  const already = stand.state?.paused.includes(part ?? '*')
+  if (stops && already) throw new No(409, `${thing} is stopped already`, '/no/already-under-way/')
+  if (!stops && !stand.state?.paused.length && !stand.wish.paused.length) throw new No(409, `${thing} is not stopped`, '/no/already-under-way/')
+  const input = { do: stops ? 'pause' : 'resume', environment, ...(part ? { part } : {}) }
+  return begin(call, {
+    ask: stops ? 'pause' : 'resume', app, team, reason, what: { part, environment, ...(stops && who.security ? { security: true } : {}) }, steps: steps('order', 'heard', 'paused-line')(input), usually: '1 minute',
+    done: 'your ask is written down', notYet: 'the order', would: [`${thing} ${stops ? 'stops' : 'goes on'} in ${environment}, and its data stays`, ...(stops ? ['it stays stopped, also in a new version'] : [])],
+  })
+}
+
+async function rollback(call: Call): Promise<Answer> {
+  const { pave, org, body } = call, [app = ''] = call.params, team = teamOf(org, app)
+  mine(call, team, app, { onCall: true })
+  const reason = sentence(body.reason, 'why, such as INC-209'), { stand } = await target(pave, app, 'production'), { from, to } = await whereBack(pave, app, stand, body.version)
+  fresh(call)
+  const input = { do: 'rollback', environment: 'production', from, to: { version: to.version, image: to.image, record: to.record } }
+  return begin(call, {
+    ask: 'rollback', app, team, reason, what: { from, to: to.version }, steps: steps('order', 'calls-back', 'git-back', 'pages')(input), usually: 'under 5 minutes', more: { from, to: to.version }, done: 'your ask is written down', notYet: 'the calls',
+    would: [`every call of ${app} goes from ${from} back to ${to.version}`, 'the database stays as it is'],
+  })
+}
+
+async function promote(call: Call): Promise<Answer> {
+  const { pave, org, who } = call, app = String(call.body.app ?? ''), team = teamOf(org, app)
+  mine(call, team, app)
+  const [open] = await pave.records.sql<{ record: string; person: string }[]>`select record, person from records where ask = 'release' and app = ${app} and state = 'open'`
+  if (open) throw new No(409, `${open.record} is on its way already. The next release waits for it`, '/no/already-under-way/', { owner: called(open.person) })
+  const one = await candidate(pave, org, app), waits = isPractice(app) ? 'the check of pave-approval' : whoSaysYes(org, team, who.name), plan = planOf(org, app, team, who.name, one)
+  return begin(call, {
+    ask: 'release', app, team, what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: '53 minutes after the yes', would: plan,
+    steps: steps('freeze', 'production', 'publish', 'calls', 'latest')({ image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
+    more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(firstName))}`] : [])], asked: approversOf(org, team).filter(name => name !== who.name).map(firstName) },
+  })
+}
+
+async function goOn(call: Call): Promise<Answer> {
+  const { pave, org, who } = call, [app = ''] = call.params, team = teamOf(org, app)
+  mine(call, team, app)
+  const { stand } = await target(pave, app, 'production')
+  if (!['ten', 'fifty'].includes(stand.state?.step ?? '')) throw limit(`No release of ${app} waits for calls`, '/no/not-found/')
+  const waits = whoSaysYes(org, team, who.name)
+  return begin(call, { ask: 'go-on', app, team, what: { version: stand.state!.next?.version }, steps: steps('yes', 'order', 'heard')({ do: 'go-on', environment: 'production', waits, kind: 'go-on' }), usually: 'as long as the yes takes', yes: true, would: [`${stand.state!.next?.version} goes on with few calls`, `needs ${waits}`] })
+}
+
+async function retire(call: Call): Promise<Answer> {
+  const { pave, org, who } = call, [app = ''] = call.params, team = teamOf(org, app)
+  mine(call, team, app)
+  const lost = await wouldBeLost(pave, app), callers = await stillCalled(pave, app), names = approversOf(org, team).filter(name => name !== who.name).map(firstName)
+  if (callers.length) throw limit(`Not yet: ${list(callers)} still ${callers.length > 1 ? 'call' : 'calls'} it. Remove that line, then ask again. ${list(names, 'or')} has to agree. ${lost.filter(line => line.startsWith('the data')).map(line => line.replace(/^the data in \S+/, 'The data')).join('. ') || 'It keeps no data'}`, '/no/still-called/', { ask: list(callers) })
+  const practice = isPractice(app), waits = whoSaysYes(org, team, who.name)
+  return begin(call, { ask: 'retire', app, team, what: {}, steps: steps(...(practice ? [] : ['yes']), 'close', 'cells-out', 'retired-line')({ waits, kind: 'retire', text: lost.join('. ') }), usually: '10 minutes after the yes', yes: !practice, would: [...lost, ...(practice ? [] : [`needs ${waits}`])], more: { lost } })
+}
+
+async function move(call: Call): Promise<Answer> {
+  const { org } = call, [app = ''] = call.params, from = teamOf(org, app), to = nameOfTeam(org, call.body.to ?? call.body.team)
+  mine(call, from, app)
+  if (to === from) throw wrong(`${app} belongs to ${called(to)} already`)
+  const waits = `a yes from an approver of ${called(from)} and one of ${called(to)}`
+  return begin(call, { ask: 'move', app, team: from, what: { from, to }, steps: steps('move')({ from, to, waits }), usually: 'as long as the two yeses take', yes: true, would: [`${app} goes from ${called(from)} to ${called(to)}`, 'rights, alarms and costs follow', `needs ${waits}`] })
+}
+
+async function partner(call: Call): Promise<Answer> {
+  const { pave, org } = call, ask = readPartner(call.body), team = teamOf(org, ask.app)
+  mine(call, team, ask.app)
+  const there = (await pave.guardrails()).files.has(`partners/${ask.partner}.yaml`)
+  if (!there && (!ask.purpose || !ask.addresses)) throw wrong(`${ask.partner} is new. Say what it does for us, and its address in each environment`, '/paths/connect-a-partner/')
+  const waits = `a yes from Security and from ${whoSaysYes(org, team, call.who.name).replace('a yes from ', '')}`
+  return begin(call, { prefix: 'P', ask: 'partner', app: ask.app, team, what: ask, steps: steps('partner')({ ...ask, waits }), usually: '1 working day', yes: true, would: [`${ask.app} may call ${ask.partner} until ${ask.ends}`, `${list(ask.sends)} leaves us`, `needs ${waits}`] })
+}
+async function exception(call: Call): Promise<Answer> {
+  const { org } = call, ask = readException(call.body), team = teamOf(org, ask.app), waits = 'a yes from Security'
+  mine(call, team, ask.app)
+  return begin(call, { prefix: 'E', ask: 'exception', app: ask.app, team, what: ask, steps: steps('exception')({ ...ask, waits }), usually: '1 working day', yes: true, would: [`${ask.rule} waits for ${ask.app} until ${ask.ends}`, `needs ${waits}`] })
+}
+async function team(call: Call): Promise<Answer> {
+  const { org, who } = call, ask = readTeam(org, call.body, who.name), waits = 'a yes from Security', invented = !!org.people.get(who.name)?.invented
+  return begin(call, { ask: 'team', team: ask.name, what: ask, steps: steps('team')({ ...ask, waits, invented }), usually: '1 working day', yes: true, would: [`the team ${ask.name}, with ${list(Object.keys(ask.members).map(called))}`, `a wiki at team-${ask.name}`, `a budget of ${ask.budget}`, `needs ${waits}`] })
+}
+async function people(call: Call): Promise<Answer> {
+  const { org, who } = call, team = nameOfTeam(org, call.params[0]), ask = readMember(org, team, call.body), self = ask.person === who.name
+  if (!(self && ask.away !== undefined && ask.role === undefined)) mine(call, team, called(team))
+  const waits = self && ask.away !== undefined ? 'the check of pave-approval' : `${whoSaysYes(org, team, who.name)}, and one from Security for a right that grows`
+  const what = ask.leaves ? 'leaves' : ask.away ? `is away until ${ask.away} in` : ask.role ? `becomes ${ask.role} in` : 'is back in'
+  return begin(call, { ask: 'person', team, what: ask, steps: steps('person')({ ...ask, waits }), usually: 'as long as the yes takes', yes: true, would: [`${called(ask.person)} ${what} ${called(team)}`, `needs ${waits}`] })
+}
+
+async function secret(call: Call): Promise<Answer> {
+  const { pave, org, who } = call, app = String(call.body.app ?? ''), team = teamOf(org, app)
+  mine(call, team, app)
+  const file = await pave.appFile(app, 'main')
+  if (!file) throw notThere(`${app} has no app.yaml on main yet`)
+  const ask = readSecret(app, file, call.body), seal = sealOf(ask.sealed), live = ask.environment === 'production', waits = whoSaysYes(org, team, who.name), thing = `${ask.component}/${ask.name}`
+  const { sealed, ...open } = ask, what = { ...open, sealed: seal }
+  const text = `${called(who.name)} sets ${ask.name} of ${app}/${ask.component} in ${ask.environment}. The number of the seal is ${numberOf(seal)}`
+  return begin(call, {
+    ask: 'secret', app, team, what, steps: steps(...(live ? ['yes'] : []), 'letter')({ environment: ask.environment, waits, kind: 'secret', text }),
+    // The sealed text never goes into the record. It lies in the box, and is gone once the letterbox took it.
+    first: record => pave.records.sql`insert into letters ${pave.records.sql({ record, environment: ask.environment, app, component: ask.component, name: ask.name, sealed, digest: seal })} on conflict (record) do nothing`,
+    usually: live ? 'as long as the yes takes' : '1 minute', yes: live, more: { seal: numberOf(seal) }, would: [`${thing} gets a new value in ${ask.environment}`, `the number of the seal is ${numberOf(seal)}`, ...(live ? [`needs ${waits}`] : [])],
+  })
+}
+
+/** What only `pave-approval` may ask and say. */
+async function asks({ pave }: Call): Promise<Answer> {
+  const rows = await pave.records.sql<any[]>`select r.record, r.app, r.team, r.person, r.reason, s.input from records r join steps s using (record) where r.state = 'open' and s.name = 'yes' and s.state in ('waiting', 'running') order by r.asked_at`
+  const seals = await pave.records.sql<{ record: string; digest: string; component: string; name: string; environment: string }[]>`select record, digest, component, name, environment from letters where taken_at is null`
+  return { body: rows.map(({ input, ...row }) => {
+    const seal = seals.find(one => one.record === row.record)
+    return { record: row.record, kind: input.kind, app: row.app, team: row.team, person: row.person, text: input.text ?? `${called(row.person)} asks for ${input.kind} of ${row.app}${input.part ? `/${input.part}` : ''}${row.reason ? `: ${row.reason}` : ''}`, ...(seal ? { environment: seal.environment, secret: `${seal.component}/${seal.name}`, sealed: seal.digest } : {}) }
+  }) }
+}
+async function recordsSince({ pave, query }: Call): Promise<Answer> {
+  const since = new Date(query.get('since') ?? 0)
+  if (Number.isNaN(since.getTime())) throw wrong('since is a time, such as 2026-12-25T03:00:00Z')
+  const rows = await pave.records.sql<{ record: string }[]>`select record from records where asked_at >= ${since} or ended_at >= ${since} order by asked_at limit 500`
+  return { body: await Promise.all(rows.map(async ({ record }) => { const { entries, ...rest } = (await pave.records.read(record))!; return { ...rest, last: entries.at(-1)?.digest } })) }
+}
+async function approvalAnswers({ pave, body }: Call): Promise<Answer> {
+  const row = await pave.records.row(String(body.record ?? ''))
+  if (!row) throw notThere(`There is no record ${body.record}`)
+  if (!['yes', 'no'].includes(body.answer)) throw wrong('answer is yes or no')
+  const by: string[] = [body.by].flat().map(String), what = body.answer === 'yes' ? 'agreed' : 'said-no', had = await pave.records.entries(row.record)
+  for (const who of by) if (!had.some(entry => entry.what === what && entry.who === who)) await pave.records.say(row.record, who, what, { ...(body.note ? { note: body.note } : {}), ...(body.reason ? { reason: body.reason } : {}), ...(body.commit ? { commit: body.commit } : {}), ...(body.permit ? { permit: body.permit } : {}) })
+  void pave.steps.go(row.record, true)
+  return { body: { record: row.record, state: row.state } }
+}
+/** A signed paper for the sign-in. Pave carries it and can't read more into it than what stands there. */
+async function orders({ pave, body }: Call): Promise<Answer> {
+  if (typeof body.paper !== 'string' || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(body.paper)) throw wrong('A paper is one signed line')
+  const id = createHash('sha256').update(body.paper).digest('hex').slice(0, 32)
+  await pave.records.sql`insert into seen (source, mark, at) values (${`paper:${id}`}, ${body.paper}, ${new Date(Date.now())}) on conflict (source) do nothing`
+  return { status: 202, body: { paper: id } }
+}
+
+async function yes(call: Call): Promise<Answer> {
+  const row = await call.pave.records.row(call.params[0]!)
+  if (!row) throw notThere(`There is no record ${call.params[0]}`)
+  if (row.state !== 'open') throw new No(409, `${row.record} has ended: ${row.state}`, '/no/already-under-way/')
+  if (row.person === call.who.name) throw notYou('You asked for this. Somebody else has to agree')
+  return { body: { page: call.pave.yesPage(row.record) } }
+}
+/** "That was not me": what waits is refused at once, and a release of theirs goes back. */
+async function notMe(call: Call): Promise<Answer> {
+  const { pave, org, who } = call, record = call.params[0]!, row = await pave.records.row(record), entries = await pave.records.entries(record)
+  if (!row) throw notThere(`There is no record ${record}`)
+  if (row.person !== who.name && !entries.some(entry => entry.who === who.name)) throw notYou(`You do not stand in ${record}`)
+  if (call.plan) return { body: { would: [row.state === 'open' ? `${record} is refused` : `${record} has ended, and Security hears`] } }
+  if (!entries.some(entry => entry.what === 'not-me' && entry.who === who.name)) await pave.records.say(record, who.name, 'not-me', {})
+  const image = entries.find(entry => entry.data.image)?.data.image as string | undefined, stand = row.app && row.ask === 'release' ? await pave.maps.read(row.app, 'production') : undefined
+  let back: string | undefined
+  if (stand && image && (stand.state?.main?.image === image || stand.state?.next?.image === image)) {
+    const { from, to } = await whereBack(pave, row.app!, stand).catch(() => ({ from: '', to: undefined }))
+    if (to) {
+      back = (await pave.records.begin({ ask: 'rollback', app: row.app!, team: row.team ?? undefined, person: who.name, what: { from, to: to.version, because: record }, caller: 'not-me', key: record, steps: steps('order', 'calls-back', 'git-back', 'pages')({ do: 'rollback', environment: 'production', from, to: { version: to.version, image: to.image, record: to.record } }) })).record
+      void pave.steps.go(back)
+    }
+  }
+  const block = image ? (await pave.records.begin({ ask: 'block', app: row.app ?? undefined, team: 'security', person: who.name, what: { image, because: record }, caller: 'not-me', key: `block ${record}`, steps: steps('block')({ image }) })).record : undefined
+  if (block) void pave.steps.go(block)
+  await pave.records.sql`insert into seen (source, mark, at) values (${`sign-out:${who.name}`}, ${record}, ${new Date(Date.now())}) on conflict (source) do update set mark = excluded.mark, at = excluded.at`
+  void pave.steps.go(record, true)
+  return { status: 202, body: { record, page: pave.page(record), waitsFor: 'Security', usually: 'at once', ...(back ? { back } : {}), ...(block ? { block } : {}), asked: Object.keys(org.teams.get('security')?.members ?? {}).map(firstName) } }
+}
+
+const box = (caller: any): string => {
+  const environment = /^letterbox-(development|staging|production)$/.exec(caller.name)?.[1], cluster = environment === 'production' ? 'production' : 'nonprod'
+  if (!environment || caller.namespace !== 'openbao' || caller.cluster !== cluster) throw notYou('Only a letterbox in its own cluster asks for letters')
+  return environment
+}
+
+export const routes: Route[] = [
+  ['POST', path('/v1/apps'), 'person', createApp],
+  ['POST', path('/v1/apps/{app}/pause'), 'person', orderCall('pause')], ['POST', path('/v1/apps/{app}/resume'), 'person', orderCall('resume')],
+  ['POST', path('/v1/apps/{app}/start'), 'person', orderCall('start')], ['POST', path('/v1/apps/{app}/stop'), 'person', orderCall('stop')],
+  ['POST', path('/v1/apps/{app}/rollback'), 'person', rollback], ['POST', path('/v1/releases'), 'person', promote],
+  ['POST', path('/v1/apps/{app}/go-on'), 'person', goOn], ['POST', path('/v1/apps/{app}/retire'), 'person', retire], ['POST', path('/v1/apps/{app}/move'), 'person', move],
+  ['POST', path('/v1/partners'), 'person', partner], ['POST', path('/v1/exceptions'), 'person', exception], ['POST', path('/v1/teams'), 'person', team], ['POST', path('/v1/teams/{team}/people'), 'person', people],
+  ['POST', path('/v1/secrets'), 'person', secret],
+  ['POST', path('/v1/records/{record}/yes'), 'person', yes], ['POST', path('/v1/records/{record}/not-me'), 'person', notMe],
+  ['GET', path('/v1/approval/asks'), 'approval', asks], ['GET', path('/v1/approval/records'), 'approval', recordsSince], ['POST', path('/v1/approval/answers'), 'approval', approvalAnswers], ['POST', path('/v1/approval/orders'), 'approval', orders],
+  ['GET', path('/v1/letters'), 'letterbox', async ({ pave }, caller) => ({ body: await letters(pave, box(caller)) })],
+  ['POST', path('/v1/letters/{record}'), 'letterbox', async ({ pave, body, params }, caller) => { await answerLetter(pave, params[0]!, box(caller), body); return { body: { record: params[0] } } }],
+]

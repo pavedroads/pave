@@ -1,0 +1,191 @@
+// Asks that change one of our own files: a partner, an exception, a team, its people, the owner of an app, and its end.
+// Each is a pull request that Pave opens for whoever asked. `pave-approval` knows who has to agree.
+import { Document, parseDocument, stringify } from 'yaml'
+import { bring, type Change } from './changes.ts'
+import { withLine } from './create.ts'
+import { request } from './halt.ts'
+import { late } from './image.ts'
+import { limit, wrong } from './no.ts'
+import { orderId } from './orders.ts'
+import { PLACES, cellPath, type Pave } from './pave.ts'
+import { called, list, type Org } from './rights.ts'
+import { End, type Handler, type Job } from './steps.ts'
+import { private_ } from './words.ts'
+
+const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, PERSON = /^[a-z0-9]+(-[a-z0-9]+)*$/, HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/, DAY = /^\d{4}-\d{2}-\d{2}$/
+export const dayIn = (days: number): string => new Date(Date.now() + days * 24 * 3600_000).toISOString().slice(0, 10)
+/** A typed sentence that goes into a file or a record. What looks private is refused, and written nowhere. */
+export function sentence(value: unknown, what: string, most = 200): string {
+  if (typeof value !== 'string' || value.trim() === '') throw wrong(`Say ${what}, in one sentence`)
+  if (value.length > most || /[\n\r]/.test(value)) throw wrong(`Say ${what} in one line, with at most ${most} letters`)
+  const found = private_(value)
+  if (found) throw wrong(`This looks like ${found}. It was written nowhere. Say it without`, '/no/looks-like-a-secret/')
+  return value.trim()
+}
+const named = (value: unknown, what: string, form = NAME): string => { if (typeof value !== 'string' || !form.test(value) || value.length > 39) throw wrong(`${what} is a name with small letters, digits and hyphens`); return value }
+const endsBy = (value: unknown, most: number, what: string): string => {
+  const ends = value === undefined ? dayIn(most) : String(value)
+  if (!DAY.test(ends) || Number.isNaN(Date.parse(ends))) throw wrong('The last day looks like 2027-01-20')
+  if (ends <= dayIn(0)) throw wrong('The last day has to lie ahead')
+  if (ends > dayIn(most)) throw limit(`${what} lasts ${most} days at most. Its last day is ${dayIn(most)}`, '/no/not-a-word/', { limit: `${most} days` })
+  return ends
+}
+
+export type Partner = { partner: string; app: string; sends: string[]; ends: string; purpose?: string; addresses?: Record<string, string[]> }
+export function readPartner(body: any): Partner {
+  const partner = named(body?.partner, 'The partner'), app = named(body?.app, 'The app'), sends = [body?.sends ?? []].flat()
+  if (sends.length === 0 || !sends.every((one: unknown) => typeof one === 'string' && NAME.test(one))) throw wrong('Say which data leaves us, such as: amount, token')
+  const addresses = body.addresses === undefined ? undefined : Object.fromEntries(Object.entries<any>(body.addresses).map(([place, hosts]) => {
+    if (!PLACES.includes(place as any)) throw wrong(`There is no environment ${place}. Use ${list(PLACES, 'or')}`)
+    if (![hosts].flat().every((host: unknown) => typeof host === 'string' && HOST.test(host))) throw wrong(`An address is the name of a host, such as api.${partner}.example`)
+    return [place, [hosts].flat()]
+  }))
+  return { partner, app, sends, ends: endsBy(body.ends, 364, 'A partner line'), ...(body.purpose === undefined ? {} : { purpose: sentence(body.purpose, 'what the partner does for us') }), ...(addresses ? { addresses } : {}) }
+}
+export type Exception = { rule: string; app: string; reason: string; protects: string; ends: string; image?: string }
+export function readException(body: any): Exception {
+  const rule = String(body?.rule ?? '').toUpperCase()
+  if (!/^SEC-\d{2}$/.test(rule)) throw wrong('Name the rule, such as SEC-04')
+  if (rule === 'SEC-10' && !/^sha256:[0-9a-f]{64}$/.test(body.image ?? '')) throw wrong('An exception to SEC-10 is for one image. Name its digest')
+  return { rule, app: named(body.app, 'The app'), reason: sentence(body.reason, 'why the rule waits'), protects: sentence(body.protects, 'what keeps us safe until then'), ends: endsBy(body.ends, 30, 'An exception'), ...(rule === 'SEC-10' ? { image: body.image } : {}) }
+}
+export type Member = { team: string; person: string; role?: string; away?: string | false; leaves?: true }
+const ROLES = ['engineer', 'approver', 'product', 'platform', 'security']
+export function readMember(org: Org, team: string, body: any): Member {
+  const person = named(body?.person, 'A person', PERSON), had = org.teams.get(team)!.members[person]
+  if (body.leaves) { if (!had) throw wrong(`${called(person)} is not in ${called(team)}`); return { team, person, leaves: true } }
+  if (body.role !== undefined && !ROLES.includes(body.role)) throw wrong(`A role is ${list(ROLES, 'or')}`)
+  if (['platform', 'security'].includes(body.role) && body.role !== team) throw wrong(`The role ${body.role} stands only in the team ${body.role}`)
+  if (!had && !body.role) throw wrong(`Say which role ${called(person)} has`)
+  if (body.away !== undefined && body.away !== false && !DAY.test(String(body.away))) throw wrong('Say the first day back, such as 2027-01-04')
+  return { team, person, ...(body.role ? { role: body.role } : {}), ...(body.away === undefined ? {} : { away: body.away }) }
+}
+export type NewTeam = { name: string; purpose: string; lead: string; buddy: string; budget: string; members: Record<string, string> }
+export function readTeam(org: Org, body: any, person: string): NewTeam {
+  const name = named(body?.name, 'The team'), budget = `£${String(body.budget ?? '').replace(/[^\d,]/g, '')} a month`
+  if (name.length > 15) throw wrong('A team has a name of at most 15 letters, because its wiki is called team- and that name')
+  if (org.teams.has(name) || org.repositories.has(`team-${name}`)) throw wrong(`There is a team ${name} already`, '/no/name-is-taken/')
+  if (!/^£[1-9]/.test(budget)) throw wrong('Say the budget in pounds a month, such as 400')
+  const buddy = named(body.buddy, 'The buddy'), lead = body.lead === undefined ? person : named(body.lead, 'The lead', PERSON), members: Record<string, string> = { [lead]: 'approver', ...body.members }
+  if (!org.teams.has(buddy)) throw wrong(`There is no team ${buddy} to be the buddy`)
+  for (const [who, role] of Object.entries(members)) if (!PERSON.test(who) || !['engineer', 'approver', 'product'].includes(role)) throw wrong(`${who} needs a role: engineer, approver or product`)
+  return { name, purpose: sentence(body.purpose, 'what the team is for'), lead, buddy, budget, members }
+}
+
+const write = (doc: Document): string => doc.toString({ lineWidth: 0, flowCollectionPadding: false })
+const flow = (doc: Document, value: unknown) => { const node: any = doc.createNode(value); if (node && typeof node === 'object') node.flow = true; return node }
+
+export function formSteps(pave: Pave): Record<string, Handler> {
+  const file = (change: (job: Job) => Change): Handler => async job => {
+    const turn = await request(pave, job, change(job))
+    if ('done' in turn) await job.say('pave', 'merged', turn.done)
+    return turn
+  }
+  const partner = file(job => {
+    const ask = job.input as Partner, path = `partners/${ask.partner}.yaml`
+    return {
+      repository: 'guardrails', title: `Let ${ask.app} call ${ask.partner}`, waits: job.input.waits,
+      text: [`${called(job.row.person)} asks that ${ask.app} may call ${ask.partner} until ${ask.ends}.`, `What leaves us: ${list(ask.sends)}.`],
+      files: async main => {
+        const had = await main(path), line = { sends: ask.sends, ends: ask.ends, record: job.record }
+        if (had === undefined) {
+          const made = new Document({ apiVersion: 'pavedroads.dev/v1', kind: 'Partner', name: ask.partner, owner: 'security', purpose: ask.purpose, addresses: ask.addresses, openTo: { [ask.app]: line } })
+          for (const [place, hosts] of Object.entries(ask.addresses ?? {})) made.setIn(['addresses', place], flow(made, hosts))
+          made.setIn(['openTo', ask.app, 'sends'], flow(made, ask.sends))
+          return { [path]: write(made) }
+        }
+        const doc = parseDocument(had)
+        doc.setIn(['openTo', ask.app], doc.createNode(line)); doc.setIn(['openTo', ask.app, 'sends'], flow(doc, ask.sends))
+        for (const [place, hosts] of Object.entries(ask.addresses ?? {})) doc.setIn(['addresses', place], flow(doc, hosts))
+        return { [path]: write(doc) }
+      },
+    }
+  })
+  const exception = file(job => {
+    const ask = job.input as Exception, name = `${ask.rule.toLowerCase()}-${ask.app}`
+    return {
+      repository: 'guardrails', title: `Let ${ask.rule} wait for ${ask.app}`, waits: job.input.waits, text: [`${called(job.row.person)} asks that ${ask.rule} waits for ${ask.app} until ${ask.ends}.`, `Until then: ${ask.protects}.`],
+      files: async () => ({ [`exceptions/${name}.yaml`]: stringify({ apiVersion: 'pavedroads.dev/v1', kind: 'Exception', name, owner: 'security', rule: ask.rule, app: ask.app, ...(ask.image ? { image: ask.image } : {}), reason: ask.reason, protects: ask.protects, ends: ask.ends, record: job.record }, { lineWidth: 0 }) }),
+    }
+  })
+  const team = file(job => {
+    const ask = job.input as NewTeam
+    return {
+      repository: 'org', title: `Start the team ${ask.name}`, waits: job.input.waits, text: [`${called(job.row.person)} starts the team ${ask.name}: ${ask.purpose}.`],
+      files: async main => ({
+        [`teams/${ask.name}.yaml`]: stringify({ apiVersion: 'pavedroads.dev/v1', kind: 'Team', name: ask.name, purpose: ask.purpose, lead: ask.lead, buddy: ask.buddy, budget: ask.budget, ...(job.input.invented ? { invented: true } : {}), members: ask.members }, { lineWidth: 0 }),
+        'repositories.yaml': withLine(await main('repositories.yaml') ?? '', `team-${ask.name}`, ask.name),
+      }),
+    }
+  })
+  const person = file(job => {
+    const ask = job.input as Member, path = `teams/${ask.team}.yaml`, what = ask.leaves ? 'leaves' : ask.away === undefined ? `is ${ask.role} in` : ask.away ? `is away until ${ask.away}, in` : 'is back in'
+    return {
+      repository: 'org', title: `${called(ask.person)} ${what} ${called(ask.team)}`, waits: job.input.waits, text: [`${called(job.row.person)} asks for it.`],
+      files: async main => {
+        const text = await main(path)
+        if (text === undefined) throw new End('failed', `There is no team ${ask.team} any more`)
+        const doc = parseDocument(text), had = (doc.toJS().members ?? {})[ask.person], old = typeof had === 'string' ? { role: had } : had ?? {}
+        if (ask.leaves) { doc.deleteIn(['members', ask.person]); return { [path]: write(doc) } }
+        const { away: _, ...kept } = old, next = { ...kept, ...(ask.role ? { role: ask.role } : {}), ...(ask.away ? { away: ask.away } : ask.away === undefined && old.away ? { away: old.away } : {}) }
+        doc.setIn(['members', ask.person], Object.keys(next).length === 1 ? next.role : flow(doc, next))
+        return { [path]: write(doc) }
+      },
+    }
+  })
+
+  /** The owner changes in org and in app.yaml. Neither is merged before both were let in. */
+  const move: Handler = async job => {
+    const { app } = job.row, { from, to, waits } = job.input
+    const halves: Change[] = [{
+      repository: 'org', title: `${app} goes to ${called(to)}`, waits, text: [`${called(job.row.person)} asks that ${app} moves from ${called(from)} to ${called(to)}. The line in app.yaml changes with it.`],
+      files: async main => ({ 'repositories.yaml': (await main('repositories.yaml') ?? '').replace(new RegExp(`^${app}: .*$`, 'm'), `${app}: ${to}`) }),
+    }, {
+      repository: app!, title: `${app} belongs to ${called(to)}`, waits, text: ['The other half stands in org. Both are merged together.'],
+      files: async main => ({ 'app.yaml': (await main('app.yaml') ?? '').replace(/^owner: .*$/m, `owner: ${to}`) }),
+    }]
+    const ready = []
+    for (const half of halves) ready.push(await request(pave, job, { ...half, hold: true }))
+    const open = ready.find(turn => 'wait' in turn && !turn.keep?.ready)
+    if (open) return open
+    for (const half of halves) { const turn = await bring(pave.github, job, half); if ('wait' in turn) return turn }
+    await pave.ours.main('org', true)
+    await job.say('pave', 'moved', { from, to })
+    return { done: {} }
+  }
+
+  /** Its calls end first. Its data stays, locked, for as long as its file says. */
+  const close: Handler = async job => {
+    for (const environment of PLACES) {
+      const id = `${orderId(job)}-${environment}`, stand = await pave.maps.read(job.row.app!, environment)
+      if (stand && stand.ask?.id !== id && stand.state?.step !== 'retired') await pave.maps.order(job.row.app!, environment, { id, do: 'retire', by: job.row.person })
+      if (stand && stand.state?.step !== 'retired') return late(job, 15, `${job.row.app} to stop in ${environment}`, new End('failed', `${job.row.app} does not stop in ${environment}`), 2)
+    }
+    await job.say('pave-releases', 'closed', {})
+    return { done: {} }
+  }
+  const cells: Handler = job => bring(pave.github, job, {
+    repository: 'deployments', title: `${job.row.app} ends`, waits: 'the check of pave-approval', text: [`${called(job.row.person)} retired ${job.row.app}. Its data stays, locked.`],
+    files: async () => Object.fromEntries(PLACES.map(place => [cellPath(job.row.app!, place), null])),
+  })
+  const mark: Handler = async job => {
+    const turn = await bring(pave.github, job, {
+      repository: 'org', title: `${job.row.app} is retired`, waits: 'the check of pave-approval', text: [`${called(job.row.person)} retired ${job.row.app}. Its name is never given again.`],
+      files: async main => ({ 'repositories.yaml': (await main('repositories.yaml') ?? '').replace(new RegExp(`^${job.row.app}: .*$`, 'm'), `${job.row.app}: {team: ${job.row.team}, retired: ${job.row.asked_at.toISOString().slice(0, 10)}}`) }),
+    })
+    if ('done' in turn) await job.say('pave', 'retired', turn.done)
+    return turn
+  }
+  return { partner, exception, team, person, move, close, 'cells-out': cells, 'retired-line': mark }
+}
+/** Who still calls this app, in any environment. */
+export async function stillCalled(pave: Pave, app: string): Promise<string[]> {
+  const found = new Set<string>()
+  for (const place of PLACES) for (const cell of await pave.cells(place)) if (cell.app !== app && Object.values(cell.components).some(part => part.calls?.includes(app))) found.add(cell.app)
+  return [...found]
+}
+/** What would be lost, and what stays: "The data stays, locked, for the 5 years in its file". */
+export async function wouldBeLost(pave: Pave, app: string): Promise<string[]> {
+  const cell = await pave.cell(app, 'production') ?? await pave.cell(app, 'staging') ?? await pave.cell(app, 'development'), kept = Object.entries(cell?.resources ?? {}).filter(([, store]) => store.keep)
+  return [`${app} runs nowhere any more, and nobody can call it`, ...kept.map(([name, { keep }]) => `the data in ${name} stays, locked, for the ${keep} in its file`), `the repository is closed, and the name is never given again`]
+}

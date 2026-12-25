@@ -35,9 +35,13 @@ export function cellOf(about: { app: AppFile; environment: string; version: stri
   }
 }
 
-/** One fact on each line: a part and its keys each have a line, a list or a map behind a key stays on it. */
+const TOP = ['apiVersion', 'kind', 'app', 'environment', 'version', 'image', 'record', 'paused', 'owner', 'tier', 'data', 'components', 'resources']
+const PART = ['type', 'schedule', 'openTo', 'calls', 'uses', 'settings', 'secrets', 'objectives', 'copies', 'size', 'paused']
+const inOrder = (thing: object, order: string[]) => Object.fromEntries(Object.entries(thing).filter(([, value]) => value !== undefined).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b)))
+
+/** One fact on each line: a part and its keys each have a line, a list or a map behind a key stays on it. The keys always stand in the same order. */
 export function cellText(cell: Cell): string {
-  const document = new Document(cell)
+  const document = new Document(inOrder({ ...cell, components: Object.fromEntries(Object.entries(cell.components).map(([name, part]) => [name, inOrder(part, PART)])) }, TOP))
   visit(document, { Collection(_, node, path) { if ((isMap(node) || isSeq(node)) && path.filter(isMap).length >= 3) node.flow = true } })
   return document.toString({ lineWidth: 0, flowCollectionPadding: false })
 }
