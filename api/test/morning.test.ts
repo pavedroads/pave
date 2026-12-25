@@ -1,0 +1,81 @@
+// Alarms with their number, what is new in a version, and the morning list.
+import assert from 'node:assert/strict'
+import test, { type TestContext } from 'node:test'
+import { cellOf, cellText, readApp } from '../cell.ts'
+import { morningBefore } from '../morning.ts'
+import { appFile, world } from './world.ts'
+
+const OUTSIDE = 'pavedroads-pave-approval[bot]', PORTHOS = 'pavedroads-porthos[bot]', image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
+async function scene(t: TestContext) {
+  const w = await world(t)
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\nclusters: platform\n`, 'accounts.yaml': 'a-real-account: 12345678\nowen-price: 23456789\n' })
+  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('clusters', {}); if (!w.github.repos.has('porthos-results')) w.github.addRepo('porthos-results', {})
+  const get = async (program: { port: number }, path: string, who = 'yuki-tanaka') => { const { status, body } = await w.call(program, who, 'GET', path); assert.equal(status, 200, JSON.stringify(body)); return body }
+  const rings = (repository: string, what: string) => w.github.issue(repository, { title: `Alarm: ${what}`, labels: ['alarm'], by: OUTSIDE, body: `${what}.\n\nOn call: Chloe Dubois.\n\n<!-- pave-outside no-copy-ready production refunds -->` })
+  return { w, get, rings }
+}
+
+test("An alarm's issue that was opened while Pave was off gets its number and its record once it is back, and never a second one", async t => {
+  const { w, get, rings } = await scene(t), issue = rings('refunds', 'refunds-api: no copy is ready')
+  rings('clusters', 'No figures arrive from production: nobody answers there')
+  w.github.issue('refunds', { title: 'Alarm: free money', labels: ['alarm'], by: 'a-stranger' })
+  const first = await w.start(), numbered = () => /^Run record: (INC-\d+)$/m.exec(issue.body)?.[1]
+  const number = await w.until('the issue has its number', numbered)
+  assert.match(issue.body, /Run record: INC-\d+\n\n<!-- pave-outside no-copy-ready production refunds -->$/, 'the last line belongs to the program outside')
+  const { alarms } = await get(first, '/v1/apps/refunds/objectives')
+  assert.deepEqual(alarms.map((one: any) => [one.what, one.incident, one.over]), [['refunds-api: no copy is ready', number, undefined]], 'an issue of a stranger rings nowhere')
+  assert.deepEqual([(await get(first, `/v1/records/${number}`)).app, (await get(first, `/v1/records/${number}`)).says], ['refunds', 'Alarm: refunds-api: no copy is ready'])
+  await first.stop()
+  const again = await w.start()
+  issue.state = 'closed'; issue.closed = new Date().toISOString()
+  await w.until('its record ends', async () => (await get(again, `/v1/records/${number}`)).state === 'done')
+  assert.equal((await get(again, '/v1/apps/refunds/objectives')).alarms[0].over, issue.closed)
+  assert.equal((await again.pave.records.sql`select 1 from records where ask = 'alarm'`).length, 2)
+})
+
+test("Marta's morning: what rings, what has a last day, which update waits and which merged by itself, and only her team sees it", async t => {
+  const { w, get, rings } = await scene(t), program = await w.start(), alarm = rings('refunds', 'refunds-api: slower than promised')
+  const finding = { kind: 'flaw', what: null, id: 'CVE-2026-1234', package: 'openssl', serious: true, attacked: false, fix: '3.5.2', lastDay: '2027-01-08', holds: [], images: { [`refunds@${'a'.repeat(12)}`]: { version: 'v1.0.0', holds: false, exception: null } } }
+  w.github.issue('porthos-results', { title: 'A flaw', labels: ['finding'], by: PORTHOS, body: `A flaw\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify(finding)}\n\`\`\`` })
+  for (const [head, title] of [['one', 'Bump postgres from 3.4.10 to 3.4.11'], ['two', 'Bump jose from 6.3.0 to 6.3.1']] as const) { w.github.commit('refunds', { [head]: 'x' }, title, { branch: head, by: 'dependabot[bot]' }); w.github.open('refunds', { title, head, by: 'dependabot[bot]' }) }
+  const merged = w.github.repo('refunds').pulls[1]!
+  Object.assign(merged, { state: 'closed', merged: w.github.main('refunds').sha, updated: new Date().toISOString() })
+  const { morning } = await get(program, '/v1/teams/checkout')
+  assert.deepEqual(morning.list.map((one: any) => [one.kind, one.what, one.app]), [
+    ['alarm', `${/INC-\d+/.exec(morning.list[0].what)![0]}: refunds-api: slower than promised`, 'refunds'], ['finding', 'CVE-2026-1234 in openssl, a serious flaw. Last day 8 January', 'refunds'],
+    ['update', 'Bump postgres from 3.4.10 to 3.4.11', 'refunds'], ['merged', 'Bump jose from 6.3.0 to 6.3.1', 'refunds'],
+  ])
+  assert.deepEqual((await get(program, '/v1/teams/checkout', 'marta-nowak')).morning, { no: 'Only Checkout sees its morning list' })
+  alarm.state = 'closed'; alarm.closed = new Date().toISOString(); merged.updated = '2026-12-01T09:00:00Z'
+  assert.deepEqual((await get(program, '/v1/teams/checkout')).morning.list.map((one: any) => one.kind), ['finding', 'update'], 'what is over is gone from the list')
+})
+
+test('On a Monday the list goes back to Friday morning', () => {
+  assert.equal(new Date(morningBefore(Date.parse('2027-01-11T10:00:00Z'))).toISOString(), '2027-01-08T09:00:00.000Z')
+  assert.equal(new Date(morningBefore(Date.parse('2027-01-11T08:00:00Z'))).toISOString(), '2027-01-07T09:00:00.000Z', 'before nine it is still the list of Friday')
+  assert.equal(new Date(morningBefore(Date.parse('2027-06-09T12:00:00Z'))).toISOString(), '2027-06-08T08:00:00.000Z', 'nine in London, in summer too')
+})
+
+test('What is new in the next version, who wrote it and who read it, and no door for a yes after the yes', async t => {
+  const { w, get } = await scene(t), old = w.github.main('refunds').sha, file = appFile()
+  const pull = (() => { w.github.commit('refunds', { a: '1' }, 'x', { branch: 'more' }); return w.github.open('refunds', { title: 'Send money back in two parts', head: 'more' }) })()
+  pull.reviews.push({ id: 1, by: 'owen-price', state: 'APPROVED' })
+  w.github.commit('refunds', { a: '1' }, `Send money back in two parts (#${pull.number})\n\nMore about it`)
+  const cell = cellOf({ app: readApp(file), environment: 'production', version: 'v1.0.0', image: image('a'), record: 'R-1', versions: { api: '3.1.0' } }), body = (letter: string, commit: string) => `The change\n\nImage: ${image(letter)}\nCommit: ${commit}\n`
+  w.github.commit('deployments', { 'apps/refunds/production.yaml': cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', 'production')
+  const release = (id: number, version: string, letter: string, commit: string, draft: boolean) => ({ id, tag_name: version, name: version, body: `${body(letter, commit)}${draft ? '' : 'Run record: R-1\n'}`, draft, prerelease: false, target_commitish: 'main', published_at: draft ? null : '2026-12-20T10:00:00Z' })
+  w.github.repo('refunds').releases.push(release(2, 'v1.1.0', 'b', w.github.main('refunds').sha, true) as any, release(1, 'v1.0.0', 'a', old, false) as any)
+  const program = await w.start(), { next, versions } = await get(program, '/v1/apps/refunds/releases')
+  assert.deepEqual(next.changes, [{ what: 'Send money back in two parts', wrote: 'A Real Account', read: 'Owen Price', change: `https://github.com/pavedroads/refunds/pull/${pull.number}` }])
+  assert.deepEqual([versions[0].version, versions[0].word, versions[0].read], ['v1.0.0', 'Latest', undefined])
+
+  const { sql } = program.pave.records, waits = 'a yes from Sofia Marques or Yuki Tanaka'
+  const { record } = await program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.1.0', image: image('b'), commit: w.github.main('refunds').sha }, caller: 'leila-haddad', key: 'k', steps: [{ name: 'production', input: { waits } }] })
+  await sql`update steps set not_before = now() + interval '1 hour', result = ${sql.json({ for: waits })} where record = ${record}`
+  const during = async () => (await get(program, '/v1/apps/refunds/releases')).next
+  assert.deepEqual([(await during()).says, (await during()).yes], [`Waits for ${waits}`, program.pave.yesPage(record)])
+  await program.pave.records.say(record, 'sofia-marques', 'agreed', {})
+  assert.deepEqual([(await during()).yes, (await get(program, `/v1/records/${record}`)).yes], [undefined, undefined])
+  await sql`update steps set name = 'calls', result = ${sql.json({ for: 'v1.1.0 gets 10 of 100 calls' })} where record = ${record}`
+  assert.equal((await during()).says, 'v1.1.0 gets 10 of 100 calls')
+})
