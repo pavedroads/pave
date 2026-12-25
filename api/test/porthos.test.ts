@@ -4,7 +4,8 @@ import { lookAtTroubles } from '../clock.ts'
 import { appFile } from './company.ts'
 import { world, type World } from './world.ts'
 
-const BOT = 'pavedroads-porthos[bot]', short = (image: string) => `refunds@${image.slice(7, 19)}`, day = (days: number) => new Date(Date.now() + days * 24 * 3600_000).toISOString().slice(0, 10)
+/** Porthos names an image by the place where it lies at GitHub: under the name of its repository. */
+const BOT = 'pavedroads-porthos[bot]', short = (image: string) => `app-api-refunds@${image.slice(7, 19)}`, day = (days: number) => new Date(Date.now() + days * 24 * 3600_000).toISOString().slice(0, 10)
 /** The end of an issue, as Porthos writes it. Whatever stands above it is for people. */
 const issue = (w: World, title: string, labels: string[], said: object, by = BOT) => w.github.issue('porthos-results', { title, labels, by, body: `For people. \`\`\`json\n{"not": "this one"}\n\`\`\`\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify(said)}\n\`\`\`\n\nPorthos writes this text anew at every look.` })
 const flaw = (image: string, more: object = {}) => ({ key: 'CVE-2026-1111 xz', kind: 'flaw', what: null, id: 'CVE-2026-1111', package: 'xz', serious: true, attacked: false, fix: '5.8.2', since: '2026-12-01', lastDay: '2026-12-15', holds: [image], images: { [short(image)]: { version: '5.8.1', in: 'app', holds: true, exception: null }, 'payouts@000000000000': { version: '5.8.1', in: 'app', holds: false, exception: null } }, exceptions: {}, ...more })
@@ -15,7 +16,7 @@ const answered = (w: World, image: string, answer: string, why: string | null = 
 async function scene(t: TestContext) {
   const w = await world(t)
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': appFile() })
+  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.newName('refunds')
   const program = await w.start(), { image } = w.build('refunds'), entries = async () => (await program.pave.records.entries((await program.pave.records.sql<{ record: string }[]>`select record from records where ask = 'image'`)[0]!.record)).map(one => one.what)
   await w.until('Porthos was asked', () => looks(w).length, () => { w.approve(); w.deploy() })
   w.kube.healthy('refunds', 'staging', 31)
@@ -38,15 +39,15 @@ test('Porthos says no: the record says so at once, the team reads the rule and t
 
 test('Each image has its own fix and last day: refunds never reads those of another app', async t => {
   const { w, program, image, end } = await scene(t), mine = { version: '5.8.1-r0', in: 'app', serious: true, attacked: false, fix: '5.8.1-r1', since: '2026-12-20', lastDay: '2027-01-03', holds: true, exception: null }
-  // At the top stands the image whose day comes first, and here that is one of payouts.
-  issue(w, 'CVE-2026-1111 in xz, in refunds and payouts', ['finding', 'holds'], flaw(image, { fix: '5.4.1-0.2', lastDay: '2026-12-26', images: { [short(image)]: mine, 'refunds@111111111111': { ...mine, fix: '5.8.1-r1', lastDay: '2027-01-09' }, 'payouts@000000000000': { ...mine, fix: '5.4.1-0.2', lastDay: '2026-12-26' } } }))
+  // At the top stands the image whose day comes first, and here that is one of payouts. What refunds built before its repository got another name lies under the old one, and is still its own.
+  issue(w, 'CVE-2026-1111 in xz, in refunds and payouts', ['finding', 'holds'], flaw(image, { fix: '5.4.1-0.2', lastDay: '2026-12-26', images: { [short(image)]: mine, 'refunds@111111111111': { ...mine, lastDay: '2026-12-30' }, 'payouts@000000000000': { ...mine, fix: '5.4.1-0.2', lastDay: '2026-12-26' } } }))
   issue(w, 'Porthos could not look for keys everywhere', ['finding'], { ...flaw(image), kind: 'blind', holds: [], images: { 'code/refunds': { ...mine, fix: null, lastDay: null } } })
   answered(w, image, 'holds')
   await end()
   const no = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
   assert.deepEqual([no.status, no.body.fix, no.body.limit], [422, 'Take xz 5.8.1-r1, then merge', 'Its last day was 2027-01-03'])
   const { findings } = (await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refunds/security')).body
-  assert.deepEqual(findings.list.map((one: any) => [one.lastDay, one.fix]), [['2027-01-03', 'xz 5.8.1-r1']])
+  assert.deepEqual(findings.list.map((one: any) => [one.lastDay, one.fix]), [['2026-12-30', 'xz 5.8.1-r1']])
 })
 
 test('Porthos looked and could not sign: Pave asks once more after five minutes, and nobody has to stand in', async t => {

@@ -9,8 +9,8 @@ import { platform } from './help.ts'
 
 // The example company of specs: the same apps and teams as on our slides.
 const company: Record<string, string> = readCompany(join(import.meta.dirname, '../../node_modules/@pavedroads/specs/company'))
-const refunds = company['refunds/app.yaml']
-const check = (text: string, main: Record<string, string> | undefined = company) => compared({ folder: '/nowhere/refunds', text }, main)
+const refunds = company['app-api-refunds/app.yaml']
+const check = (text: string, main: Record<string, string> | undefined = company) => compared({ folder: '/nowhere/app-api-refunds', text }, main)
 
 test('A typing mistake', () => {
   const line = refunds.split('\n').findIndex(text => /openTo:/.test(text)) + 1
@@ -43,6 +43,14 @@ test('A file that nobody can read', async t => {
   assert.match(ran.out, /^app\.yaml line \d+: /)
 })
 
+test('Two lines with two types for one app: the file is still read, and the wrong one of the two hears it', () => {
+  const two = { ...company, 'org/repositories.yaml': company['org/repositories.yaml'].replace('app-api-refunds: checkout', 'app-api-refunds: checkout\napp-web-refunds: settlement') }
+  assert.notEqual(two['org/repositories.yaml'], company['org/repositories.yaml'])
+  assert.equal(check(refunds, two).exit, 0)
+  assert.match(check(refunds.replace('openTo:', 'openFor:'), two).lines[0], /openFor is not a key/)
+  assert.match(compared({ folder: '/nowhere/app-web-refunds', text: refunds }, two).lines[0], /org says refunds lives in app-api-refunds, and this repository is called app-web-refunds\./)
+})
+
 test('No rule says no', () => {
   const { exit, lines } = check(refunds)
   assert.equal(exit, 0, lines.join('\n'))
@@ -56,6 +64,22 @@ test('What will change', () => {
   assert.match(lines.join('\n'), /What will change, compared with main:\n~ api: REFUND_WINDOW_DAYS \d+ to 150/)
 })
 
+test('refunds gets its new repository name: the check compares with what main has of refunds, under whichever of the two names it lies there', () => {
+  const { 'app-api-refunds/app.yaml': file, 'org/repositories.yaml': lines, ...others } = company, bigger = file.replace(/production: \{size: medium\}/, 'production: {size: large}')
+  const line = { before: 'refunds: checkout', after: 'app-api-refunds: {team: checkout, was: refunds}' }, moments: Record<string, Record<string, string>> = {
+    'before': { 'refunds/app.yaml': file, 'org/repositories.yaml': lines.replace('app-api-refunds: checkout', line.before) },
+    'org says it, and GitHub not yet': { 'refunds/app.yaml': file, 'org/repositories.yaml': lines.replace('app-api-refunds: checkout', line.after) },
+    'after': { 'app-api-refunds/app.yaml': file, 'org/repositories.yaml': lines.replace('app-api-refunds: checkout', line.after) },
+  }
+  for (const [when, files] of Object.entries(moments)) {
+    assert.ok(files['org/repositories.yaml'].includes('refunds: '), when)
+    assert.deepEqual(check(file, { ...others, ...files }).lines.slice(1), ['Nothing changes, compared with main.'], when)
+    const { exit, lines: said } = check(bigger, { ...others, ...files })
+    assert.equal(exit, 0, `${when}: ${said.join('\n')}`)
+    assert.match(said.join('\n'), /What will change, compared with main:[\s\S]*About £9 a month more/, when)
+  }
+})
+
 test('Leila asks for a bigger database', () => {
   const { exit, lines } = check(refunds.replace(/production: \{size: medium\}/, 'production: {size: large}'))
   assert.equal(exit, 0, lines.join('\n'))
@@ -63,7 +87,7 @@ test('Leila asks for a bigger database', () => {
 })
 
 test('Without GitHub the file alone is looked at, and the command says so', () => {
-  const { exit, lines } = compared({ folder: '/nowhere/refunds', text: refunds }, undefined)
+  const { exit, lines } = compared({ folder: '/nowhere/app-api-refunds', text: refunds }, undefined)
   assert.equal(exit, 0, lines.join('\n'))
   assert.match(lines.at(-1)!, /^GitHub did not answer, so we looked at this file alone/)
 })

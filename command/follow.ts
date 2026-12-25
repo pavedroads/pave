@@ -30,17 +30,20 @@ const endOf: Partial<Record<RunRecord['state'], Exit>> = { refused: 6, 'taken-ba
 /** Everything that was written down along the way, such as the version and the address, in one place. */
 export const facts = (record: RunRecord): RunRecord => ({ ...Object.assign({}, ...record.entries.map(entry => entry.data)), ...record })
 
+type Entry = RunRecord['entries'][number]
+/** `entry`: what the line is about, when Pave wrote it down. */
+type Say = (line: string, entry?: Entry) => void
 /** What Pave wrote about one step, as a line. */
-export const step = (entry: RunRecord['entries'][number]): string => entry.data?.says ?? (entry.data?.text ? `${entry.what}: ${entry.data.text}` : entry.what)
+export const step = (entry: Entry): string => entry.data?.says ?? (entry.data?.text ? `${entry.what}: ${entry.data.text}` : entry.what)
 
 /** Prints each new step with its time, until the ask has ended. The ask goes on in Pave, so neither a short silence nor Ctrl+C ends it. */
-export async function follow(accepted: Accepted, say: (line: string) => void): Promise<RunRecord> {
+export async function follow(accepted: Accepted, say: Say): Promise<RunRecord> {
   const leave = () => { console.error(`\n${accepted.record} goes on by itself. Look again: pave why ${accepted.record}`); process.exit(10) }
   process.once('SIGINT', leave)
   try { return await toItsEnd(accepted, say) } finally { process.off('SIGINT', leave) }
 }
 
-async function toItsEnd(accepted: Accepted, say: (line: string) => void): Promise<RunRecord> {
+async function toItsEnd(accepted: Accepted, say: Say): Promise<RunRecord> {
   let shown = 0, waits = '', page = '', silent = 0
   for (;;) {
     let now: RunRecord
@@ -53,7 +56,7 @@ async function toItsEnd(accepted: Accepted, say: (line: string) => void): Promis
     }
     const start = Date.parse(now.asked.at)
     // The last step is what the command says itself.
-    for (const entry of now.entries.slice(shown).filter(e => e.what !== 'done')) say(`${sinceStart(Date.parse(entry.at) - start)} ${entry.what === 'asked' ? `accepted, run record ${now.record}` : step(entry)}`)
+    for (const entry of now.entries.slice(shown).filter(e => e.what !== 'done')) say(`${sinceStart(Date.parse(entry.at) - start)} ${entry.what === 'asked' ? `accepted, run record ${now.record}` : step(entry)}`, entry)
     shown = now.entries.length
     if (now.state !== 'open') {
       const bad = endOf[now.state]

@@ -38,13 +38,28 @@ export async function versions(pave: Pave, app: string): Promise<Draft[]> {
   })
 }
 
-/** `gh` and the registry say whether this image is what our shared build made from this commit of this app. */
-export async function provenBuild(pave: Pave, app: string, { image, commit, build }: Built): Promise<{ digest: string; bytes: Buffer }> {
-  const beside = await registry(() => besideImage(pave.registry, `pavedroads/${app}`, image)), wanted = { signers: [workflow('workflows', 'app.yml', build)], repository: app, branch: 'main' }
-  const built = await pave.proofs(beside.image, beside.bundles, { type: BUILD_RECORD, ...wanted })
-  await pave.proofs(beside.image, beside.bundles, { type: PARTS_LIST, ...wanted })
-  if (built.commit !== commit) throw Object.assign(new Error('The build record names another commit than the run'), { status: 422 })
-  return beside.image
+/** Nothing lies under this name: no such image, or a name that GitHub's store does not know at all. */
+const notThere = (error: any): boolean => error?.status === 404 || /^no token for \S+: 40[134]$/.test(error?.message ?? '')
+/** An image lies at GitHub under the name that its repository had when it was built. So Pave looks under the name of now, and then under the one before. */
+const whereItLies = <T>(pave: Pave, app: string, ask: (repository: string) => Promise<T>, seconds?: number): Promise<T> => pave.github.under(app, name => registry(() => ask(`pavedroads/${name}`), seconds), notThere)
+
+/** GitHub's number of the repository of an app. It stays when the name changes, and no other repository ever gets it. */
+async function numberOf(pave: Pave, app: string): Promise<string> {
+  const { id } = await pave.github.with(app, { contents: 'read' }).get('') ?? {}
+  if (!id) throw new Silent(`GitHub does not say which repository belongs to ${app}`)
+  return String(id)
+}
+
+/**
+ * `gh` and the registry say whether our shared build made this image, from this branch of this app. Its record names the repository of the app, as it is called now or as it was called before, and no other one.
+ * It has the number of that repository too: once `payments` is called `app-api-payments`, somebody could make a new one that is called `payments`.
+ */
+export async function signedBuild(pave: Pave, app: string, { image, build }: Pick<Built, 'image' | 'build'>, branch: string): Promise<{ commit: string }> {
+  const beside = await whereItLies(pave, app, repository => besideImage(pave.registry, repository, image)), number = await numberOf(pave, app), signers = [workflow('workflows', 'app.yml', build)]
+  const signed = (type: string) => pave.github.under(app, repository => pave.proofs(beside.image, beside.bundles, { type, signers, repository, number, branch }), error => error.status === 422)
+  const { commit } = await signed(BUILD_RECORD)
+  await signed(PARTS_LIST)
+  return { commit }
 }
 /** The client waits ten minutes for each answer, because it is made for layers too. Pave reads only small documents: an image with all its proofs in half a minute, and one alone, for which somebody waits, in ten seconds. */
 export async function registry<T>(ask: () => Promise<T>, seconds = 30): Promise<T> {
@@ -62,7 +77,7 @@ const until = (bundle: any): string => { try { return (bundle.predicate ?? JSON.
 export async function lastReady(pave: Pave, app: string, image: string): Promise<Ready | undefined> {
   const said = await pave.github.with('porthos', { attestations: 'read' }).get(`/attestations/${image}?per_page=100&predicate_type=${encodeURIComponent(READY)}`), bundles = (said?.attestations ?? []).map((one: any) => one.bundle).filter(Boolean)
   if (bundles.length === 0) return undefined
-  const what = await registry(() => pave.registry.document(`pavedroads/${app}`, image), 10)
+  const what = await whereItLies(pave, app, repository => pave.registry.document(repository, image), 10)
   for (const bundle of bundles.sort((a: any, b: any) => (until(a) < until(b) ? 1 : -1))) {
     try {
       const { predicate } = await pave.proofs(what, [bundle], { type: READY, signers: [workflow('porthos', 'look.yml', 'main')], repository: 'porthos', branch: 'main' })
@@ -88,7 +103,8 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
 
   const proofs: Handler = async job => {
     await older(job)
-    try { await provenBuild(pave, job.row.app!, job.input) } catch (error: any) { if (error.status === 422) throw new End('refused', error.message); throw error }
+    const { commit } = await signedBuild(pave, job.row.app!, job.input, 'main').catch(error => { throw error.status === 422 ? new End('refused', error.message) : error })
+    if (commit !== job.input.commit) throw new End('refused', 'The build record names another commit than the run')
     job.say('pave', 'proofs-count', { image: job.input.image })
     return { done: {} }
   }
@@ -98,7 +114,7 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
     const app = job.row.app!, { image, commit, build } = job.input as Built, [draft, file, types, org] = [(await versions(pave, app)).find(v => v.image === image), await pave.appFile(app, commit), await pave.types(build), await pave.org()]
     if (!draft) return late(job, 10, 'the draft that names this image', new End('failed', 'No draft names this image. The build has to run again'))
     if (!file) throw new End('refused', 'There is no app.yaml at this commit')
-    const team = org.repositories.get(app)?.team
+    const team = org.owned.get(app)?.team
     if (file.name !== app || file.owner !== team) throw new End('refused', `app.yaml says ${file.name} of ${file.owner}, and org says ${app} of ${team}. Both have to say the same`)
     const turn = await bring(pave.github, job, {
       repository: 'deployments', title: `Release ${app} ${draft.version} to ${environment}`, waits: 'the check of pave-approval',

@@ -2,7 +2,7 @@
 // Each is a pull request that Pave opens for whoever asked. `pave-approval` knows who has to agree.
 import { Document, parseDocument, stringify } from 'yaml'
 import { bring, type Change } from './changes.ts'
-import { withLine } from './create.ts'
+import { listOf, withLine, withNews } from './apps.ts'
 import { request } from './halt.ts'
 import { late } from './image.ts'
 import { limit, notThere, wrong } from './no.ts'
@@ -94,7 +94,7 @@ export type NewTeam = { name: string; purpose: string; lead: string; buddy: stri
 export function readTeam(org: Org, body: any, person: string): NewTeam {
   const name = named(body?.name, 'The team'), budget = `£${Math.round(Number(body.budget ?? BUDGET)).toLocaleString('en-GB')} a month`
   if (name.length > 15) throw wrong('A team has a name of at most 15 letters, because its wiki is called team- and that name')
-  if (org.teams.has(name) || org.repositories.has(`team-${name}`)) throw wrong(`There is a team ${name} already`, '/no/name-is-taken/')
+  if (org.teams.has(name) || org.owned.has(`team-${name}`)) throw wrong(`There is a team ${name} already`, '/no/name-is-taken/')
   const buddy = named(body.buddy, 'The buddy'), lead = body.lead === undefined ? person : named(body.lead, 'The lead', PERSON), members: Record<string, string> = { [lead]: 'approver', ...body.members }
   if (!org.teams.has(buddy)) throw wrong(`There is no team ${buddy} to be the buddy`)
   for (const [who, role] of Object.entries(members)) if (!PERSON.test(who) || !['engineer', 'approver', 'product'].includes(role)) throw wrong(`${who} needs a role: engineer, approver or product`)
@@ -232,7 +232,7 @@ export function formSteps(pave: Pave): Record<string, Handler> {
     const { app } = job.row, { from, to, waits } = job.input
     const line = await request(pave, job, {
       repository: 'org', title: `${app} goes to ${called(to)}`, waits, text: [`${called(job.row.person)} asks that ${app} moves from ${called(from)} to ${called(to)}. The line in app.yaml follows.`],
-      files: async main => ({ 'repositories.yaml': (await main('repositories.yaml') ?? '').replace(new RegExp(`^${app}: .*$`, 'm'), `${app}: ${to}`) }),
+      files: async main => ({ 'repositories.yaml': withNews(await main('repositories.yaml') ?? '', app!, { team: to }) }),
     })
     if ('wait' in line) return line
     await pave.ours.main('org', true)
@@ -266,7 +266,7 @@ export function formSteps(pave: Pave): Record<string, Handler> {
   const mark: Handler = async job => {
     const turn = await bring(pave.github, job, {
       repository: 'org', title: `${job.row.app} is retired`, waits: 'a yes from Security', text: [`${called(job.row.person)} retired ${job.row.app}. Its name is never given again.`],
-      files: async main => ({ 'repositories.yaml': (await main('repositories.yaml') ?? '').replace(new RegExp(`^${job.row.app}: .*$`, 'm'), `${job.row.app}: {team: ${job.row.team}, retired: ${job.row.asked_at.toISOString().slice(0, 10)}}`) }),
+      files: async main => ({ 'repositories.yaml': withNews(await main('repositories.yaml') ?? '', job.row.app!, { team: job.row.team!, retired: job.row.asked_at.toISOString() }) }),
     })
     if ('done' in turn) job.say('pave', 'retired', turn.done)
     return turn
@@ -277,8 +277,8 @@ export function formSteps(pave: Pave): Record<string, Handler> {
     return {
       repository: 'org', title: `${called(team!)} ends`, waits: job.input.waits, text: [`${called(job.row.person)} asks for it. The team owns nothing any more, and its wiki stays readable.`],
       files: async main => {
-        const lines = await main('repositories.yaml') ?? '', line = `${wiki}: {team: ${team}, retired: ${job.row.asked_at.toISOString().slice(0, 10)}}`, had = new RegExp(`^${wiki}: .*$`, 'm')
-        return { [`teams/${team}.yaml`]: null, 'repositories.yaml': had.test(lines) ? lines.replace(had, line) : `${lines.trimEnd()}\n${line}\n` }
+        const text = await main('repositories.yaml') ?? '', since = job.row.asked_at.toISOString().slice(0, 10)
+        return { [`teams/${team}.yaml`]: null, 'repositories.yaml': listOf(text).has(wiki) ? withNews(text, wiki, { retired: since }) : `${text.trimEnd()}\n${wiki}: {team: ${team}, retired: ${since}}\n` }
       },
     }
   })

@@ -11,6 +11,7 @@ test("Owen's laptop", { skip: !!process.env.PAVE_FILE && 'needs the code' }, asy
   await pave('login')
   // A command that is two versions old: the same code, with another version written in.
   cpSync(join(import.meta.dirname, '..'), join(folder, 'old/command'), { recursive: true })
+  cpSync(join(import.meta.dirname, '../../api/apps.ts'), join(folder, 'old/api/apps.ts'))
   symlinkSync(join(import.meta.dirname, '../../node_modules'), join(folder, 'old/node_modules'))
   writeFileSync(join(folder, 'old/package.json'), '{"type":"module"}')
   writeFileSync(join(folder, 'old/command/version.txt'), 'v1.0.0')

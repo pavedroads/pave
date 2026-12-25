@@ -1,7 +1,8 @@
 // A new app: one line in `org`, a repository, one commit with starter code, and the first version runs.
-import { takenEndings, takenWords, longestName } from '@pavedroads/specs/words'
+import { isTakenForApps, longestName, takenEndings } from '@pavedroads/specs/words'
 import { parse } from 'yaml'
 import { KEY } from '../cells/cells.ts'
+import { listOf, meantFor, newRepository, withLine } from './apps.ts'
 import type { AppFile } from './cell.ts'
 import { alarm, fineAgain } from './clock.ts'
 import { costOfNew, teamCost } from './costs.ts'
@@ -34,7 +35,9 @@ export function newApp(body: any): NewApp {
 export function checkName(name: unknown): asserts name is string {
   if (typeof name !== 'string' || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name)) throw wrong('A name has small letters, digits and single hyphens, and begins with a letter', '/no/name-does-not-fit/')
   if (name.length > longestName) throw wrong(`${name} has ${name.length} letters. A name has at most ${longestName}`, '/no/name-does-not-fit/')
-  if (takenWords.includes(name) || name === KEY || takenEndings.some(end => name.endsWith(end)) || /-(development|staging|production|preview|pr-\d+)$/.test(name) || name.startsWith('team-')) throw wrong(`${name} would clash with a word we use ourselves. Take another name`, '/no/name-does-not-fit/')
+  const own = meantFor(name)
+  if (own !== undefined) throw wrong(`An app has a name without app- in front. Take ${own || 'another one'}: its repository gets app- and the type by itself`, '/no/name-does-not-fit/')
+  if (isTakenForApps(name) || name === KEY || takenEndings.some(end => name.endsWith(end)) || /-(development|staging|production|preview|pr-\d+)$/.test(name)) throw wrong(`${name} would clash with a word we use ourselves. Take another name`, '/no/name-does-not-fit/')
 }
 
 type Keeps = NonNullable<AppFile['resources']>
@@ -58,18 +61,18 @@ async function fits(pave: Pave, org: Org, app: NewApp, record?: string): Promise
 
 /** Limits come first: when one says no, nothing is made. */
 export async function mayCreate(pave: Pave, org: Org, app: NewApp): Promise<{ pounds: number; keeps: Keeps }> {
-  const had = org.repositories.get(app.name)
-  if (had) throw new No(409, `${app.name} belongs to ${called(had.team)}. A name is never given twice`, '/no/name-is-taken/', { owner: had.team })
-  const clash = reservedIn(app.name, [...org.repositories.keys()])
+  const had = org.owned.get(app.name)
+  if (had) throw new No(409, `${app.name} ${had.team ? `belongs to ${called(had.team)}` : 'has a line in org already'}. A name is never given twice`, '/no/name-is-taken/', had.team ? { owner: had.team } : {})
+  const clash = reservedIn(app.name, [...org.owned.keys()])
   if (clash) throw new No(409, `${app.name} is too close to ${clash}: inside OpenRiti the two would share a name`, '/no/name-does-not-fit/')
   // A second page or api of an app answers at <component>-<app>, such as desk-payouts. The cell maker refuses whoever comes later, and by then a repository would be there and the name used up.
   const there = (await pave.maps.all().catch(() => [])).find(({ app: other, wish }) => other !== app.name && wish.hosts?.includes(app.name))
-  if (there) throw new No(409, `${there.app} answers at the address ${app.name} already. Take another name`, '/no/name-is-taken/', { owner: org.repositories.get(there.app)?.team ?? there.app })
+  if (there) throw new No(409, `${there.app} answers at the address ${app.name} already. Take another name`, '/no/name-is-taken/', { owner: org.owned.get(there.app)?.team ?? there.app })
   // A repository with code in it takes no starter code. Whoever hears that only after the line is in `org` has used up the name.
-  const code = pave.github.with(app.name, { contents: 'read' })
+  const repository = newRepository(app), code = pave.github.with(repository, { contents: 'read' })
   try {
     const top = (await code.get('/git/ref/heads/main')).object.sha
-    if ((await code.get(`/git/commits/${top}`)).parents.length > 0) throw new No(409, `There is code in pavedroads/${app.name} already, and Pave writes only into an empty repository. Take another name`, '/no/name-is-taken/')
+    if ((await code.get(`/git/commits/${top}`)).parents.length > 0) throw new No(409, `There is code in pavedroads/${repository} already, and Pave writes only into an empty repository. Take another name`, '/no/name-is-taken/')
   } catch (error) { if (error instanceof No) throw error }                              // there is no such repository, as it should be. While GitHub is silent the ask is written down, and the step `repository` looks
   return fits(pave, org, app)
 }
@@ -81,15 +84,14 @@ export const costLine = (pounds: number): string => `cost about £${pounds} a mo
 export function createSteps(pave: Pave): Record<string, Handler> {
   /** The one line in org that says whose it is. */
   const line: Handler = async job => {
-    const { name, team } = job.input as NewApp
+    const { name, team } = job.input as NewApp, repository = newRepository(job.input as NewApp)
     // Two asks of the same second did not see each other. So the later one looks once more, before anything is made.
     if (!job.kept?.fits) try { await fits(pave, await pave.org(), job.input, job.record) } catch (error) { if (error instanceof No) throw new End('refused', error.message, { page: error.page }); throw error }
     const turn = await request(pave, job, {
-      repository: 'org', title: `${name} belongs to ${team}`, text: [`${called(job.row.person)} starts ${name}: ${job.input.purpose}.`], waits: 'the check of pave-approval',
+      repository: 'org', title: `${name} belongs to ${team}`, text: [`${called(job.row.person)} starts ${name}: ${job.input.purpose}.`, `Its repository is called ${repository}.`], waits: 'the check of pave-approval',
       files: async main => {
         const text = await main('repositories.yaml') ?? ''
-        if (new RegExp(`^${name}:`, 'm').test(text)) return { 'repositories.yaml': text }
-        return { 'repositories.yaml': withLine(text, name, team) }
+        return { 'repositories.yaml': listOf(text).has(name) ? text : withLine(text, repository, team) }
       },
     })
     if ('done' in turn) { await pave.ours.main('org', true); job.say('pave', 'name-is-yours', turn.done); return turn }
@@ -98,10 +100,10 @@ export function createSteps(pave: Pave): Record<string, Handler> {
 
   /** org-admin makes the repository. We only see that it is there. When GitHub starts nothing for half an hour, Platform hears of it, and the app goes on by itself as soon as the repository comes. */
   const repository: Handler = async job => {
-    const { name } = job.input as NewApp, repo = pave.github.with(name, { contents: 'read' }), since: number = job.kept?.since ?? Date.now(), trouble = `The repository ${name} does not come`
+    const { name } = job.input as NewApp, repo = pave.github.with(name, { contents: 'read' }), since: number = job.kept?.since ?? Date.now(), trouble = `The repository ${await repo.called()} does not come`
     let there
     try { there = await repo.get('/git/ref/heads/main') } catch (error) { if (!(error instanceof Refused)) throw error }
-    if (there) { await fineAgain(pave, trouble); job.say('org-admin', 'repository-ready', { repository: `https://github.com/pavedroads/${name}` }); return { done: { first: there.object.sha } } }
+    if (there) { await fineAgain(pave, trouble); job.say('org-admin', 'repository-ready', { repository: await pave.onGitHub(name) }); return { done: { first: there.object.sha } } }
     if (Date.now() - since < 30 * 60_000) return { wait: 5, for: 'the repository', keep: { since } }
     await alarm(pave, trouble, 'platform', { page: pave.page(job.record), lines: ['The run `people` in `org` makes it, once the line of the app is on main', `${called(job.row.person)} started ${name}, and it goes on by itself when the repository is there`] })
     return { wait: 30, for: 'the repository, which is late. Platform is on it', keep: { since } }
@@ -112,7 +114,7 @@ export function createSteps(pave: Pave): Record<string, Handler> {
     const app = job.input as NewApp, repo = pave.github.with(app.name, { contents: 'write', workflows: 'write' }), top = (await repo.get('/git/ref/heads/main')).object.sha as string
     if (await repo.file('app.yaml', top) !== undefined) { job.say('pave', 'first-files', { commit: top }); return { done: { commit: top } } }
     const head = await repo.get(`/git/commits/${top}`)
-    if (head.parents.length > 0) throw new End('refused', `There is code in ${app.name} already. Pave writes only into an empty repository`)
+    if (head.parents.length > 0) throw new End('refused', `There is code in ${await repo.called()} already. Pave writes only into an empty repository`)
     const start = await withCopy(pave, app.name, starter(await pave.ours.main('golden-paths').then(tree => tree.files), app)), tree = await repo.post('/git/trees', { base_tree: head.tree.sha, tree: [...start].map(([path, content]) => ({ path, mode: modeOf(path, content), type: 'blob', content })) })
     const commit = await repo.post('/git/commits', { message: `Start ${app.name}\n\n${app.purpose}\n\nRun record: ${job.record}`, tree: tree.sha, parents: [top] })
     await repo.patch('/git/refs/heads/main', { sha: commit.sha, force: false })
@@ -125,14 +127,9 @@ export function createSteps(pave: Pave): Record<string, Handler> {
     const healthy = run && (await pave.records.entries(run.record)).find(entry => entry.what === 'healthy' && entry.data.environment === 'development')
     if (healthy) { job.say('pave', 'runs', { address: healthy.data.address, version: healthy.data.version }); return { done: { address: healthy.data.address } } }
     const what = run ? `the first version (${run.record})` : 'the first build'
-    return late(job, 60, what, new End('failed', `${name} is there, and its first version did not run within an hour. Look at the build: https://github.com/pavedroads/${name}/actions`))
+    return late(job, 60, what, new End('failed', `${name} is there, and its first version did not run within an hour. Look at the build: ${await pave.onGitHub(name, '/actions')}`))
   }
   return { 'owner-line': line, repository, 'first-files': files, 'first-version': first, ...dependabotSteps(pave) }
-}
-/** One new line, where the alphabet wants it. Every other line stays as it is. */
-export function withLine(text: string, name: string, value: string): string {
-  const lines = text.replace(/\n*$/, '').split('\n').filter((line, _, all) => line !== '' || all.length > 1), after = lines.findIndex(line => /^[.a-z]/.test(line) && line.split(':')[0]!.localeCompare(name, 'en') > 0)
-  return `${lines.toSpliced(after < 0 ? lines.length : after, 0, `${name}: ${value}`).join('\n')}\n`
 }
 const modeOf = (path: string, text: string): string => (text.startsWith('#!') ? '100755' : '100644')
 

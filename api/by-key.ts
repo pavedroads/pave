@@ -13,7 +13,7 @@ export async function afterTheKey(pave: Pave, all: Stand[]): Promise<void> {
     // Whatever somebody asked Pave for since then says more than the key does.
     const [since] = await pave.records.sql`select 1 from records where app = ${app} and ask in ('rollback', 'pause', 'resume') and asked_at > ${new Date(key)} limit 1`
     if (since) continue
-    const org = await pave.org(), name = /\(([a-z0-9-]+)\)$/.exec(says?.text ?? '')?.[1], person = name && (org.people.has(name) || org.accounts.has(name)) ? name : 'pave', team = org.repositories.get(app)?.team
+    const org = await pave.org(), name = /\(([a-z0-9-]+)\)$/.exec(says?.text ?? '')?.[1], person = name && (org.people.has(name) || org.accounts.has(name)) ? name : 'pave', team = org.owned.get(app)?.team
     const ask = { app, team, person, reason: REASON, caller: 'by-hand', key: `${app} ${key}` }, from = wish.release.version
     const undo = { do: 'rollback', environment, from, to: { version: main.version, image: main.image } }
     const { record } = await pave.records.begin(back

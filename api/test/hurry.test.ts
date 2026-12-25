@@ -16,7 +16,7 @@ async function scene(t: TestContext) {
 }
 
 test('One person from Security blocks an image, and two take the block away: one line in guardrails, there and gone', async t => {
-  const { w, program, order, ended } = await scene(t), about = `sha256:${'b'.repeat(64)}`, said = { order: 'block', about, by: 'amara-nwosu', reason: 'It sends card numbers away', n: 1, app: 'refunds' }
+  const { w, program, order, ended } = await scene(t), about = `sha256:${'b'.repeat(64)}`, said = { order: 'block', about, by: 'amara-nwosu', reason: 'It sends card numbers away', n: 1, app: 'app-api-refunds' }
   const one = await order(said), again = await order(said)
   assert.deepEqual([one.status, again.body.record], [202, one.body.record], 'the same order twice is one record')
   assert.equal(await ended(one.body.record), 'done')
@@ -24,7 +24,7 @@ test('One person from Security blocks an image, and two take the block away: one
   const pull = w.github.repo('guardrails').pulls.at(-1)!
   assert.doesNotMatch(`${pull.title} ${pull.body}`, /amara|card numbers/i, 'the public text names nobody and gives no reason')
   const row = (await program.pave.records.row(one.body.record))!
-  assert.deepEqual([row.ask, row.person, row.reason, row.app], ['block', 'amara-nwosu', 'It sends card numbers away', 'refunds'])
+  assert.deepEqual([row.ask, row.person, row.reason, row.app, row.team], ['block', 'amara-nwosu', 'It sends card numbers away', 'refunds', 'checkout'], 'whoever says the name of the repository means the app')
   const over = { ...said, order: 'block again', people: ['tom-okafor', 'daniel-cho'] }, back = await order(over)
   assert.notEqual(back.body.record, one.body.record)
   assert.equal((await order(over)).body.record, back.body.record)

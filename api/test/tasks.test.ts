@@ -12,7 +12,7 @@ test('Who made this pull request? Its first line says an agent did, which one, a
   assert.equal(begun.status, 200, JSON.stringify(begun.body))
   const { began, ...rest } = begun.body
   assert.deepEqual(rest, {
-    task, agent: 'upkeep', lead: 'tom-fischer', work: 'update-dependencies', app: APP, team: 'checkout', repository: APP, event: { kind: 'red-dependabot' }, about: { name: 'quick-pay', version: '4.0.0', file: 'package.json' },
+    task, agent: 'upkeep', lead: 'tom-fischer', work: 'update-dependencies', app: APP, team: 'checkout', repository: `app-api-${APP}`, event: { kind: 'red-dependabot' }, about: { name: 'quick-pay', version: '4.0.0', file: 'package.json' },
     pullRequest: { number: theirs.number, by: 'Dependabot', to: '5.0.0' }, tries: 3,
   })
   assert.ok(Date.now() - Date.parse(began) < 5000)
@@ -50,7 +50,7 @@ test('Who made this pull request? Its first line says an agent did, which one, a
   assert.deepEqual([await waits('marta-nowak'), await waits('ben-whitfield')], [[], []], 'another team, and somebody who reads no code')
 
   // Two people of Checkout read it, and one of them merges it on GitHub.
-  const read = `http://approve.${program.pave.settings.base}/requests/${APP}/${pull.number}`
+  const read = `http://approve.${program.pave.settings.base}/requests/app-api-${APP}/${pull.number}`
   assert.deepEqual([(await waits('leila-haddad'))[0].page, (await w.call(program, 'leila-haddad', 'POST', `/v1/records/${task.toUpperCase()}/yes`, {})).body.page], [read, read], 'pave todo and pave approve lead there')
   Object.assign(pull, { state: 'closed', merged: commit.sha })
   await w.until('the end', async () => (await records.row(task.toUpperCase()))!.state === 'done')

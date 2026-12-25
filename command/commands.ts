@@ -59,7 +59,7 @@ export const commands: Command[] = [
     flags: [type, { name: 'language', value: 'LANGUAGE', words: ['node', 'java'], what: 'the language of the starter code. Without it: node' }, team('who owns it. Needed only when you are in several teams'),
       { name: 'purpose', value: 'TEXT', what: 'what it is for, in one sentence' }, { name: 'tier', value: 'TIER', words: ['critical', 'standard', 'low'], what: 'how long it may be down: 4 hours, 1 working day or 3 days' },
       { name: 'data', value: 'DATA', words: ['confidential', 'internal', 'public'], what: 'who may look inside: its team, all of us, or anybody' }],
-    more: 'It asks what you leave out, shows the plan and waits for your yes.',
+    more: 'It asks what you leave out, shows the plan and waits for your yes. Its repository, and the folder that you get here, have the type in front of the name, such as app-api-refunds. Everywhere else the app is called as you say.',
     example: 'pave app create refunds --type api\npave app create refunds --type api --plan', run: async () => (await apps()).create,
   },
   {

@@ -23,6 +23,8 @@ Paved Roads is an invented payments firm on a real platform. Everything here is 
 | `test/` | stand-ins for GitHub and the others, for the tests of every folder | nowhere |
 | `openspec/` | what Pave promises, and why it is built like this | |
 
+An app has one name, `refunds`, and a repository with its type in front, `app-api-refunds`. [`api/apps.ts`](api/apps.ts) reads from `org/repositories.yaml` which one belongs to which, and what it was called before. Every other line asks there.
+
 `api`, `cells`, `releases` and `tables` share one image. `main.ts` starts the one that its only argument names. Each of them begins in its own `main.ts`.
 
 `npm run build` puts what the image holds into `build/`, and the command for Linux, Mac and Windows into `release/`. The Dockerfile only copies, because the [shared build](https://github.com/pavedroads/workflows/blob/main/docs/lock.md) signs no other. `node build.ts images` leaves the command out and takes a second:

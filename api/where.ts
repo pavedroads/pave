@@ -64,7 +64,7 @@ export class Where {
     ])
     const known = new Map(marks.map(row => [row.source, JSON.parse(row.mark) as Mark])), apps = new Set([...stands.map(stand => stand.app), ...asks.map(ask => ask.app), ...[...known.keys()].map(source => source.slice(6).split('/')[0]!)])
     for (const app of apps) {
-      const line = org.repositories.get(app)
+      const line = org.owned.get(app)
       if (!line || line.retired || (this.quiet.get(app) ?? 0) > Date.now()) continue
       try {
         for (const environment of PLACES) {

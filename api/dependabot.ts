@@ -60,7 +60,7 @@ export class Copies {
   async look(): Promise<void> {
     const { pave } = this, org = await pave.org(), ours = await pave.ours.file('org', OURS)
     if (!ours) return
-    for (const [repository, { team, retired }] of org.repositories) {
+    for (const [repository, { team, retired }] of org.owned) {
       if (retired) continue
       try { if (await this.one(repository, team, ours)) return } catch (error: any) { pave.log({ level: 'warn', repository, text: `no look at ${COPY}: ${error.message}` }) }
     }
@@ -109,7 +109,7 @@ export function dependabotSteps(pave: Pave): Record<string, Handler> {
 /** `images` has a new copy of a base image. Each repository that stands on it hears of it once, and Dependabot opens its pull request there. */
 export const takeCopy = (pave: Pave): Take => async asked => {
   const { sql } = pave.records, org = await pave.org(), told: string[] = []
-  for (const [repository, { retired }] of org.repositories) {
+  for (const [repository, { retired }] of org.owned) {
     if (retired) continue
     const text = await pave.github.with(repository, { contents: 'read' }).file('Dockerfile').catch(error => { if (error instanceof Refused) return undefined; throw error })
     for (const { name, digest } of asked.images!) {

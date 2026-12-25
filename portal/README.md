@@ -51,7 +51,7 @@ Five habits keep the pages honest:
 | In | What |
 |---|---|
 | `packages/app/package.json` | the name of our package. Backstage finds the pages in it by itself |
-| `app-config.production.yaml` | our name and sign, the tabs we do not show, what the search finds, and the way to Pave |
+| `app-config.production.yaml` | our name and sign, the tabs we do not show, what the search finds, the way to Pave, and how long a quiet connection stays open |
 | `packages/backend/package.json` | the server no longer brings along the packages of the pages |
 | `package.json` | one version of the database driver, the one that knows Node 26 |
 

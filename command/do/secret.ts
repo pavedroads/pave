@@ -1,6 +1,7 @@
 // Secrets. A value is sealed here, for one place. Pave carries it and can't read it, and nobody sees it again.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ownName } from '../../api/apps.ts'
 import { appName } from '../app-file.ts'
 import { places, type Input, type Output } from '../commands.ts'
 import { no, ours, yours } from '../ends.ts'
@@ -23,7 +24,8 @@ function keyOf(place: string): string {
 
 export async function set(input: Input): Promise<Output> {
   const [first = '', second] = (input.args.secret ?? '').split('/')
-  const [app, name] = second === undefined ? [appName(undefined, 'pave secret set refunds/CARD_PROCESSOR_KEY'), first] : [first, second]
+  // The value is sealed for the app under its own name, also when somebody types the name of its repository.
+  const [app, name] = second === undefined ? [appName(undefined, 'pave secret set refunds/CARD_PROCESSOR_KEY'), first] : [ownName(first), second]
   if (!name) throw yours('Which secret?', 'The app and the name from app.yaml: pave secret set refunds/CARD_PROCESSOR_KEY --env staging')
   const environment = await need(input, 'env', 'Which place?', places)
   const { secrets } = await get<Secrets>(`/v1/secrets?app=${app}`)

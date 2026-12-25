@@ -18,7 +18,7 @@ export function cardSteps(pave: Pave): Record<string, Handler> {
       const { repository, title, text } = job.input, last = `Run record: ${job.record}`, repo = pave.github.with(repository, { issues: 'write' })
       const had = ((await repo.get('/issues?state=all&per_page=100') ?? []) as any[]).find(one => String(one.body).split('\n').includes(last))
       const made = had ?? await repo.post('/issues', { title, body: [...text, '', last].join('\n') })
-      job.say('pave', 'card-written', { repository, issue: made.number })
+      job.say('pave', 'card-written', { repository: await repo.called(), issue: made.number })
       return { done: { issue: made.number } }
     },
   }

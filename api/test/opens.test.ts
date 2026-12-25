@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { test, type TestContext } from 'node:test'
 import { parse } from 'yaml'
 import { pagesOf, placeOf, type Opens } from '../../cells/cells.ts'
+import { listOf } from '../apps.ts'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { PLACES } from '../pave.ts'
 import { Where } from '../where.ts'
@@ -12,8 +13,9 @@ import { VERSIONS } from './company.ts'
 import { world } from './world.ts'
 
 const { resolve } = createRequire(import.meta.url), APPS = { 'merchant-app': 'checkout', payments: 'checkout', refunds: 'checkout', ledger: 'settlement', payouts: 'settlement' }
+const there = (path: string): string => readFileSync(resolve(`@pavedroads/specs/company/${path}`), 'utf8'), lines = listOf(there('org/repositories.yaml'))
 /** app.yaml of the five apps, as it stands in the example company of `specs`. */
-const file = (app: string): string => readFileSync(resolve(`@pavedroads/specs/company/${app}/app.yaml`), 'utf8')
+const file = (app: string): string => there(`${lines.get(app)!.repository}/app.yaml`)
 const image = (app: string): string => `sha256:${(Object.keys(APPS).indexOf(app) + 1).toString().repeat(64)}`
 const cell = (app: string, environment: string) => cellOf({ app: readApp(file(app)), environment, version: 'v1.0.0', image: image(app), record: 'R-1', versions: parse(VERSIONS)['v1.0.0'] })
 const pages = (one: Opens, number?: number): string[] => pagesOf(one, placeOf(one, number)), at = (name: string) => `http://${name}.pavedroads.localhost:7080`

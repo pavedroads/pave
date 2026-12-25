@@ -12,6 +12,13 @@ Pave SHALL write down each ask that changes something, with its number, before a
 - **WHEN** OpenRiti stops answering during R-1042, and Leila types `pave app create refunds --type api` again
 - **THEN** they see "R-1042 goes on. Waiting for OpenRiti. It is not you"
 
+### Requirement: No question gets lost on a quiet connection
+Pave's API and the portal SHALL keep a quiet connection open for 65 minutes. The gateway keeps it for an hour, so it never sends a question on one that is just being closed.
+
+#### Scenario: A quiet connection stays open
+- **WHEN** nobody asked anything for more than five seconds, and then the next question comes on the same connection
+- **THEN** it gets its answer, and nobody reads that Pave is away
+
 ### Requirement: Pave asks for a yes and never gives one
 `pave todo` SHALL list what waits for you, and each ask SHALL name who can say yes. `pave approve` and `pave refuse` open the page of `guardrails/approval`, and Pave goes on only when `pave-approval` says so. A refusal needs a reason and ends the ask.
 

@@ -2,10 +2,10 @@
 import type { Pave } from './pave.ts'
 import type { Entry, Row } from './records.ts'
 
-/** What an agent wrote is read on the approval page, like any other change. When it handed over nothing, its record says what happened. */
-export function pageOfTask(pave: Pave, { record, app }: Row, entries: Entry[]): string {
+/** What an agent wrote is read on the approval page, like any other change: there it stands under the name of its repository. When it handed over nothing, its record says what happened. */
+export async function pageOfTask(pave: Pave, { record, app }: Row, entries: Entry[]): Promise<string> {
   const own = entries.findLast(one => one.what === 'handed-over')?.data.pullRequest
-  return own ? `${pave.address('approve')}/requests/${app}/${own}` : pave.page(record)
+  return own ? `${pave.address('approve')}/requests/${await pave.repositoryOf(app!)}/${own}` : pave.page(record)
 }
 
 type Data = Record<string, any>

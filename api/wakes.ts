@@ -5,7 +5,7 @@ import { agentsOf, cardSaysSo, standingOf, stateOf, type Agent } from './agents.
 import { APPROVAL } from './changes.ts'
 import type { Pave } from './pave.ts'
 import { findingsOf } from './porthos.ts'
-import { isApp } from './rights.ts'
+import { isApp } from './apps.ts'
 import { TASK_STEPS, type Version, type Work } from './tasks.ts'
 import { whyOf } from './tasks-say.ts'
 
@@ -19,7 +19,7 @@ export async function wakeAgents(pave: Pave): Promise<string[]> {
   if (!agents.length) return []
   await cardSaysSo(pave, agents)
   const org = await pave.org(), state = await stateOf(pave.records.sql), made: string[] = []
-  for (const agent of agents) for (const [app, { team, retired }] of org.repositories) {
+  for (const agent of agents) for (const [app, { team, retired }] of org.owned) {
     if (retired || !isApp(app) || !mayStep(agent.card, 'read-code', WORK, team, standingOf(org, agent, state, app)).ok) continue
     try {
       const dependabot = await pullsOf(pave, app)

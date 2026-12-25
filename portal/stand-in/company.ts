@@ -2,6 +2,11 @@
 import type { App, Apps, Finding, Goal, Images, Pounds, Reason, Version } from '../plugin/src/answers.ts'
 
 const github = 'https://github.com/pavedroads'
+/** Whose code lies where, as the list in `org` says it. Pave reads it there, and gives these links. */
+const repositories: Record<string, string> = { refunds: 'app-api-refunds', payments: 'app-api-payments', ledger: 'app-api-ledger', payouts: 'app-api-payouts', 'merchant-app': 'app-web-merchant-app', letters: 'app-worker-letters' }
+export const codeOf = (app: string, page = '') => `${github}/${repositories[app]}${page}`
+/** Whoever types the name of the repository means the app in it. */
+export const appIn = (typed: string) => Object.keys(repositories).find(app => repositories[app] === typed) ?? typed
 const minutes = 60_000
 
 export type Company = Record<string, {
@@ -25,7 +30,7 @@ export type Company = Record<string, {
 }>
 
 const parts30 = (perDay: number, goal: number, used: number, is: number): Goal => ({ what: 'answered', goal, is, used, allowed: Math.round(perDay * 30 * (100 - goal) / 100) })
-const page = (app: string, version: string) => `${github}/${app}/releases/tag/${version}`
+const page = (app: string, version: string) => codeOf(app, `/releases/tag/${version}`)
 
 const refundsV1: Version[] = [
   {
@@ -62,27 +67,27 @@ export const company: Company = {
     why: [
       {
         name: 'refunds', what: 'App, critical', why: 'Gives a customer their money back', since: '2027-03-04T09:00:00Z',
-        asked: { by: 'Leila Haddad', at: '2027-03-04T09:00:00Z', with: 'pave' }, agreed: { by: 'Sofia Marques', change: 'pull request 1', link: `${github}/refunds/pull/1` },
+        asked: { by: 'Leila Haddad', at: '2027-03-04T09:00:00Z', with: 'pave' }, agreed: { by: 'Sofia Marques', change: 'pull request 1', link: codeOf('refunds', '/pull/1') },
         live: { version: 'v1.0.0', asked: 'Leila Haddad', agreed: 'Sofia Marques' }, rules: { passed: 10, exceptions: 0 }, cost: 38, used: '41 calls a minute', records: ['R-1042', 'R-1058', 'R-1077', 'R-1088'],
       },
       {
         name: 'api', what: 'Answers calls, 3 copies', why: 'merchant-app asks here for a refund and reads how far it is', since: '2027-03-05T10:20:00Z',
-        asked: { by: 'Leila Haddad', at: '2027-03-04T09:00:00Z', with: 'pave' }, agreed: { by: 'Sofia Marques', change: 'pull request 1', link: `${github}/refunds/pull/1` },
+        asked: { by: 'Leila Haddad', at: '2027-03-04T09:00:00Z', with: 'pave' }, agreed: { by: 'Sofia Marques', change: 'pull request 1', link: codeOf('refunds', '/pull/1') },
         live: { version: 'v1.0.0', asked: 'Leila Haddad', agreed: 'Sofia Marques' }, rules: { passed: 10, exceptions: 0 }, cost: 15, used: '41 calls a minute', records: ['R-1042', 'R-1058', 'R-1077'],
       },
       {
         name: 'sender', what: 'Works on messages, 2 copies', why: 'Tells the card processor to send the money back', since: '2027-03-05T10:20:00Z',
-        asked: { by: 'Leila Haddad', at: '2027-03-04T13:00:00Z', with: 'pave' }, agreed: { by: 'Yuki Tanaka', change: 'pull request 2', link: `${github}/refunds/pull/2` },
+        asked: { by: 'Leila Haddad', at: '2027-03-04T13:00:00Z', with: 'pave' }, agreed: { by: 'Yuki Tanaka', change: 'pull request 2', link: codeOf('refunds', '/pull/2') },
         live: { version: 'v1.0.0', asked: 'Leila Haddad', agreed: 'Sofia Marques' }, rules: { passed: 10, exceptions: 0 }, cost: 8, used: '4 messages a minute', records: ['R-1045', 'R-1058'],
       },
       {
         name: 'db', what: 'Database, medium, in production', why: 'Remembers every refund', since: '2027-03-05T10:20:00Z',
-        asked: { by: 'Leila Haddad', at: '2027-03-04T14:00:00Z', with: 'pave' }, agreed: { by: 'Sofia Marques', change: 'pull request 3', link: `${github}/refunds/pull/3` },
+        asked: { by: 'Leila Haddad', at: '2027-03-04T14:00:00Z', with: 'pave' }, agreed: { by: 'Sofia Marques', change: 'pull request 3', link: codeOf('refunds', '/pull/3') },
         live: { version: 'v1.0.0', asked: 'Leila Haddad', agreed: 'Sofia Marques' }, rules: { passed: 8, exceptions: 0 }, cost: 9, backup: { every: '5 min', tested: '2027-09-01' }, used: '41 calls a minute', records: ['R-1042', 'R-1058'],
       },
       {
         name: 'refund-asked', what: 'Topic', why: 'Holds each refund until sender has worked on it', since: '2027-03-05T10:20:00Z',
-        asked: { by: 'Leila Haddad', at: '2027-03-04T13:00:00Z', with: 'pave' }, agreed: { by: 'Yuki Tanaka', change: 'pull request 2', link: `${github}/refunds/pull/2` },
+        asked: { by: 'Leila Haddad', at: '2027-03-04T13:00:00Z', with: 'pave' }, agreed: { by: 'Yuki Tanaka', change: 'pull request 2', link: codeOf('refunds', '/pull/2') },
         rules: { passed: 8, exceptions: 0 }, used: '4 messages a minute', records: ['R-1045', 'R-1058'],
       },
     ],
@@ -107,7 +112,7 @@ export const company: Company = {
     findings: [],
     why: [{
       name: 'payments', what: 'App, critical', why: "Takes a customer's payment", since: '2027-03-02T09:30:00Z', asked: { by: 'Sofia Marques', at: '2027-03-02T09:30:00Z', with: 'pave' },
-      agreed: { by: 'Yuki Tanaka', change: 'pull request 1', link: `${github}/payments/pull/1` }, rules: { passed: 10, exceptions: 0 }, cost: 88, used: '150 calls a minute', records: ['R-1012', 'R-1031', 'R-1081'],
+      agreed: { by: 'Yuki Tanaka', change: 'pull request 1', link: codeOf('payments', '/pull/1') }, rules: { passed: 10, exceptions: 0 }, cost: 88, used: '150 calls a minute', records: ['R-1012', 'R-1031', 'R-1081'],
     }],
   },
   ledger: {
@@ -129,7 +134,7 @@ export const company: Company = {
     findings: [],
     why: [{
       name: 'ledger', what: 'App, critical', why: 'Knows whose money is whose', since: '2027-03-01T11:00:00Z', asked: { by: 'Marta Nowak', at: '2027-03-01T11:00:00Z', with: 'pave' },
-      agreed: { by: 'Ravi Shah', change: 'pull request 1', link: `${github}/ledger/pull/1` }, rules: { passed: 10, exceptions: 0 }, cost: 220, used: '110 calls a minute', records: ['R-1004', 'R-1021', 'R-1069'],
+      agreed: { by: 'Ravi Shah', change: 'pull request 1', link: codeOf('ledger', '/pull/1') }, rules: { passed: 10, exceptions: 0 }, cost: 220, used: '110 calls a minute', records: ['R-1004', 'R-1021', 'R-1069'],
     }],
   },
   payouts: {
@@ -156,11 +161,11 @@ export const company: Company = {
     why: [
       {
         name: 'payouts', what: 'App, critical', why: 'Pays each business on the next workday', since: '2027-03-01T15:00:00Z', asked: { by: 'Marta Nowak', at: '2027-03-01T15:00:00Z', with: 'pave' },
-        agreed: { by: 'Ravi Shah', change: 'pull request 1', link: `${github}/payouts/pull/1` }, rules: { passed: 9, exceptions: 1 }, cost: 172, used: '8 calls a minute', records: ['R-1006', 'R-1024', 'R-1074'],
+        agreed: { by: 'Ravi Shah', change: 'pull request 1', link: codeOf('payouts', '/pull/1') }, rules: { passed: 9, exceptions: 1 }, cost: 172, used: '8 calls a minute', records: ['R-1006', 'R-1024', 'R-1074'],
       },
       {
         name: 'files', what: 'Files', why: 'Keeps each file we sent to the bank', since: '2027-03-05T09:00:00Z', asked: { by: 'Chloe Dubois', at: '2027-03-02T10:00:00Z', with: 'pave' },
-        agreed: { by: 'Ravi Shah', change: 'pull request 4', link: `${github}/payouts/pull/4` }, rules: { passed: 8, exceptions: 0 }, cost: 18, used: 'one file each workday', records: ['R-1015', 'R-1024'],
+        agreed: { by: 'Ravi Shah', change: 'pull request 4', link: codeOf('payouts', '/pull/4') }, rules: { passed: 8, exceptions: 0 }, cost: 18, used: 'one file each workday', records: ['R-1015', 'R-1024'],
       },
     ],
   },
@@ -183,7 +188,7 @@ export const company: Company = {
     findings: [],
     why: [{
       name: 'merchant-app', what: 'App, critical', why: 'Lets a business sign up and see its money', since: '2027-03-03T10:00:00Z', asked: { by: 'Ines Carvalho', at: '2027-03-03T10:00:00Z', with: 'pave' },
-      agreed: { by: 'Sofia Marques', change: 'pull request 1', link: `${github}/merchant-app/pull/1` }, rules: { passed: 10, exceptions: 0 }, cost: 76, used: '65 calls a minute', records: ['R-1018', 'R-1035', 'R-1075'],
+      agreed: { by: 'Sofia Marques', change: 'pull request 1', link: codeOf('merchant-app', '/pull/1') }, rules: { passed: 10, exceptions: 0 }, cost: 76, used: '65 calls a minute', records: ['R-1018', 'R-1035', 'R-1075'],
     }],
   },
 }

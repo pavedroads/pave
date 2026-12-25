@@ -2,17 +2,21 @@
 //   node command/test/stand-in.ts 7090 /tmp/repositories        it says what to type in the other terminal
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { StandIn as Contract } from '@pavedroads/specs/stand-in'
+import { newRepository, withLine } from '../../api/apps.ts'
+import { costOfNew } from '../../api/costs.ts'
 import { starter } from './starter.ts'
 
 export type Asked = { method: string, path: string, body: any, person?: string, headers: IncomingMessage['headers'] }
 type Reply = { status: number, body: any }
-type Story = { asked: { person: string, at: string }, shown: number, record: any }
+/** What Pave writes down: after how many seconds, what, the rest of it, and whom the ask waits for from then on. */
+type Step = [number, string, object?, string?]
+type Story = { asked: { person: string, at: string }, shown: number, record: any, waits: (string | undefined)[], happens?: (what: string) => void }
 
 const minute = 60_000, day = 24 * 60 * minute
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
@@ -54,7 +58,7 @@ export class StandIn {
   /** The stand-in of `specs`: it answers in place of the short stories below, and refuses what the contract does not know. */
   contract?: Contract
   private signedInAt = 0
-  private apps = { ...apps }
+  private apps: Record<string, { team: string, purpose: string, repository?: string }> = { ...apps }
   private proof = ''
   private stories = new Map<string, Story>()
   private keys = new Map<string, Reply>()
@@ -166,10 +170,13 @@ export class StandIn {
     if (what === 'apps' && !name) {
       const owner = this.apps[body.name]?.team
       if (owner) return { status: 409, body: { message: `${body.name} belongs to ${owner[0].toUpperCase()}${owner.slice(1)}. A name is never given twice.`, page: `${site}/no/name-is-taken/` } }
-      if (plan) return would(`repository pavedroads/${body.name}`, `owner ${body.team} (approvers: Sofia, Yuki)`, 'pipeline build, tests, scans, signature', 'environments development, staging, production', 'cost about £14 a month')
-      this.apps[body.name] = { team: body.team, purpose: body.purpose }
-      if (this.repositories) this.repository(body)
-      return this.tell('R-1042', 'create', person, { app: body.name, address: `http://${body.name}.development.${this.address}` }, [[9, 'asked'], [31, 'repository ready'], [298, 'first version built and signed'], [466, 'done']])
+      const repository = newRepository(body), address = `http://${body.name}.development.${this.address}`, at = `https://github.com/pavedroads/${repository}`
+      if (plan) return would(`repository pavedroads/${repository}`, `owner ${body.team} (approvers: Sofia and Yuki)`, `starter code in ${body.language === 'java' ? 'Java' : 'Node'}, with one component ${body.type}`, `runs at ${address}`, `cost about £${costOfNew(body.type, body.tier)} a month`)
+      this.apps[body.name] = { team: body.team, purpose: body.purpose, repository }
+      return this.tell('R-1042', 'create', person, { app: body.name, usually: '10 minutes' }, [
+        [0, 'asked', {}, 'the check of pave-approval'], [43, 'name-is-yours', { says: 'the name is yours' }, 'the repository'], [112, 'repository-ready', { repository: at, says: `repository ready: ${at}` }],
+        [115, 'first-files', { says: 'first files are in it, and the first build begins' }, 'the first build'], [466, 'runs', { version: 'v1.0.0', address, says: 'v1.0.0 runs in development' }], [466, 'done'],
+      ], what => { if (this.repositories && (what === 'repository-ready' || what === 'first-files')) this.repository(repository, what === 'first-files' ? body : undefined) })
     }
     if (what === 'releases' && !apps[body.app] && !plan) {
       return this.tell('R-1077', 'release', person, { app: body.app, version: 'v1.0.0', waitsFor: 'Sofia or Yuki', changes: ['first version for customers', 'read by Sofia'], asked: ['Sofia', 'Yuki'] }, [[1, 'asked'], [140, 'Sofia said yes'], [201, 'runs in production, closed for ten minutes'], [812, 'done']])
@@ -190,34 +197,36 @@ export class StandIn {
     if (what !== 'tar.gz' || commit !== main || !existsSync(join(company, repository))) return { status: 404, body: `${path} is not here` }
     const work = mkdtempSync(join(tmpdir(), 'pave-company-'))
     cpSync(join(company, repository), join(work, repository), { recursive: true })
-    if (repository === 'org') appendFileSync(join(work, 'org/repositories.yaml'), Object.entries(this.apps).filter(([name]) => !apps[name]).map(([name, app]) => `${name}: ${app.team}\n`).join(''))
+    if (repository === 'org') { const file = join(work, 'org/repositories.yaml'); writeFileSync(file, Object.values(this.apps).reduce((text, app) => (app.repository ? withLine(text, app.repository, app.team) : text), readFileSync(file, 'utf8'))) }
     const packed = execFileSync('tar', ['-cz', '-C', work, repository])
     rmSync(work, { recursive: true, force: true })
     return { status: 200, body: packed }
   }
 
-  private repository(body: any): void {
-    const bare = join(this.repositories, `${body.name}.git`), work = mkdtempSync(join(tmpdir(), 'pave-new-'))
+  /** GitHub makes it with nothing in it. The first files come later, in a commit of Pave. */
+  private repository(name: string, body?: any): void {
+    const bare = join(this.repositories, `${name}.git`), work = mkdtempSync(join(tmpdir(), 'pave-new-'))
     const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=pave', '-c', 'user.email=pave@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: work, stdio: 'ignore' })
-    for (const [path, text] of this.starter({ ...body, owner: body.team, language: body.language ?? 'node' })) { mkdirSync(dirname(join(work, path)), { recursive: true }); writeFileSync(join(work, path), text) }
-    git('init', '--quiet', '--initial-branch=main'); git('add', '--all'); git('commit', '--quiet', '--allow-empty', '-m', `Begin ${body.name}`)
-    git('clone', '--quiet', '--bare', '.', bare)
+    for (const [path, text] of body ? this.starter({ ...body, owner: body.team, language: body.language ?? 'node' }) : []) { mkdirSync(dirname(join(work, path)), { recursive: true }); writeFileSync(join(work, path), text) }
+    git('init', '--quiet', '--initial-branch=main'); git('add', '--all'); git('commit', '--quiet', '--allow-empty', '-m', body ? `Start ${body.name}` : 'Initial commit')
+    rmSync(bare, { recursive: true, force: true }); git('clone', '--quiet', '--bare', '.', bare)
     rmSync(work, { recursive: true, force: true })
   }
 
   /** A story that somebody follows: each look shows one step more, so no test waits for minutes. */
-  private tell(record: string, ask: string, person: string, more: object, steps: [number, string][]): Reply {
+  private tell(record: string, ask: string, person: string, more: object, steps: Step[], happens?: Story['happens']): Reply {
     const start = Date.now()
     const page = `http://portal.${this.address}/records/${record}`
-    const entries = steps.map(([second, what], n) => ({ n: n + 1, at: new Date(start + second * 1000).toISOString(), who: 'pave', what }))
-    this.stories.set(record, { asked: { person, at: new Date(start).toISOString() }, shown: 1, record: { record, ask, page, agreed: [{ person: 'Sofia', at: ago(0) }], ...more, entries } })
+    const entries = steps.map(([second, what, data], n) => ({ n: n + 1, at: new Date(start + second * 1000).toISOString(), who: 'pave', what, ...(data ? { data } : {}) }))
+    this.stories.set(record, { asked: { person, at: new Date(start).toISOString() }, shown: 1, record: { record, ask, page, agreed: [{ person: 'Sofia', at: ago(0) }], ...more, entries }, waits: steps.map(step => step[3]), happens })
     return { status: 202, body: { record, page, usually: '10 minutes', waitsFor: 'the first step', ...more } }
   }
   private next(record: string): Reply {
     const story = this.stories.get(record)
     if (!story) return { status: 404, body: { message: `There is no run record ${record}.` } }
-    const entries = story.record.entries.slice(0, story.shown++), over = entries.length === story.record.entries.length
-    return { status: 200, body: { ...story.record, asked: story.asked, entries, state: over ? 'done' : 'open', ...(over ? { waitsFor: undefined, usually: undefined } : {}) } }
+    const entries = story.record.entries.slice(0, story.shown++), over = entries.length === story.record.entries.length, waitsFor = story.waits[entries.length - 1]
+    if (story.shown <= story.record.entries.length + 1) story.happens?.(entries.at(-1).what)
+    return { status: 200, body: { ...story.record, asked: story.asked, entries, state: over ? 'done' : 'open', ...(waitsFor ? { waitsFor } : {}), ...(over ? { waitsFor: undefined, usually: undefined } : {}) } }
   }
 }
 const would = (...steps: string[]): Reply => ({ status: 200, body: { would: steps } })

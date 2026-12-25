@@ -1,17 +1,20 @@
 // GitHub never calls us, so Pave asks each repository what is new. A run of a workflow can leave a file with an ask in it.
 // What it may ask for follows from what GitHub says about that run, never from the file.
+import { tools } from '@pavedroads/specs/words'
+import { isApp } from './apps.ts'
 import type { Repository } from './github.ts'
 import { sizeLabels } from './labels.ts'
 import type { Pave } from './pave.ts'
 import { isDigest } from './registry.ts'
-import { isApp, type Org } from './rights.ts'
+import type { Org } from './rights.ts'
 import { unzip } from './unzip.ts'
 import { takeNews } from './org-news.ts'
 import { takeSite } from './site.ts'
 
-const TOOLS = ['pave', 'golden-paths', 'workflows', 'clusters', 'guardrails', 'porthos', 'agents']
+const TOOLS: readonly string[] = tools
 const DAY = 24 * 3600_000
 export type Asked = { ask: string; image?: string; version?: string; images?: { name: string; digest: string }[]; files?: { name: string; sha256: string }[]; sealed?: string }
+/** `repository`: the name that we use for it, so a run in app-api-payments is a build of payments. */
 export type Origin = { repository: string; team: string; run: number; commit: string; branch: string; event: string; person: string; build: string; pull?: number }
 export type Take = (asked: Asked, origin: Origin) => Promise<string | undefined>
 
@@ -43,7 +46,7 @@ export class News {
   async look(): Promise<void> {
     const { pave } = this, org = await pave.org(), waits = await this.busy()
     let silent = 0
-    for (const [repository, { retired }] of org.repositories) {
+    for (const [repository, { retired }] of org.owned) {
       if (retired || (this.next.get(repository) ?? 0) > Date.now()) continue
       this.next.set(repository, Date.now() + (waits.has(repository) ? 10_000 : 60_000) * this.pace)
       try { await this.one(repository, org) } catch (error: any) {
@@ -79,7 +82,7 @@ export class News {
   }
 
   private async run(repository: string, org: Org, repo: Repository, run: any): Promise<void> {
-    const { pave } = this, may = mayAsk(run, repository, (await pave.guardrails()).accepted), team = org.repositories.get(repository)?.team
+    const { pave } = this, may = mayAsk(run, repository, (await pave.guardrails()).accepted), team = org.owned.get(repository)?.team
     if (!may || !team || !this.take[may.ask]) return
     const { artifacts } = (await repo.get(`/actions/runs/${run.id}/artifacts?name=pave-request&per_page=10`)) ?? {}, left = artifacts?.find((one: any) => one.name === 'pave-request' && !one.expired)
     if (!left) return

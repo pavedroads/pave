@@ -123,8 +123,8 @@ test('A new app has its copy from its first commit on, so no second build follow
   const w = await world(t)
   w.github.commit('org', { 'settings/dependabot.yml': OURS }); w.github.commit('guardrails', CI)
   const program = await w.start(), { body } = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name: 'refunds', team: 'checkout', type: 'api', language: 'node', purpose: 'Gives a customer their money back', tier: 'low', data: 'internal' })
-  await w.until('the first files', () => w.github.repos.has('refunds') && w.github.file('refunds', 'app.yaml'), () => { w.approve(); w.people() })
-  assert.deepEqual([kinds(w.github.file('refunds', COPY)), w.github.main('refunds').message.split('\n')[0]], [['npm', 'github-actions'], 'Start refunds'], body.record)
+  await w.until('the first files', () => w.github.repos.has('app-api-refunds') && w.github.file('app-api-refunds', 'app.yaml'), () => { w.approve(); w.people() })
+  assert.deepEqual([kinds(w.github.file('app-api-refunds', COPY)), w.github.main('app-api-refunds').message.split('\n')[0]], [['npm', 'github-actions'], 'Start refunds'], body.record)
   await w.until('Pave looks at every repository by itself', () => kinds(w.github.file('guardrails', COPY))?.length === 1, () => w.approve())
 })
 

@@ -2,6 +2,7 @@
 // A figure that is not there says what it waits for. Nothing here is made up.
 import { parse } from 'yaml'
 import type { Cell } from '../cells/cells.ts'
+import { isApp, newRepository, onGitHub } from './apps.ts'
 import { callsOf as callsOfBoth } from '../releases/facts.ts'
 import { alarmsKept, alarmsOf } from './alarms.ts'
 import { teamOf } from './calls.ts'
@@ -22,7 +23,7 @@ import { findingsOf, inWords, ruleOf, saidOf } from './porthos.ts'
 import { healthyFor } from './maps.ts'
 import { nobodyCalls } from './reach.ts'
 import type { Entry, Row } from './records.ts'
-import { called, isApp, worksFor, type Org, type Somebody } from './rights.ts'
+import { called, worksFor, type Org, type Somebody } from './rights.ts'
 import { secretsOf } from './secrets.ts'
 import { NOBODY_KNOWS, clock, latestOf, runsInShort, runsNow, sharesOf, whatComes } from './stands.ts'
 import { path, type Answer, type Call, type Route } from './server.ts'
@@ -65,7 +66,7 @@ export function sentenceOf(row: Row & { input?: any }): string {
 async function apps({ pave, org }: Call): Promise<Answer> {
   const files = await pave.guardrails(), cells = new Map<string, Cell>()
   for (const place of [...PLACES].reverse()) for (const cell of await pave.cells(place)) if (!cells.has(cell.app)) cells.set(cell.app, cell)
-  const partners = [...files.files].filter(([path]) => path.startsWith('partners/')).map(([, text]) => parse(text)), list = [...org.repositories].filter(([app, { retired }]) => !retired && (cells.has(app) || isApp(app)))
+  const partners = [...files.files].filter(([path]) => path.startsWith('partners/')).map(([, text]) => parse(text)), list = [...org.owned].filter(([app, { team, retired }]) => team && !retired && (cells.has(app) || isApp(app)))
   const ways = [...cells.values()].flatMap(cell => [...new Set(Object.values(cell.components).flatMap(part => part.calls ?? []))].map(to => ({ from: cell.app, to }))).filter(({ from, to }) => {
     const partner = /^partner\/(.+)$/.exec(to)?.[1]
     if (partner) return partners.some(one => one.name === partner && Object.hasOwn(one.openTo ?? {}, from))
@@ -109,15 +110,15 @@ const usually = async (pave: Pave, row: Row, waits = ''): Promise<string> =>
 const USUALLY: Record<string, string> = { create: '10 minutes', image: '10 minutes', release: '53 minutes after the yes', rollback: 'under 5 minutes', pause: '1 minute', resume: '1 minute', partner: '1 working day', exception: '1 working day', secret: '1 minute', access: 'as long as the yes takes', alarm: 'as long as the trouble lasts', 'agent-task': 'as long as its card says, and then as long as the reading takes', 'agent-pause': '1 minute', 'agent-resume': 'as long as the yes takes', version: '10 minutes, and then as long as the yes takes' }
 
 /** Asked for, and its line in `org` is not on main yet: in its first minutes an app is known by its open ask. */
-async function begun(pave: Pave, org: Org, app: string): Promise<{ team: string; purpose: string; tier: string } | undefined> {
-  if (org.repositories.has(app)) return undefined
-  const [row] = await pave.records.sql<{ data: { team: string; purpose: string; tier: string } }[]>`select e.data from records r join entries e on e.record = r.record and e.n = 1 where r.app = ${app} and r.ask = 'create' and r.state = 'open'`
+async function begun(pave: Pave, org: Org, app: string): Promise<{ name: string; type: string; team: string; purpose: string; tier: string } | undefined> {
+  if (org.owned.has(app)) return undefined
+  const [row] = await pave.records.sql<{ data: { name: string; type: string; team: string; purpose: string; tier: string } }[]>`select e.data from records r join entries e on e.record = r.record and e.n = 1 where r.app = ${app} and r.ask = 'create' and r.state = 'open'`
   return row?.data
 }
 
 async function app(call: Call): Promise<Answer> {
   const { pave, org, params } = call, app = params[0]!, first = await begun(pave, org, app), team = first?.team ?? teamOf(org, app), [file, stands, cell] = await Promise.all([pave.appFile(app, 'main').catch(() => undefined), unlessSilent(standsOf(pave, app)), cellOf(pave, app)])
-  const last = await lastOf(pave, app, cell?.environment === 'production'), bill = cell && costOf(cell), does = cell && await doesOf(pave, app, cell.environment)
+  const last = await lastOf(pave, app, cell?.environment === 'production'), bill = cell && costOf(cell), does = cell && await doesOf(pave, app, cell.environment), at = (path = '') => onGitHub(org.owned, first ? newRepository(first) : app, path)
   return { body: {
     asOf: now(), name: app, team, tier: file?.tier ?? cell?.tier ?? first?.tier ?? 'standard', purpose: file?.purpose ?? first?.purpose ?? '', runs: stands ? { places: await apart(pave, app, stands, placesOf(stands, ...liveOnly(cell, does))) } : { waitsFor: NOBODY_KNOWS },
     promise: await promiseOf(pave, cell, does), calls: await callsOf(pave, cell, does), parts: partsOf(cell, file, bill, does),
@@ -125,7 +126,7 @@ async function app(call: Call): Promise<Answer> {
     lastChange: last ? await changeOf(pave, last) : { waitsFor: 'the first release' },
     porthos: await porthosOn(pave, app),
     partners: [...new Set(Object.values(cell?.components ?? {}).flatMap(part => part.calls ?? []))].filter(to => to.startsWith('partner/')).map(to => ({ name: to })), addresses: await addressesOf(pave, app),
-    links: { code: `https://github.com/pavedroads/${app}`, wiki: `https://github.com/pavedroads/team-${team}/wiki`, runbook: `https://github.com/pavedroads/${app}/blob/main/docs/when-it-fails.md` }, open: await openAsks(pave, app),
+    links: { code: at(), wiki: `https://github.com/pavedroads/team-${team}/wiki`, runbook: at('/blob/main/docs/when-it-fails.md') }, open: await openAsks(pave, app),
     ...(mayReadLogs(call, team) ? {} : { logs: { no: notForYou(call, app, team) } }),
   } }
 }
@@ -298,7 +299,7 @@ async function why({ pave, org }: Call, app: string, part?: string): Promise<obj
 async function team({ pave, org, params, who }: Call): Promise<Answer> {
   const one = org.teams.get(params[0]!)
   if (!one) throw notThere(`There is no team called ${params[0]}`)
-  const { total, apps } = await teamCost(pave, org, one.name), mine = who.security || who.teams.some(t => t.team === one.name), own = [...org.repositories].filter(([app, line]) => line.team === one.name && !line.retired && isApp(app)).map(([app]) => app)
+  const { total, apps } = await teamCost(pave, org, one.name), mine = who.security || who.teams.some(t => t.team === one.name), own = [...org.owned].filter(([app, line]) => line.team === one.name && !line.retired && isApp(app)).map(([app]) => app)
   const all = await unlessSilent(pave.maps.all()), figures = new Map(await Promise.all(own.map(async app => { const cell = await pave.cell(app, 'production'); return [app, { first: cell && firstOf(cell), does: cell && await doesOf(pave, app, 'production') }] as const })))
   const keeps = (app: string) => { const { first, does } = figures.get(app)!, is = first && kept(goalsOf(...first, does)); return is === undefined ? {} : { keepsPromise: is } }
   const runs = (app: string) => { const stand = all?.find(one => one.app === app && one.environment === 'production'), { does } = figures.get(app)!; return !all ? { waitsFor: NOBODY_KNOWS } : stand ? runsInShort(stand, firstLine(does)) : { waitsFor: 'the first release' } }
@@ -313,7 +314,7 @@ async function team({ pave, org, params, who }: Call): Promise<Answer> {
 
 /** A team reads its own records, whoever is on call also those of incidents. Security and a guest read all. */
 function mayRead(org: Org, who: Somebody, row: Row, entries: Entry[]): boolean {
-  return who.security || !!who.guest || row.person === who.name || entries.some(entry => entry.who === who.name) || who.teams.some(t => t.team === row.team || t.team === org.repositories.get(row.app ?? '')?.team) || (who.onCall && (/^INC-/.test(row.record) || ['rollback', 'pause'].includes(row.ask) || /INC-\d+/.test(row.reason ?? '')))
+  return who.security || !!who.guest || row.person === who.name || entries.some(entry => entry.who === who.name) || who.teams.some(t => t.team === row.team || t.team === org.owned.get(row.app ?? '')?.team) || (who.onCall && (/^INC-/.test(row.record) || ['rollback', 'pause'].includes(row.ask) || /INC-\d+/.test(row.reason ?? '')))
 }
 async function record({ pave, org, who, params }: Call): Promise<Answer> {
   const row = await pave.records.row(params[0]!), read = row && await pave.records.read(row.record)
@@ -329,7 +330,7 @@ export const reading: Route[] = [
   ['GET', path('/v1/apps/{app}/releases'), 'person', releases], ['GET', path('/v1/apps/{app}/cost'), 'person', cost], ['GET', path('/v1/apps/{app}/objectives'), 'person', objectives], ['GET', path('/v1/apps/{app}/security'), 'person', security],
   ['GET', path('/v1/apps/{app}/why'), 'person', async call => ({ body: await why(call, call.params[0]!) })], ['GET', path('/v1/teams/{team}'), 'person', team],
   ['GET', path('/v1/records/{record}'), 'guest', record],
-  ['GET', path('/v1/images'), 'person', async ({ pave, org, who }) => ({ body: await imagesOf(pave, who, [...org.repositories].filter(([app, { retired }]) => !retired && isApp(app)).map(([app, { team }]) => ({ app, team }))) })],
+  ['GET', path('/v1/images'), 'person', async ({ pave, org, who }) => ({ body: await imagesOf(pave, who, [...org.owned].filter(([app, { team, retired }]) => team && !retired && isApp(app)).map(([app, { team }]) => ({ app, team }))) })],
   ['GET', path('/v1/records'), 'guest', async call => { const [app = '', part] = (call.query.get('about') ?? '').split('/'); return { body: await why(call, app, part) } }],
   ['GET', path('/v1/secrets'), 'person', async call => {
     const app = call.query.get('app') ?? '', team = teamOf(call.org, app)

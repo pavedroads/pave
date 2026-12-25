@@ -33,8 +33,8 @@ function parts(work: string): Record<string, string> {
   const inside = (path: string) => path.slice(root.length + 1).replaceAll('\\', '/')
   const code = files(here).filter(path => !/[\\/]test[\\/]|build\.ts$/.test(path) && /\.(ts|pub)$/.test(path))
   const start = join(root, 'node_modules', '@pavedroads', 'golden-paths')
-  // What pave app add writes, and how Pave counts a price.
-  const more = [...files(join(start, 'start')).filter(path => /[\\/]start[\\/](make\.js$|\w+[\\/]types[\\/])/.test(path)), join(start, 'package.json'), join(start, 'LICENSE'), ...['cell.ts', 'costs.ts', 'prices.yaml'].map(name => join(root, 'api', name))]
+  // What pave app add writes, how Pave counts a price, and what an app and its repository are called.
+  const more = [...files(join(start, 'start')).filter(path => /[\\/]start[\\/](make\.js$|\w+[\\/]types[\\/])/.test(path)), join(start, 'package.json'), join(start, 'LICENSE'), ...['apps.ts', 'cell.ts', 'costs.ts', 'prices.yaml'].map(name => join(root, 'api', name))]
   const theirs = packages().flatMap(name => files(join(root, 'node_modules', name))).filter(path => /\.(c|m)?js$|\.json$|\.yaml$|LICEN[CS]E/i.test(path) && !/[\\/](test|company|browser|openspec|\.github)[\\/]/.test(path))
   writeFileSync(join(work, 'version.txt'), version)
   writeFileSync(join(work, 'commit.txt'), commit)

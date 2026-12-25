@@ -30,6 +30,11 @@ test('another workflow, version, repository, branch, kind of statement or organi
   await assert.rejects(proofChecker({ trust, owner: { ...kyverno, number: '1' } })(image, [bundle], right), /another kyverno/)
 })
 
+test('Somebody takes the old name of a repository: its number has to be the right one too', async () => {
+  assert.equal((await check(image, [bundle], { ...right, number: '1285942437' })).repository, 'test-images')
+  for (const number of ['1', '']) await assert.rejects(check(image, [bundle], { ...right, number }), /signed in another repository with the name test-images/, number)
+})
+
 test('another image, or a statement somebody changed, does not count, and a bad one beside a good one does no harm', async () => {
   const other = Buffer.from(bytes.toString().replace('"schemaVersion": 2', '"schemaVersion":  2'))
   await assert.rejects(check({ bytes: other, digest: sha256(other) }, [bundle], right), NoProof)

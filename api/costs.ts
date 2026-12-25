@@ -38,7 +38,7 @@ export const costOfNew = (type: string, tier: AppFile['tier'], keeps: AppFile['r
 export async function teamCost(pave: Pave, org: Org, team: string): Promise<{ total: number; apps: Map<string, number> }> {
   const apps = new Map<string, number>()
   for (const environment of ['production', 'staging', 'development']) for (const cell of await pave.cells(environment)) {
-    if (org.repositories.get(cell.app)?.team === team && !org.repositories.get(cell.app)?.retired && !apps.has(cell.app)) apps.set(cell.app, costOf(cell).total)
+    if (org.owned.get(cell.app)?.team === team && !org.owned.get(cell.app)?.retired && !apps.has(cell.app)) apps.set(cell.app, costOf(cell).total)
   }
   return { total: [...apps.values()].reduce((a, b) => a + b, 0), apps }
 }

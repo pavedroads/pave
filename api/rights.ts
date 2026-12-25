@@ -1,12 +1,13 @@
 // Who somebody is in `org` on `main`, and so what they may do. The sign-in only says the name.
 import { parse } from 'yaml'
+import { day, ownedIn, type List } from './apps.ts'
 import { whatOrgSays, type Person } from './org.ts'
 import type { Tree } from './ours.ts'
 
 export type Team = { name: string; purpose: string; lead?: string; buddy?: string; budget: number; invented: boolean; members: Record<string, { role: string; away?: string; playedBy?: string }> }
 export type Org = {
   commit: string; people: Map<string, Person>; teams: Map<string, Team>
-  repositories: Map<string, { team: string; retired?: string }>       // every repository and its team. The line of a retired app stays
+  owned: List                                                         // every app and every repository of ours, with its team, under the name that we use. The line of a retired app stays
   guests: Map<string, { until: string }>
   first?: string; second?: string                                     // on call, and the second call
   owners: Set<string>
@@ -14,7 +15,6 @@ export type Org = {
 }
 
 const ROLES = ['engineer', 'approver', 'product', 'platform', 'security']
-const day = (value: unknown): string => (value instanceof Date ? value.toISOString() : String(value)).slice(0, 10)
 /** "£1,500 a month" is 1500. */
 export const pounds = (text: unknown): number => Number(/£([\d,]+(?:\.\d+)?)/.exec(String(text ?? ''))?.[1]?.replaceAll(',', '') ?? 0)
 /** leila-haddad is Leila Haddad. */
@@ -23,7 +23,8 @@ export const called = (name: string): string => name.split('-').map(part => part
 export const short = (org: Org, name: string): string => (org.accounts.has(name) ? name : firstName(name))
 export const firstName = (name: string): string => called(name).split(' ')[0]!
 
-export function orgOf({ commit, files }: Tree, now = new Date(Date.now())): Org {
+export function orgOf(tree: Tree, now = new Date(Date.now())): Org {
+  const { commit, files } = tree
   const read = (path: string): Record<string, any> => (files.has(path) ? parse(files.get(path)!) ?? {} : {})
   const teams = new Map<string, Team>()
   for (const path of files.keys()) {
@@ -35,7 +36,7 @@ export function orgOf({ commit, files }: Tree, now = new Date(Date.now())): Org 
   const today = day(now), week = Object.entries<any>(read('rota.yaml')).filter(([from]) => day(from) <= today).sort(([a], [b]) => (a < b ? 1 : -1))[0]?.[1]
   return {
     commit, teams, people: whatOrgSays(files, text => parse(text), now).people,
-    repositories: new Map(Object.entries<any>(read('repositories.yaml')).map(([name, line]) => [name, typeof line === 'string' ? { team: line } : { ...line, ...(line.retired ? { retired: day(line.retired) } : {}) }])),
+    owned: ownedIn(tree),
     guests: new Map(Object.entries<any>(read('guests.yaml')).map(([name, line]) => [name, { until: day(line?.until) }])),
     first: typeof week === 'object' ? week?.first : week, second: week?.second,
     accounts: new Map(Object.entries<any>(read('accounts.yaml')).map(([login, line]) => [login.toLowerCase(), String(line?.person ?? login).toLowerCase()])),
@@ -69,8 +70,5 @@ export const worksFor = (who: Somebody, team: string | undefined): boolean => ap
 
 /** Who can say yes for a team, for the sentence "Sofia and Yuki are asked". */
 export const approversOf = (org: Org, team: string): string[] => Object.entries(org.teams.get(team)?.members ?? {}).filter(([name, { role }]) => (role === 'approver' || role === team) && !org.people.get(name)?.away).map(([name]) => name)
-/** The repositories of the platform. Every other one is an app, or belongs to a team. */
-const OURS = ['.github', 'agents', 'clusters', 'deployments', 'golden-paths', 'guardrails', 'handbook', 'images', 'org', 'pave', 'porthos', 'porthos-results', 'specs', 'workflows']
-export const isApp = (repository: string): boolean => !OURS.includes(repository) && !repository.startsWith('team-')
 /** Sofia, Yuki and Owen */
 export const list = (words: string[], last = 'and'): string => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${last} ${words.at(-1)}`)

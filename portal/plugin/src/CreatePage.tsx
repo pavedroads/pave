@@ -3,7 +3,7 @@ import { Content, Header, Page as Frame } from '@backstage/core-components'
 import { Card, Cards, Code, Note, Rows } from './look'
 
 const commands: [string, string, string][] = [
-  ['An app', 'pave app create NAME --type api', 'repository, build, pages and rules, in minutes'],
+  ['An app', 'pave app create NAME --type api', 'its repository app-api-NAME, build, pages and rules, in minutes'],
   ['A part of an app', 'pave app add NAME --type worker', 'also database, topic, files, job and web'],
   ['A secret', 'pave secret set APP/NAME --env staging', 'the value is locked on your computer'],
   ['A release', 'pave release promote APP', 'an approver says yes, then the calls move step by step'],

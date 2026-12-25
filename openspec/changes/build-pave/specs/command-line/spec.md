@@ -17,7 +17,7 @@ Every command that changes something SHALL take `--plan` (say what would change,
 
 #### Scenario: Leila looks first
 - **WHEN** Leila types `pave app create refunds --type api --plan`
-- **THEN** they see all that would be made, "about £14 a month", and nothing is made
+- **THEN** they see all that would be made, first of all "repository pavedroads/app-api-refunds", then "about £15 a month", and nothing is made
 
 ### Requirement: Every end says whose turn it is
 A command SHALL end with an exit code and one sentence: your turn (3, 4, 5), a rule's (6), ours (9) or time's (10), what is done, what is not, what comes next, and its page (`handbook/pages`).

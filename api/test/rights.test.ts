@@ -34,6 +34,6 @@ test('who may do what: roles, on call, a guest, and the owners while Platform is
   assert.deepEqual([who('a-real-account')!.security, who('a-real-account')!.platform], [true, true])
   assert.equal(who('somebody-else'), undefined)
   assert.deepEqual(approversOf(org, 'checkout'), ['sofia-marques', 'yuki-tanaka'])
-  assert.equal(org.repositories.get('old-app')!.retired, '2026-11-01')
+  assert.equal(org.owned.get('old-app')!.retired, '2026-11-01')
   assert.deepEqual([pounds('£1,500 a month'), called('leila-haddad'), list(['Sofia', 'Yuki', 'Owen'])], [1500, 'Leila Haddad', 'Sofia, Yuki and Owen'])
 })

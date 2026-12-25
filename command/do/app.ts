@@ -1,6 +1,7 @@
 // The commands about an app that ask Pave.
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { ownName } from '../../api/apps.ts'
 import { addressOf, github } from '../address.ts'
 import { appName } from '../app-file.ts'
 import type { Input, Output } from '../commands.ts'
@@ -65,10 +66,12 @@ export async function create(input: Input): Promise<Output> {
   // At a terminal somebody waits for the address. A script says so with --wait.
   if (!asks && !input.wait) return { body: said, lines: acceptedLines(said, `pave app status ${name} --wait`), exit: 10 }
   const start = Date.now()
-  let copied = false
-  const record = await follow(said, text => {
-    copied ||= /repository ready/.test(text) && copy(name)
-    say(copied && /repository ready/.test(text) ? `${text}, and copied to ./${name}` : text)
+  let repository: unknown, copied: string | undefined
+  const record = await follow(said, (text, entry) => {
+    repository ??= entry?.data?.repository
+    // Not before the first files are in it: a copy of an empty repository has no app.yaml, and the next command would find none.
+    if (entry?.what === 'first-files') copied = copy(repository)
+    say(copied && entry?.what === 'first-files' ? `${text}. Copied to ./${copied}` : text)
   })
   // A job opens no door, so there is no address to look at. Its lines say what it did.
   const address = facts(record).address ?? said.address
@@ -77,16 +80,17 @@ export async function create(input: Input): Promise<Output> {
     body: record,
     lines: [
       `Running in development after ${took((ended ? Date.parse(ended.at) : start) - asked)}`, address ? bold(address) : `Its lines: ${bold(`pave app logs ${name}`)}`, '',
-      `Next: ${copied ? `cd ${name} && ` : ''}pave app check`,
+      `Next: ${copied ? `cd ${copied} && ` : ''}pave app check`,
       dim(`Its page: pave app open ${name}. When customers may have it: pave release promote ${name}`),
     ],
   }
 }
 
-/** The new repository, on this laptop. When that does not work, nothing is lost. */
-function copy(name: string): boolean {
-  if (existsSync(name)) return false
-  return spawnSync('git', ['clone', '--quiet', `${github}/${name}.git`, name], { stdio: 'ignore', timeout: 60_000 }).status === 0
+/** The new repository, on this laptop, in a folder with the name that Pave says: ./app-api-refunds. When that does not work, nothing is lost. */
+function copy(address: unknown): string | undefined {
+  const [, name] = /^https:\/\/github\.com\/pavedroads\/([a-z0-9][a-z0-9-]*)$/.exec(String(address)) ?? []
+  if (!name || existsSync(name)) return undefined
+  return spawnSync('git', ['clone', '--quiet', `${github}/${name}.git`, name], { stdio: 'ignore', timeout: 60_000 }).status === 0 ? name : undefined
 }
 
 type Apps = { apps: { name: string, team: string, purpose: string }[] }
@@ -190,7 +194,7 @@ export function show(address: string, { json }: Input): Output {
 
 /** payouts/payout-file is one part of payouts. */
 function parted(typed: string | undefined, forExample: string): { app: string, component?: string } {
-  const [name, component, more] = (typed ?? appName(undefined, forExample)).split('/')
+  const [name, component, more] = (typed === undefined ? appName(undefined, forExample) : ownName(typed)).split('/')
   if (!name || more !== undefined) throw yours(`${typed} is no app and no part of one.`, `For example: ${forExample}`, no('not-found'))
   return { app: name, ...(component ? { component } : {}) }
 }
@@ -212,12 +216,12 @@ export async function move(input: Input): Promise<Output> {
 }
 
 export async function retire(input: Input): Promise<Output> {
-  const app = input.args.app ?? appName(undefined, 'pave app retire fees')
+  const app = appName(input.args.app, 'pave app retire fees')
   const path = `/v1/apps/${app}/retire`, body = { reason: input.flags.reason }
   if (!input.plan && input.asks) {
     const { body: plan } = await change<Plan>(path, body, { plan: true })
     for (const lost of plan.would) input.say(`${red('-')} ${lost}`)
-    if (await line(`To end it, type its name:`) !== app) return { body: { retired: false }, lines: ['Nothing was changed.'] }
+    if (ownName(await line(`To end it, type its name:`)) !== app) return { body: { retired: false }, lines: ['Nothing was changed.'] }
   }
   return asked(input, path, body, { again: `pave app status ${app}`, done: () => [`${app} has ended. Its data stays, locked, for as long as its file asks for.`] })
 }

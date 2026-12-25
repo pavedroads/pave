@@ -1,6 +1,7 @@
 // The door: who asks, what they send, and how a no looks. The calls themselves stand in `calls.ts` and `read.ts`.
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { callFor, wrongWithAsk } from '@pavedroads/specs/api'
+import { ownName } from './apps.ts'
 import { askedBy, Silent } from './github.ts'
 import { No } from './no.ts'
 import type { Pave } from './pave.ts'
@@ -18,7 +19,7 @@ const MOST = 200_000
 export const path = (text: string): RegExp => new RegExp(`^${text.replace(/\{version\}/g, '(v[0-9.]+)').replace(/\{\w+\}/g, '([A-Za-z0-9][A-Za-z0-9-]{0,59})')}$`)
 
 export function door(pave: Pave, whoAsks: WhoAsks, routes: Route[]): Server {
-  return createServer(async (ask, answer) => {
+  const server = createServer(async (ask, answer) => {
     const began = Date.now(), url = new URL(ask.url ?? '/', 'http://x')
     let said: Answer, who = ''
     try {
@@ -35,6 +36,9 @@ export function door(pave: Pave, whoAsks: WhoAsks, routes: Route[]): Server {
     answer.writeHead(said.status ?? 200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(text)
     if (url.pathname !== '/health') pave.log({ level: 'info', call: `${ask.method} ${url.pathname}`, who, status: said.status ?? 200, ms: Date.now() - began })
   })
+  // The gateway keeps a quiet connection for an hour. By itself Node closes it after five seconds, and a question that is sent just then gets lost.
+  server.keepAliveTimeout = 65 * 60_000
+  return server
 }
 
 async function read(ask: IncomingMessage): Promise<string> {
@@ -44,12 +48,20 @@ async function read(ask: IncomingMessage): Promise<string> {
   return Buffer.concat(pieces).toString('utf8')
 }
 
+/** Whoever types app-api-payments means the app payments. From here on it has its own name: in the path, behind the question mark and in the body. The name of a new app stays as it was typed. */
+function byOwnName(url: URL, body: any): void {
+  url.pathname = url.pathname.replace(/(?<=^\/v1\/apps\/)[^/]+/, ownName)
+  for (const word of ['app', 'about']) if (url.searchParams.has(word)) url.searchParams.set(word, ownName(url.searchParams.get(word)!))
+  if (typeof body?.app === 'string') body.app = ownName(body.app)
+}
+
 async function one(pave: Pave, routes: Route[], ask: IncomingMessage, url: URL, text: string, caller: Caller): Promise<Answer> {
+  let body: any = {}
+  if (text) try { body = JSON.parse(text) } catch { throw new No(400, 'This is not JSON', '/no/not-a-word/') }
+  byOwnName(url, body)
   const here = routes.filter(([, form]) => form.test(url.pathname)), route = here.find(([method]) => method === ask.method)
   if (!route) throw new No(here.length ? 400 : 404, here.length ? `${url.pathname} does not take ${ask.method}` : 'There is no such address', '/no/not-found/')
   const [method, form, kind, handle] = route, params = form.exec(url.pathname)!.slice(1)
-  let body: any = {}
-  if (text) try { body = JSON.parse(text) } catch { throw new No(400, 'This is not JSON', '/no/not-a-word/') }
   const key = String(ask.headers['idempotency-key'] ?? ''), plan = url.searchParams.get('plan') === 'yes'
   if (method === 'POST' && kind === 'person' && !plan && !/^[\w.:-]{8,100}$/.test(key)) throw new No(400, 'Each ask needs a key of its own in the header Idempotency-Key', '/no/not-a-word/')
   const org = await pave.org(), call = { pave, org, signedInAt: 0, body, plan, key, request: digestOf({ method, path: url.pathname, body }), query: url.searchParams, params }

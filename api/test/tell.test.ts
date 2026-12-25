@@ -16,6 +16,7 @@ async function scene(t: TestContext, app: string, team: string, plays: string) {
   w.github.commit('org', { 'repositories.yaml': org('repositories.yaml').replace(new RegExp(`^${app}: .*\\n`, 'm'), '') + `${app}: ${team}\n`, [`teams/${team}.yaml`]: org(`teams/${team}.yaml`).replace(`${plays}: approver`, `${plays}: {role: approver, playedBy: a-real-account}`) })
   w.github.addRepo(app, { 'app.yaml': old }).releases.push({ id: 1, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Commit: ${w.github.main(app).sha}`, draft: false, prerelease: false, target_commitish: 'main', published_at: '2026-12-21T10:00:00Z' })
   w.github.commit('deployments', { [`apps/${app}/production.yaml`]: live })
+  w.newName(app)
   w.deploy(); w.kube.healthy(app, 'production', 60)
   w.github.commit(app, { 'app.yaml': old.replace('    settings:', '    environments: {production: {copies: 3}}\n    settings:') }, 'A third copy')
   const program = await w.start(), next = w.build(app, 'v1.1.0'), row = async (record: string) => (await program.pave.records.row(record))!, pulls = () => w.github.repo('deployments').pulls
@@ -65,7 +66,7 @@ test('v1.1.0 comes back at night: Chloe takes refunds back at 03:12, and whoever
   assert.equal(s.page().prerelease, true)
   const [told] = await s.told(record), [request, page] = told!.data.where, { number } = w.github.repo('deployments').pulls.find(pull => pull.title === 'Release refunds v1.1.0 to production')!
   assert.deepEqual([told!.data.says, request, told!.data.who], ['Checkout was told', `https://github.com/pavedroads/deployments/pull/${number}`, ['leila-haddad', 'a-real-account', 'sofia-marques', 'chloe-dubois']])
-  assert.equal(page, 'https://github.com/pavedroads/refunds/releases/tag/v1.1.0')
+  assert.equal(page, 'https://github.com/pavedroads/app-api-refunds/releases/tag/v1.1.0')
   assert.doesNotMatch(JSON.stringify([...w.github.repos.values()].map(repo => [repo.issues, repo.releases, repo.pulls])), /INC-209/, 'strangers can read all of this')
 })
 
