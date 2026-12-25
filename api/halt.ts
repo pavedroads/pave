@@ -35,11 +35,19 @@ export const aYes = (pave: Pave): Handler => async job => {
   return yes ? { done: { by: yes.who, ...yes.data } } : { wait: 60, for: job.input.waits ?? 'a yes' }
 }
 
-/** For a secret or one more run it is enough that somebody else of the team, who works on the code, agrees (`other` in guardrails/approval/asks.ts). */
-export const somebodyElse = (org: Org, team: string, but: string): string => {
-  const names = Object.entries(org.teams.get(team)?.members ?? {}).filter(([name, { role, away }]) => name !== but && !away && !org.people.get(name)?.away && ['engineer', 'approver', team].includes(role)).map(([name]) => firstName(name))
-  return names.length > 0 ? `a yes from ${list(names, 'or')}` : `a yes from somebody else in ${called(team)}`
+/** For a look, a secret or one more run it is enough that somebody else who works on the code agrees: in the team, or in its buddy team (`other` in guardrails/approval/asks.ts). */
+function others(org: Org, team: string, but: string): { own: string[]; buddy?: string; theirs: string[] } {
+  const work = (of = ''): string[] => Object.entries(org.teams.get(of)?.members ?? {}).filter(([name, { role, away }]) => name !== but && !away && !org.people.get(name)?.away && ['engineer', 'approver', of].includes(role)).map(([name]) => name)
+  const buddy = org.teams.get(team)?.buddy
+  return { own: work(team), buddy, theirs: work(buddy) }
 }
+/** "a yes from Leila or Owen, or from somebody in Settlement". In a team of one: "a yes from Leila or Owen of Checkout". */
+export const somebodyElse = (org: Org, team: string, but: string): string => {
+  const { own, buddy, theirs } = others(org, team, but), names = (some: string[]) => list(some.map(firstName), 'or')
+  return `a yes from ${[...(own.length ? [names(own)] : []), ...(theirs.length ? [own.length ? `somebody in ${called(buddy!)}` : `${names(theirs)} of ${called(buddy!)}`] : [])].join(', or from ') || `somebody else in ${called(team)}`}`
+}
+/** Who finds it under "Waits for you": the team itself, and the buddy team only when nobody else is there. */
+export const askedFor = (org: Org, team: string, but: string): string[] => { const { own, theirs } = others(org, team, but); return own.length ? own : theirs }
 /** "a yes from Sofia or Yuki". Whoever asks never counts. */
 export function whoSaysYes(org: Org, team: string, but: string): string {
   const names = approversOf(org, team).filter(name => name !== but)

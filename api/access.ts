@@ -19,7 +19,8 @@ const MOST_WORDS = 500, SILENT = 3 * 60_000, LATE = 90_000
 /** The tool shows no password and has no way into the database, so nobody has learned one. The record says that it stays. */
 const STAYS = 'The tool shows no password and has no way into the database, so its password stays as it is'
 const OVER: Record<string, string> = { time: 'its time has come', end: 'it was ended', gone: 'the copy of the app that it looked into has stopped', silence: 'the cluster heard nothing from Pave for a minute, and what can\'t be written down doesn\'t happen' }
-const clock = (at: Date): string => `${at.toISOString().slice(11, 16)} UTC`
+/** London time, as on every page and in the command. */
+const clock = (at: Date): string => at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
 
 const rowOf = async (pave: Pave, record: string): Promise<Row | undefined> => (await pave.records.sql<Row[]>`select l.*, r.person, r.state from looks l join records r using (record) where l.record = ${record}`)[0]
 
