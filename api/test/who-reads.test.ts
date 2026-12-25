@@ -5,15 +5,9 @@ import { test, type TestContext } from 'node:test'
 import { calls } from '@pavedroads/specs/api'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { AGENTS } from './our-agents.ts'
+import { WHO } from './who.ts'
 import { appFile, world } from './world.ts'
 
-/** Who tries, and the words of the contract that are true for them. refunds belongs to Checkout, and Chloe of Settlement is on call. */
-const WHO: Record<string, string[]> = {
-  'leila-haddad': ['person', 'team'], 'sofia-marques': ['person', 'team'], 'ben-whitfield': ['person'],             // an engineer, an approver, and Product
-  'ravi-shah': ['person'], 'chloe-dubois': ['person', 'on-call'], 'daniel-okafor': ['person', 'security'], 'tom-fischer': ['person', 'platform'],
-  'an-auditor': ['guest'], 'nobody-we-know': [],
-  'pave-approval': ['pave-approval'], 'letterbox-production': ['letterbox'], 'look-door-production': ['look-door'],
-}
 /** Some answers know a closer rule than the words of the contract. It stands here, with everybody whom it leaves out. Of an incident whoever is on call reads the record too. */
 const CLOSER: Record<string, { rule: RegExp; out: string[] }> = {
   '/v1/records/{record}': { rule: /is for Checkout, for Security, and for whoever stands in it/, out: ['ravi-shah', 'chloe-dubois', 'tom-fischer'] },
