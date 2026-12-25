@@ -105,7 +105,7 @@ async function app(call: Call): Promise<Answer> {
     lastChange: last ? await changeOf(pave, last) : { waitsFor: 'the first release' },
     porthos: await porthosOn(pave, app),
     partners: [...new Set(Object.values(cell?.components ?? {}).flatMap(part => part.calls ?? []))].filter(to => to.startsWith('partner/')).map(to => ({ name: to })),
-    links: { code: `https://github.com/pavedroads/${app}`, wiki: `https://github.com/pavedroads/team-${team}/wiki`, runbook: `https://github.com/pavedroads/${app}/blob/main/docs/runbook.md` }, open: await openAsks(pave, app),
+    links: { code: `https://github.com/pavedroads/${app}`, wiki: `https://github.com/pavedroads/team-${team}/wiki`, runbook: `https://github.com/pavedroads/${app}/blob/main/docs/when-it-fails.md` }, open: await openAsks(pave, app),
     ...(mayReadLogs(call, team) ? {} : { logs: { no: notForYou(call, app, team) } }),
   } }
 }

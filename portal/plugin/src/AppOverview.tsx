@@ -122,7 +122,7 @@ function Overview({ answer, early }: { answer: App; early: boolean }) {
         </Card>
         <Card title="Go to" wide={5}>
           <Typography>
-            {(['board', 'wiki', 'runbook', 'code'] as const).filter(to => answer.links[to]).map(to => <span key={to}><Link to={answer.links[to]!}>{to}</Link> · </span>)}
+            {(['board', 'wiki', 'runbook', 'code'] as const).filter(to => answer.links[to]).map(to => <span key={to}><Link to={answer.links[to]!}>{to === 'runbook' ? 'when it fails' : to}</Link> · </span>)}
             <Link to={`/map?app=${name}`}>who calls it</Link>{!early && <> · <Link to={appPage(name, 'why')}>why does this exist?</Link></>}
           </Typography>
         </Card>

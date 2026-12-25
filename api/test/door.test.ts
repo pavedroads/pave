@@ -115,6 +115,7 @@ test('What the portal and the command read: people, apps, a team, costs, and why
   assert.deepEqual(app.runs.places.map(({ since, ...place }: any) => place), [{ environment: 'production', waitsFor: 'the first release' }, { environment: 'staging', version: 'v1.0.0', healthy: true }, { environment: 'development', version: 'v1.0.0', healthy: true }])
   assert.deepEqual(app.runs.places.map((place: any) => !!Date.parse(place.since)), [false, true, true], 'since when it runs as it does now')
   assert.deepEqual([app.porthos.ready, app.cost.total, app.logs], [true, 11, undefined])
+  assert.equal(app.links.runbook, 'https://github.com/pavedroads/refunds/blob/main/docs/when-it-fails.md', 'the page that each golden path brings along')
   assert.deepEqual((await get('/v1/apps/refunds', 'ravi-shah')).logs, { no: 'Logs of refunds are for Checkout and who is on call' })
   assert.deepEqual((await get('/v1/apps/refunds/releases')).next.version, 'v1.0.0')
   assert.deepEqual((await get('/v1/apps/refunds/cost')).budget, { team: 'checkout', used: 11, limit: 400 })
