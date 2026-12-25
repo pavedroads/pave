@@ -39,7 +39,7 @@ export async function move(input: Input): Promise<Output> {
   return person(input, { to }, from, `${whom(input)} is in ${title(to)} now.`)
 }
 export async function remove(input: Input): Promise<Output> {
-  return person(input, { leaves: true }, await myTeam(input), `${whom(input)} has left us. Every door is closed within five minutes.`)
+  return person(input, { leaves: true }, await myTeam(input), `${whom(input)} has left us. Every door is closed within ten minutes.`)
 }
 export async function away(input: Input): Promise<Output> {
   const person = input.args.person?.replace(/^@/, '') ?? (signedIn() ?? await login({ say: input.say })).account, team = await myTeam(input)
