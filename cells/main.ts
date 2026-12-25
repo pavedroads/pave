@@ -5,16 +5,16 @@ import { parse } from 'yaml'
 import { bind, check, freeze, hostsOf, placeOf, plates, sharedOf, wishOf } from './cells.ts'
 import type { Cell, Shared, State, Thing, Wish } from './cells.ts'
 import { apply, get, list, remove, why } from './kube.ts'
-import { mark } from './names.ts'
 import { untar } from './tar.ts'
+import { writer } from './writer.ts'
 
 const ME = 'pave-cells', SPACE = 'pavedroads', FLUX = process.env.FLUX_NAMESPACE ?? 'flux-system'
 const SOURCES = [['GitRepository', 'deployments'], ['GitRepository', 'guardrails'], [process.env.TYPES_FROM ?? 'GitRepository', 'golden-paths']]
-const AGAIN = 4 * 60_000          // everything is written again after four minutes, so a change by hand is gone within five
+const EVERY = Number(process.env.EVERY_SECONDS ?? 5) * 1000
 
 type Source = { digest: string; files: Map<string, string> }
 const sources = new Map<string, Source>()
-const written = new Map<string, { mark: string; at: number }>()
+const { put, forget } = writer(thing => apply(thing, ME))
 const troubles = new Map<string, string>()
 let keys: string | undefined
 
@@ -47,9 +47,12 @@ function shared(): Shared {
 
 /** The public keys of the clusters stand in Pave's settings. When those are gone, the last ones count, because without keys an app turns every other app away. */
 async function lookAtKeys(): Promise<void> {
-  const fresh = (await get('v1', 'ConfigMap', 'pave', 'pave-settings'))?.data?.['clusters.jwks.json']
-  keys = fresh ?? keys ?? (await get('v1', 'ConfigMap', SPACE, ME))?.data?.keys
-  await attempt('pave-settings', async () => { if (!fresh) throw new Error(`the public keys of the clusters are missing in Pave's settings. ${keys ? 'The last ones stay' : 'No app can check yet who calls it'}`) })
+  keys ??= (await get('v1', 'ConfigMap', SPACE, ME))?.data?.keys
+  await attempt('pave-settings', async () => {
+    const fresh = (await get('v1', 'ConfigMap', 'pave', 'pave-settings'))?.data?.['clusters.jwks.json']
+    if (!fresh) throw new Error(`the public keys of the clusters are missing in Pave's settings. ${keys ? 'The last ones stay' : 'No app can check yet who calls it'}`)
+    keys = fresh
+  })
 }
 
 /** The cluster holds the newest version of each type. Older ones live on inside the releases that use them. */
@@ -57,13 +60,6 @@ function newest(types: Record<string, Thing>): Thing[] {
   const by = new Map<string, Thing>()
   for (const key of Object.keys(types).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))) by.set(types[key].metadata.name, types[key])
   return [...by.values()]
-}
-
-async function put(thing: Thing): Promise<void> {
-  const key = `${thing.kind}/${thing.metadata.name}`, now = mark(thing), before = written.get(key)
-  if (before?.mark === now && Date.now() - before.at < AGAIN) return
-  await apply(thing, ME)
-  written.set(key, { mark: now, at: Date.now() })
 }
 
 /** What is in the cluster: the state of each place, and every door that is open. */
@@ -102,7 +98,7 @@ async function place(cell: Cell, all: Shared, { states, doors }: Seen, names: Na
   for (const { spec, metadata } of doors) {
     if (spec.owner.projectName !== where.project || spec.environment !== cell.environment || open.has(metadata.name)) continue
     await remove('openriti.dev/v1alpha1', 'EndpointReleaseBinding', SPACE, metadata.name)
-    written.delete(`EndpointReleaseBinding/${metadata.name}`)
+    forget(`EndpointReleaseBinding/${metadata.name}`)
     console.log(`${metadata.name}: closed`)
   }
 }
@@ -163,10 +159,10 @@ async function preview(map: Thing, all: Shared, seen: Seen, names: Names): Promi
   await remove('openriti.dev/v1alpha1', 'Project', SPACE, project)
   await remove('v1', 'ConfigMap', SPACE, `pave-release-${project}-preview`)
   await remove('v1', 'ConfigMap', SPACE, map.metadata.name)
-  for (const key of written.keys()) if (key.includes(`/${project}`) || key.includes(`pave-release-${project}-`)) written.delete(key)
+  forget(`/${project}`, `pave-release-${project}-`)
 }
 
 while (true) {
   await attempt('round', round)
-  await new Promise(done => setTimeout(done, 5_000))
+  await new Promise(done => setTimeout(done, EVERY))
 }

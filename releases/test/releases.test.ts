@@ -63,7 +63,7 @@ test('A good release goes 10, 50, 100 and is Latest after half an hour more', ()
   deepEqual([world.state.next, world.state.healthy.map(r => r.version)], [null, ['v1.1.0', 'v1.0.0']])
 })
 
-test('The new one fails 6 of 150 and the old one 2 of 1,350: every call goes back', () => {
+test('Worse than the old one', () => {
   const world = latest()
   world.wish = release('v1.1.0')
   world.run(5)
@@ -95,7 +95,7 @@ test('Few calls: the release waits, and after a day an approver has to say', () 
   equal(world.state.goOn, false)                                                // the yes was for one step
 })
 
-test('No figures for five minutes: every call goes back, and it starts again at ten', () => {
+test('The figures stop', () => {
   const world = latest()
   world.wish = release('v1.1.0')
   world.run(15)
@@ -128,7 +128,7 @@ test('A new worker runs alone beside the old ones for ten minutes, then the rest
   deepEqual([world.state.workers, linesOf(world.state, 'sender').main, linesOf(world.state, 'sender').next], ['new', 'sender-v2', undefined])
 })
 
-test('A person goes back while a release is under way, and after it', () => {
+test('03:12', () => {
   const world = latest()
   world.wish = release('v1.1.0')
   world.run(3)
