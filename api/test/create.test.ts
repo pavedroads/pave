@@ -74,6 +74,24 @@ test('Ravi starts an app while GitHub does not answer, and there is one reposito
   assert.equal(w.github.repo('org').pulls.length, 1)
 })
 
+test('Our key service stops, before the pull request and once more while it waits: the answer says what is done, and there is one request in the end', async t => {
+  const w = await world(t), program = await w.start(), off = (silent: boolean) => { w.keys.silent = silent; if (silent) program.pave.github.tokens.clear() }
+  await w.call(program, 'ravi-shah', 'GET', '/v1/me')
+  await w.until('Pave knows the company', async () => { await program.pave.guardrails(); await program.pave.cells('staging'); return true })
+  off(true)
+  const said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps', { ...refunds, name: 'fees', team: 'settlement' })
+  assert.deepEqual([said.status, said.body.message, said.body.done, said.body.notYet], [503, 'Our key service does not answer. It is not you.', 'name, budget', 'the repository'], JSON.stringify(said.body))
+  off(false)
+  await w.until('the request', () => w.github.repo('org').pulls.length === 1)
+  off(true)
+  w.approve()
+  await new Promise(done => setTimeout(done, 300))
+  assert.ok(!w.github.repo('org').pulls[0]!.merged, 'nothing goes on without a key')
+  off(false)
+  await w.until('one repository', () => w.github.repos.has('fees') && w.github.file('fees', 'app.yaml'), turn(w))
+  assert.equal(w.github.repo('org').pulls.length, 1)
+})
+
 test('OpenRiti stops in the middle, and Leila asks again: the same number, and what it waits for', async t => {
   const w = await world(t), program = await w.start(), first = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', refunds)
   await w.until('it waits for the build', async () => (await program.pave.steps.waitsFor('R-1001'))?.for === 'the first build', turn(w))

@@ -44,7 +44,7 @@ test('A name app.yaml does not know, a value that is not sealed, somebody else, 
 
 test('A new key for production: Owen sees the same number and agrees, and it travels with the permit', async t => {
   const { w, program, set, box } = await scene(t), said = await set('leila-haddad', { environment: 'production' })
-  assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Sofia or Yuki'], JSON.stringify(said.body))
+  assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Sofia, Yuki or Owen'], JSON.stringify(said.body))
   assert.deepEqual(await box('production'), [], 'nothing leaves before the yes')
   const [ask] = (await w.call(program, 'pave-approval', 'GET', '/v1/approval/asks')).body
   assert.deepEqual([ask.kind, ask.environment, ask.secret, ask.sealed.slice(7, 23)], ['secret', 'production', 'api/CARD_PROCESSOR_KEY', said.body.seal.replaceAll(' ', '')])
