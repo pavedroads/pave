@@ -99,7 +99,7 @@ test('An app has a page from its first minute, before it runs anywhere', async (
   assert.equal(await page.run('location.pathname'), `${refunds}/why`)
   // Nobody asked for this one, so the page promises nothing about it.
   await page.open(`${site}/apps/nobody`)
-  assert.doesNotMatch(inOneLine(await page.sees('There is no app called nobody')), /runs nowhere yet/)
+  assert.doesNotMatch(inOneLine(await page.sees('no app called nobody')), /runs nowhere yet/)
   await moment('morning')
 })
 
@@ -134,7 +134,13 @@ test('Without a mouse: past the menu with the first key, and the focus is always
 test('The map gives every way its two boxes, also when nobody knows the app', async () => {
   await moment('first-minutes')
   const text = await look('Leila Haddad', '/map', 'The same as a list')
-  has(text, 'practice-caller', 'practice-app', 'no owner', 'Runs, but nobody asked for it with pave')
+  has(text, 'Runs, but nobody asked for it with pave')
+  const boxes = await (await as('Leila Haddad')).run(`(async () => {
+    const svg = () => document.querySelector('svg#dependency-graph')
+    while (!svg() || getComputedStyle(svg().parentElement).visibility !== 'visible') await new Promise(done => setTimeout(done, 100))
+    return [...svg().querySelectorAll('[role=link]')].map(box => [...box.querySelectorAll('text')].map(t => t.textContent).join(' ')).join(', ')
+  })()`)
+  has(boxes, 'practice-caller no owner', 'practice-app no owner', 'refunds Checkout')
   await moment('morning')
 })
 
