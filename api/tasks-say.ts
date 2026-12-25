@@ -1,11 +1,20 @@
-// What happened in a task of an agent, in words.
+// What happened in a task of an agent, in words, and where people read it.
+import type { Pave } from './pave.ts'
+import type { Entry, Row } from './records.ts'
+
+/** What an agent wrote is read on the approval page, like any other change. When it handed over nothing, its record says what happened. */
+export function pageOfTask(pave: Pave, { record, app }: Row, entries: Entry[]): string {
+  const own = entries.findLast(one => one.what === 'handed-over')?.data.pullRequest
+  return own ? `${pave.address('approve')}/requests/${app}/${own}` : pave.page(record)
+}
+
 type Data = Record<string, any>
 export const TASK_SAYS: Record<string, (data: Data, who: string) => string | undefined> = {
   'task-began': () => 'its time began',
   'task-began-again': () => 'its program began a second time, so it only hands over what is there',
   looked: ({ at }) => `it read ${at ?? 'a file'}`,
   'handed-over': ({ try: n, title, pullRequest }) => `it handed over try ${n}: ${title} (pull request ${pullRequest})`,
-  'brought-up': ({ pullRequest }) => `main went on, so Pave brought pull request ${pullRequest} onto it, as Dependabot did with its own`,
+  'brought-up': ({ pullRequest }) => `main went on, so Pave brought ${pullRequest ? `pull request ${pullRequest}` : 'the change'} onto it, as Dependabot did with its own`,
   checks: ({ state }) => ({ running: 'the checks run', green: 'every check is green', red: 'a check is red' } as Data)[state] ?? 'the checks were read',
   'step-refused': ({ step, text }) => `no to ${step}: ${text}`,
   'work-is-done': () => 'it says that it is done, and a person reads it',
