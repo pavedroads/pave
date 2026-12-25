@@ -2,5 +2,6 @@
 !portal.patch
 !yarn.lock
 !start.mjs
+!openriti-words.mjs
 !plugin
 plugin/node_modules

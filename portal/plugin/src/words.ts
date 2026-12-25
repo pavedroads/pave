@@ -74,7 +74,7 @@ export const person = (account: string) => account.split('-').map(large).join(' 
 
 /** Some lines in a record are written by a program of ours, and not by a person. */
 export const program = (who: string) =>
-  who.startsWith('letterbox-') ? `The letterbox of ${who.slice(10)}` : ({ 'org-admin': 'The program of org', porthos: 'Porthos', pave: 'Pave' } as Record<string, string>)[who]
+  who.startsWith('letterbox-') ? `The letterbox of ${who.slice(10)}` : ({ 'org-admin': 'The program of org', porthos: 'Porthos', pave: 'Pave', 'pave-releases': 'Pave', 'look-door': 'The door for looks', 'pave-approval': 'The approval page' } as Record<string, string>)[who]
 
 /** "partner/card-processor" is "card processor". */
 export const plain = (name: string) => (name.startsWith('partner/') ? name.slice(8).replace(/-/g, ' ') : name)
@@ -93,7 +93,7 @@ export const sentence = (text: string) => (/[.?!]$/.test(text) ? text : `${text}
 export const waits = (what: string) => (/^v\d/.test(what) ? what : `Waits for ${what}`)
 
 /** The mark of one place. Red says that something is wrong, and a version that only starts is not ill. */
-export const wellIn = (place: { healthy?: boolean; says?: string }) => (place.healthy === false && /\bstarts\.?$/.test(place.says ?? '') ? undefined : place.healthy)
+export const wellIn = (place: { healthy?: boolean; says?: string }) => (place.healthy === false && /^v\S+ starts\b/.test(place.says ?? '') ? undefined : place.healthy)
 
 /** What something waits for and since when. A check often says more: "pave-approval, which says: Leila asked for it. Sofia can say yes." */
 export function waiting(what: string, since?: string): string {
@@ -101,6 +101,13 @@ export function waiting(what: string, since?: string): string {
   // The check on GitHub is called pave-approval. People know the page behind it.
   return `${sentence(waits(who === 'pave-approval' ? 'the approval page' : who) + (since ? `, since ${since}` : ''))}${said ? ` It says: ${sentence(said)}` : ''}`
 }
+
+/** What is under way, in front of what it waits for: "Test copy: Waits for room for one more". An ask that has no word here goes without. */
+const ASKS: Record<string, string> = {
+  create: 'New app', image: 'New version', preview: 'Test copy', release: 'Release', rollback: 'Going back', pause: 'Stop', resume: 'Going on', 'go-on': 'Going on', start: 'Run by hand', access: 'Look inside', secret: 'Secret',
+  partner: 'Partner', exception: 'Exception', move: 'Move to another team', retire: 'End of the app', security: 'Flaw', dependabot: 'Newer parts', 'agent-task': 'Task for an agent', block: 'Blocked image',
+}
+export const about = (ask?: string) => (ask && ASKS[ask] ? `${ASKS[ask]}: ` : '')
 
 /** Who has to say yes. Names alone are a choice: "Marta or Ravi". A team, or a choice of its own, is one more turn: "Security and Sofia or Yuki". */
 export const whoSays = (who: string[]) => list(who.map(w => w.replace(/ and from /g, ' and ')), who.some(w => w === 'Security' || / or /.test(w)) ? 'and' : 'or')

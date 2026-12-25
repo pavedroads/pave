@@ -46,7 +46,7 @@ Five habits keep the pages honest:
 
 ## How it is put together
 
-`make.Dockerfile` fetches the portal that OpenRiti gives to everybody who wants their own ([portal-template](https://github.com/openriti-platform/portal-template), v1.4.0-m.4, at one commit), applies `portal.patch`, puts our package `plugin` beside it, and builds. What comes out lies in `build/`, and `Dockerfile` only copies it onto our image of Node, like every image that is signed here. OpenRiti's source stays as it is. The patch is short:
+`make.Dockerfile` fetches the portal that OpenRiti gives to everybody who wants their own ([portal-template](https://github.com/openriti-platform/portal-template), v1.4.0-m.4, at one commit), applies `portal.patch`, puts our package `plugin` beside it, and builds. What comes out lies in `build/`, and `Dockerfile` only copies it onto our image of Node, like every image that is signed here. The patch is short:
 
 | In | What |
 |---|---|
@@ -57,12 +57,14 @@ Five habits keep the pages honest:
 
 The way to Pave is Backstage's own proxy: `/api/proxy/pave/…` goes to `PAVE_API_URL` and carries the person's pass. It lets only reading through, and one more thing: a message that was put aside is sent again or dropped.
 
-In OpenRiti's own pages people only look. That is not the portal's doing: OpenRiti gives them the right to look and no other. So "Create release" is grey, and "Delete Project" in the menu behind the three dots answers "You do not have permission".
+In OpenRiti's own pages people only look. That is not the portal's doing: OpenRiti gives them the right to look and no other. Its buttons that would refuse everybody are not shown: Deploy and Settings are pages of ours, and `openriti-words.mjs` takes "Delete" out of the menu behind the three dots.
+
+`openriti-words.mjs` also changes a few words of OpenRiti's pages before they are made: an app is an app there and not a "project", and `pavedroads` is an organisation and not a "namespace". It names the files and each word. If a new version of OpenRiti says it in another way, the build stops there.
 
 ## A new version of OpenRiti
 
 1. Put the commit of its new tag into `make.Dockerfile`, and the new version into `plugin/package.json`.
-2. Build. If a line of the patch no longer fits, `git apply` names it. Change that line in the template by hand and make the patch again with `git diff`.
+2. Build. If a line of the patch no longer fits, `git apply` names it. Change that line in the template by hand and make the patch again with `git diff`. If a word of `openriti-words.mjs` is gone, the build names its file.
 3. Make `yarn.lock` again: `yarn install --mode=update-lockfile` in the patched template, inside a container.
 4. `./try test`, and look at the pictures.
 
@@ -78,4 +80,4 @@ Pages of OpenRiti that we do not want: look first whether another page links to 
 
 ## Licences
 
-Ours is MIT. OpenRiti's portal and its packages are under Apache-2.0, and so are the lines around our changes in `portal.patch`. The licence files of all packages stay in the image.
+Ours is MIT. OpenRiti's portal and its packages are under Apache-2.0, and so are the lines around our changes in `portal.patch`. The files that `openriti-words.mjs` changes say so in their first line. The licence files of all packages stay in the image.

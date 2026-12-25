@@ -22,6 +22,8 @@ FROM source AS build
 # Nothing in C is needed to make the pages, so nothing is compiled for them.
 RUN --mount=type=cache,id=portal-packages,target=/home/node/.yarn/berry,uid=1000,gid=1000 \
     .yarn/releases/yarn-4.18.0.cjs install --immutable --mode=skip-build
+COPY --chown=node:node openriti-words.mjs /tmp/
+RUN node /tmp/openriti-words.mjs
 COPY --chown=node:node plugin plugins/pave
 RUN .yarn/releases/yarn-4.18.0.cjs tsc \
  && .yarn/releases/yarn-4.18.0.cjs workspace backend build \
