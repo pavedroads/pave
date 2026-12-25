@@ -89,6 +89,7 @@ test('The first version is closed for ten minutes: no call gets to it, and its p
   const app = await read('/v1/apps/refunds'), { asked } = await read(`/v1/records/${record}`)
   assert.equal(app.runs.places[0].since, since)
   assert.ok(Date.parse(app.open[0].since) > Date.parse(asked.at), 'since it starts, not since somebody asked')
+  assert.equal(app.open[0].asked, asked.at, 'and that stands beside it')
   assert.deepEqual((await read('/v1/apps/refunds/releases')).versions.map((one: any) => [one.version, one.share]), [['v1.0.0', 0]])
 })
 
