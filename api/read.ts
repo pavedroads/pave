@@ -19,6 +19,7 @@ import { morningOf, yesFrom } from './morning.ts'
 import { notThere, notYou } from './no.ts'
 import { PLACES, type Pave } from './pave.ts'
 import { findingsOf, inWords, ruleOf, saidOf } from './porthos.ts'
+import { healthyFor } from './maps.ts'
 import { nobodyCalls } from './reach.ts'
 import type { Entry, Row } from './records.ts'
 import { called, isApp, worksFor, type Org, type Somebody } from './rights.ts'
@@ -198,13 +199,18 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
   const asked = told.find(({ row }) => row.state === 'open'), version = asked?.entries[0]?.data.version ?? next?.version, runs = all.find(one => one.version === latest), commit = asked?.entries[0]?.data.commit ?? next?.commit
   const step = asked && await pave.steps.waitsFor(asked.row.record)
   /** Where the next version is while nobody asks for it. A tool runs nowhere first, so only the last try has something to say. */
-  const waits = (): string => {
-    if (!tool) return staging?.image === next?.image ? 'Runs in staging' : 'On its way to staging, by itself'
+  const waits = async (): Promise<string> => {
+    if (!tool && staging?.image !== next?.image) return 'On its way to staging, by itself'
+    if (!tool) {
+      // Whoever does not know the next command by heart would wait for something that never comes.
+      const healthy = Math.floor(healthyFor(await pave.maps.read(app, 'staging'), next!.image!)), long = healthy < 120 ? `${healthy} minutes` : `${Math.floor(healthy / 60)} hours`
+      return healthy === 0 ? 'Runs in staging' : healthy < 30 ? `Healthy in staging for ${long}. It can go live from ${clock(Date.now() + (30 - healthy) * 60_000)} on` : `Healthy in staging for ${long}. Put it live: pave release promote ${app}`
+    }
     const tried = told.find(({ entries }) => entries[0]!.data.version === version && entries[0]!.data.commit === commit)
     return tried ? `${tried.entries.at(-1)!.data.text ?? tried.row.state} (${tried.row.record})` : 'Nobody has asked for it yet'
   }
   return { body: { asOf: now(), versions: out.map(show), ...(version ? { next: {
-    version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, commit), says: !asked ? waits() : stand && step?.step === 'calls' && !step.failing && stand.state?.next?.version === version ? await howItGoes(pave, stand, sentence(step)) : sentence(step),
+    version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, commit), says: !asked ? await waits() : stand && step?.step === 'calls' && !step.failing && stand.state?.next?.version === version ? await howItGoes(pave, stand, sentence(step)) : sentence(step),
     ...(asked ? { record: asked.row.record, ...(await asksForYes(pave, asked.row.record, asked.entries) ? { yes: pave.yesPage(asked.row.record) } : {}) } : {}), team,
   } } : {}) } }
 }

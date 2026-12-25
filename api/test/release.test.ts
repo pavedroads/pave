@@ -365,3 +365,13 @@ test('A first version never comes up in production: its team reads where to look
   w.deploy(); w.kube.healthy('refunds', 'production')
   await w.until('v1.0.1 is Latest', async () => await row(next.body.record) === 'done')
 })
+
+test('Whoever looks at the next version reads when it may go live, and how', async t => {
+  const { w, program } = await ready(t), says = async () => (await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refunds/releases')).body.next.says as string
+  assert.equal(await says(), 'Healthy in staging for 31 minutes. Put it live: pave release promote refunds')
+  w.kube.healthy('refunds', 'staging', 12)
+  const [, hour, minute] = /^Healthy in staging for 12 minutes\. It can go live from (\d\d):(\d\d) on$/.exec(await says()) ?? [], from = new Date(Date.now() + 18 * 60_000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
+  assert.equal(`${hour}:${minute}`, from)
+  w.kube.healthy('refunds', 'staging', 200)
+  assert.equal(await says(), 'Healthy in staging for 3 hours. Put it live: pave release promote refunds')
+})
