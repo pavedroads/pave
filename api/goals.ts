@@ -75,6 +75,8 @@ export async function callsOf(pave: Pave, cell: Cell | undefined, does?: Does): 
 
 /** Components, and what the app keeps. `healthy` and `copies` only when somebody counted: before that the circle on the page stays empty.
  *  `file` counts only while the app runs nowhere: a database that main names already is no part of what runs. */
+/** A database whose copies leave: when the last whole one was made. Undefined: it sends none, or nobody knows. */
+const copyOf = (at?: number): object | undefined => (at === undefined ? undefined : at > 0 ? { at: new Date(at).toISOString() } : { waitsFor: 'its first whole copy' })
 export function partsOf(cell: Cell | undefined, file: AppFile | undefined, bill: Bill | undefined, does?: Does): object[] {
   const now = does?.silent ? undefined : does, cost = (name: string) => bill?.parts.find(line => line.name === name)?.pounds, some = (more: Record<string, unknown>) => Object.fromEntries(Object.entries(more).filter(([, value]) => value !== undefined))
   const works = (name: string, part: Part): boolean | undefined => {
@@ -86,6 +88,6 @@ export function partsOf(cell: Cell | undefined, file: AppFile | undefined, bill:
     const paused = (part as Part).paused ?? cell?.paused
     return { name, type: kindOf(part), ...some({ healthy: paused ? undefined : works(name, part as Part), copies: kindOf(part) === 'job' ? undefined : now?.ready.get(name), size: (part as Part).size, cost: cost(name), paused }), ...(cell?.environment === 'production' && now ? { goals: goalsOf(name, part as Part, now) } : {}) }
   })
-  const kept = Object.entries((cell ?? file)?.resources ?? {}).map(([name, store]) => { const ready = now?.ready.get(name); return { name, type: kindOf(store), ...some({ healthy: ready === undefined ? undefined : ready > 0, size: (store as { size?: string }).size, cost: cost(name) }) } })
+  const kept = Object.entries((cell ?? file)?.resources ?? {}).map(([name, store]) => { const ready = now?.ready.get(name); return { name, type: kindOf(store), ...some({ healthy: ready === undefined ? undefined : ready > 0, size: (store as { size?: string }).size, cost: cost(name), copied: copyOf(now?.copied.get(name)) }) } })
   return [...components, ...kept]
 }

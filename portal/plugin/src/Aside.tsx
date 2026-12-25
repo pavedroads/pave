@@ -32,7 +32,7 @@ export function Aside({ message }: { message: string }) {
             )
             : (
               <>
-                <TextField size="small" variant="outlined" label="Why can it go?" value={reason} onChange={event => setReason(event.target.value)} autoFocus />
+                <TextField size="small" variant="outlined" label="Why can it go?" helperText="It stays on the record for ten years: no names of customers" value={reason} onChange={event => setReason(event.target.value)} autoFocus />
                 <Button size="small" variant="outlined" color="primary" disabled={busy || !reason.trim()} onClick={() => press('drop', { reason: reason.trim() }, 'Dropped.')}>Drop it</Button>
                 <Button size="small" disabled={busy} onClick={() => setReason(undefined)}>Keep it</Button>
               </>

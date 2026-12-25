@@ -18,7 +18,7 @@ Every command knows `--json`, for scripts: it prints the answer as it came and a
 
 - `--plan` say what would happen, change nothing
 - `--wait` wait until it is ready
-- `--reason TEXT` goes on the record
+- `--reason TEXT` goes on the record for ten years: no names of customers
 
 ## Your team's apps
 

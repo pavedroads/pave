@@ -47,10 +47,16 @@ export async function set(input: Input): Promise<Output> {
   input.say(dim(`Taken: ${letters.toLocaleString('en-GB')} ${letters === 1 ? 'letter' : 'letters'}${lines > 1 ? ` in ${lines} lines` : ''}.`))
   const sealed = seal(value, key, place)
   if (environment === 'production') input.say(`Whoever says yes sees these 16 letters too. Compare them: ${digestOf(sealed).slice(7, 23)}`)
-  return asked(input, '/v1/secrets', { ...body, sealed }, {
+  const ended = await asked(input, '/v1/secrets', { ...body, sealed }, {
     again: `pave secret list ${app}`,
     done: () => [`${environment} has ${name}. ${app}/${component} gets it at its next start.`],
   })
+  // Each component keeps a value of its own, also when it is the same key. Whoever forgets the other one finds out at the first call that needs it.
+  const others = secrets.filter(one => one.name === name && one.component !== component)
+  return { ...ended, lines: [...ended.lines, ...others.flatMap(one => [
+    `${one.component} names ${name} too, and ${one.places?.[environment] ? 'keeps the value that it has' : `has no value for it in ${environment} yet`}. Is it the same key? Then give it there as well:`,
+    `  pave secret set ${app}/${name} --env ${environment} --component ${one.component} < key.pem`,
+  ])] }
 }
 
 export async function list(input: Input): Promise<Output> {
