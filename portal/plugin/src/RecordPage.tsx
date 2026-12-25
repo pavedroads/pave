@@ -8,7 +8,7 @@ import type { RunRecord, Somebody } from './answers'
 import { usePave } from './ask'
 import { appPage } from './entity'
 import { Answered, Big, Card, Cards, Facts, Note, Quiet, RecordLink, Rows } from './look'
-import { moment, person, program, title, waiting } from './words'
+import { moment, person, program, silence, title, waiting } from './words'
 
 export const RecordPages = () => (
   <Routes>
@@ -80,7 +80,7 @@ function Story({ answer, now }: { answer: RunRecord; now: string }) {
           {answer.waitsFor && (
             <Typography>
               {waiting(answer.waitsFor, answer.since && moment(answer.since, now))}
-              {answer.usually && <Quiet>This usually takes {answer.usually}.</Quiet>}
+              {answer.usually && !silence(answer.waitsFor) && <Quiet>This usually takes {answer.usually}.</Quiet>}
             </Typography>
           )}
           {yes && <Button color="primary" variant="outlined" size="small" href={yes} style={{ marginTop: 8 }}>Open the page for the yes</Button>}

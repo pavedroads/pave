@@ -26,7 +26,7 @@ export function ReleasesTab() {
                   {answer.next.changes.length > 0 && (
                     <Rows
                       head={['Change', 'Wrote it', 'Read it']}
-                      rows={answer.next.changes.map(c => [c.change ? <Link to={c.change}>{c.what}</Link> : c.what, c.wrote, c.read])}
+                      rows={answer.next.changes.map(c => [c.change ? <Link to={c.change}>{c.what}</Link> : c.what, c.wrote, c.read || <Quiet>nobody</Quiet>])}
                     />
                   )}
                   {answer.next.yes && <Button variant="contained" color="primary" href={answer.next.yes} style={{ marginTop: 16 }}>Open the page for the yes</Button>}
