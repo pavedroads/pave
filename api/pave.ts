@@ -4,6 +4,7 @@ import type { Cell } from '../cells/cells.ts'
 import { readApp, type AppFile, type Versions } from './cell.ts'
 import type { Figures } from './figures.ts'
 import type { GitHub } from './github.ts'
+import type { Store as Lines } from './logs.ts'
 import type { Maps } from './maps.ts'
 import { Ours } from './ours.ts'
 import type { Checker } from './proofs.ts'
@@ -31,13 +32,14 @@ export class Pave {
   readonly registry: Registry
   readonly proofs: Checker
   readonly log: (line: object) => void
+  readonly lines?: Lines                        // where the lines of the apps are
   readonly figures?: Figures                    // the store of figures. Without it the pages say that they wait for it
   steps!: Steps                                 // set once the steps know this Pave
   readonly good = new Map<string, number>()     // the last good moment of each loop
 
-  constructor(parts: { settings: Settings; records: Records; github: GitHub; maps: Maps; registry: Registry; proofs: Checker; ours?: Ours; figures?: Figures; log?: (line: object) => void }) {
+  constructor(parts: { settings: Settings; records: Records; github: GitHub; maps: Maps; registry: Registry; proofs: Checker; ours?: Ours; figures?: Figures; lines?: Lines; log?: (line: object) => void }) {
     this.settings = parts.settings; this.records = parts.records; this.github = parts.github; this.maps = parts.maps; this.registry = parts.registry; this.proofs = parts.proofs
-    this.figures = parts.figures
+    this.figures = parts.figures; this.lines = parts.lines
     this.ours = parts.ours ?? new Ours(parts.github); this.log = parts.log ?? (line => console.log(JSON.stringify({ at: new Date().toISOString(), ...line })))
   }
 

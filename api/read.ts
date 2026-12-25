@@ -8,6 +8,7 @@ import { changesOf, names } from './changed.ts'
 import { costOf, teamCost } from './costs.ts'
 import { callsOf, doesOf, firstOf, goalsOf, kept, old, partsOf, promiseOf } from './goals.ts'
 import { versions, type Draft } from './image.ts'
+import { HIDDEN, linesOf } from './logs.ts'
 import type { Stand } from './maps.ts'
 import { morningOf } from './morning.ts'
 import { notThere, notYou } from './no.ts'
@@ -98,6 +99,15 @@ async function app(call: Call): Promise<Answer> {
   } }
 }
 const mayReadLogs = ({ who }: { who: Somebody }, team: string): boolean => who.onCall || who.teams.some(t => t.team === team)
+async function logs(call: Call): Promise<Answer> {
+  const { pave, org, params, query } = call, app = params[0]!, team = teamOf(org, app), ask = (name: string) => query.get(name) || undefined, environment = ask('environment') ?? 'production', text = ask('text')
+  if (!mayReadLogs(call, team)) throw notYou(`Logs of ${app} are for ${called(team)} and who is on call`, { ask: team })
+  if (!PLACES.includes(environment as typeof PLACES[number])) throw notThere(`There is no environment called ${environment}. We have ${PLACES.join(', ')}`)
+  if (text && text.length > 200) throw notThere('A text to look for has at most 200 letters')
+  const cell = await pave.cell(app, environment)
+  if (!cell) throw notThere(`${app} does not run in ${environment} yet`)
+  return { body: { lines: await linesOf(pave.lines, cell, { environment, component: ask('component'), since: ask('since'), text }), hidden: HIDDEN } }
+}
 const standsOf = async (pave: Pave, app: string): Promise<Map<string, Stand>> => new Map((await Promise.all(PLACES.map(async place => [place, await pave.maps.read(app, place)] as const))).filter((one): one is [typeof one[0], Stand] => one[1] !== undefined))
 async function cellOf(pave: Pave, app: string): Promise<Cell | undefined> { for (const place of [...PLACES].reverse()) { const cell = await pave.cell(app, place); if (cell) return cell } return undefined }
 
@@ -221,6 +231,7 @@ async function record({ pave, org, who, params }: Call): Promise<Answer> {
 
 export const reading: Route[] = [
   ['GET', path('/v1/me'), 'guest', me], ['GET', path('/v1/waiting'), 'person', waiting], ['GET', path('/v1/apps'), 'person', apps], ['GET', path('/v1/apps/{app}'), 'person', app],
+  ['GET', path('/v1/apps/{app}/logs'), 'person', logs],
   ['GET', path('/v1/apps/{app}/releases'), 'person', releases], ['GET', path('/v1/apps/{app}/cost'), 'person', cost], ['GET', path('/v1/apps/{app}/objectives'), 'person', objectives], ['GET', path('/v1/apps/{app}/security'), 'person', security],
   ['GET', path('/v1/apps/{app}/why'), 'person', async call => ({ body: await why(call, call.params[0]!) })], ['GET', path('/v1/teams/{team}'), 'person', team],
   ['GET', path('/v1/records/{record}'), 'guest', record],
