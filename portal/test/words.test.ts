@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { askedBy, clock, count, date, day, duration, ending, goal, list, moment, noNewer, percent, person, plain, pounds, sentence, shortMoment, since, takenBack, title, waits } from '../plugin/src/words.ts'
+import { askedBy, clock, count, date, day, duration, ending, goal, large, lastDay, list, moment, noNewer, percent, person, plain, pounds, program, sentence, shortMoment, since, takenBack, title, waiting, waits, whoSays } from '../plugin/src/words.ts'
 
 test('A promise that was not kept is never rounded up to one that was', () => {
   assert.equal(percent(99.982), '99.98%')
@@ -66,12 +66,24 @@ test('What something waits for, and what is a sentence already', () => {
   assert.equal(waits('the database'), 'Waits for the database')
   assert.equal(waits('v1.1.0 gets 10 of 100 calls'), 'v1.1.0 gets 10 of 100 calls')
   assert.deepEqual([sentence('Runs in staging'), sentence('Runs in staging.')], ['Runs in staging.', 'Runs in staging.'])
+  assert.deepEqual([large('v1.0.0 starts'), large('no fix yet')], ['v1.0.0 starts', 'No fix yet'])
+})
+
+test('Pave hands on what a check says, and the page still speaks in sentences', () => {
+  assert.equal(waiting('the repository', '09:07 today'), 'Waits for the repository, since 09:07 today.')
+  assert.equal(waiting('v1.1.0 gets 10 of 100 calls'), 'v1.1.0 gets 10 of 100 calls.')
+  assert.equal(waiting('pave-approval, which says: Leila asked for it. Sofia can say yes.', '04:08 today'), 'Waits for pave-approval, since 04:08 today. It says: Leila asked for it. Sofia can say yes.')
+  assert.equal(whoSays(['Security and from Ravi']), 'Security and Ravi')
+  assert.equal(whoSays(['Sofia Marques', 'Yuki Tanaka']), 'Sofia Marques or Yuki Tanaka')
+  assert.equal(lastDay('2027-09-17'), 'Last day: 17 September 2027.')
+  assert.equal(lastDay('no fix yet, so no last day'), 'No fix yet, so no last day.')
 })
 
 test('Names', () => {
   assert.equal(plain('partner/card-processor'), 'card processor')
   assert.equal(title('checkout'), 'Checkout')
   assert.equal(person('leila-haddad'), 'Leila Haddad')
+  assert.deepEqual([program('letterbox-production'), program('org-admin'), program('leila-haddad')], ['The letterbox of production', 'The program of org', undefined])
   assert.equal(list(['a', 'b', 'c']), 'a, b and c')
   assert.equal(list(['a', 'b'], 'or'), 'a or b')
 })

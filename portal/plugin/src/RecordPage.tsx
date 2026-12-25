@@ -8,7 +8,7 @@ import type { RunRecord, Somebody } from './answers'
 import { usePave } from './ask'
 import { appPage } from './entity'
 import { Answered, Big, Card, Cards, Facts, Note, Quiet, RecordLink, Rows } from './look'
-import { moment, person, program, title, waits } from './words'
+import { moment, person, program, title, waiting } from './words'
 
 export const RecordPages = () => (
   <Routes>
@@ -61,7 +61,7 @@ function Story({ answer, now }: { answer: RunRecord; now: string }) {
   const somebody = (s: Somebody) => [person(s.person), s.agent && `through ${title(s.agent)}`, s.note, s.at && moment(s.at, now)].filter(Boolean).join(', ')
   const people = (list: Somebody[]) => list.length > 0 && list.map(s => <div key={s.person}>{somebody(s)}</div>)
   // Only while it waits for a yes. An app that waits for its first build has nobody to press anything.
-  const yes = /\ba yes\b/.test(answer.waitsFor ?? '') ? answer.yes ?? (answer.page?.includes('/requests/') ? answer.page : undefined) : undefined
+  const yes = /\byes\b/.test(answer.waitsFor ?? '') ? answer.yes ?? (answer.page?.includes('/requests/') ? answer.page : undefined) : undefined
   const facts: [string, ReactNode][] = [
     ['Asked', somebody(answer.asked)],
     ['Why', answer.reason !== answer.incident && answer.reason],
@@ -79,7 +79,7 @@ function Story({ answer, now }: { answer: RunRecord; now: string }) {
           {answer.ended && <Typography>{moment(answer.ended, now)}</Typography>}
           {answer.waitsFor && (
             <Typography>
-              {waits(answer.waitsFor)}{answer.since && `, since ${moment(answer.since, now)}`}.
+              {waiting(answer.waitsFor, answer.since && moment(answer.since, now))}
               {answer.usually && <Quiet>This usually takes {answer.usually}.</Quiet>}
             </Typography>
           )}

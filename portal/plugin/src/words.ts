@@ -83,13 +83,26 @@ export const plain = (name: string) => (name.startsWith('partner/') ? name.slice
 export const list = (names: string[], word = 'and') =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${word} ${names[names.length - 1]}`
 
-export const large = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+/** A version keeps its small v. */
+export const large = (text: string) => (/^v\d/.test(text) ? text : text.charAt(0).toUpperCase() + text.slice(1))
 
 /** Ends with one full stop, whether Pave sent one or not. */
 export const sentence = (text: string) => (/[.?!]$/.test(text) ? text : `${text}.`)
 
 /** "Waits for the database". What begins with a version is a sentence already: "v1.1.0 gets 10 of 100 calls". */
 export const waits = (what: string) => (/^v\d/.test(what) ? what : `Waits for ${what}`)
+
+/** What something waits for and since when. A check often says more: "pave-approval, which says: Leila asked for it. Sofia can say yes." */
+export function waiting(what: string, since?: string): string {
+  const [, who = what, said] = what.match(/^(.+?), which says: (.+)$/s) ?? []
+  return `${sentence(waits(who) + (since ? `, since ${since}` : ''))}${said ? ` It says: ${sentence(said)}` : ''}`
+}
+
+/** Who has to say yes: "Security and from Ravi" was cut out of "a yes from Security and from Ravi". */
+export const whoSays = (who: string[]) => list(who.map(w => w.replace(/ and from /g, ' and ')), 'or')
+
+/** "Last day: 17 September 2027." A flaw that nobody has mended yet has no last day, and Pave says so in words. */
+export const lastDay = (day: string) => (isTime(day) ? `Last day: ${date(day)}.` : sentence(large(day)))
 
 /** What one goal is about, how far it is, and what is left. `part` is how much of the limit is used, from 0 to 1. */
 export function goal(g: { what: string; goal: number; is?: number; allowed?: number; used?: number }) {
