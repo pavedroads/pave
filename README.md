@@ -52,6 +52,8 @@ Open a pull request. Say with the label `patch`, `minor` or `major` how big the 
 
 A new package goes into `package.json` with its exact version. Take as few as you can.
 
+What `freeze` in `cells/cells.ts` writes is the content of a release. When you change it, every app gets a new release at the next look, all at the same time. One test holds the mark of an example, so that nobody does this by accident.
+
 ## How it is released
 
 Only Pave makes a version, from `main`, after a yes. The image `ghcr.io/pavedroads/pave` is built and signed by the shared build in [`workflows`](https://github.com/pavedroads/workflows), and `clusters` names it by its digest.

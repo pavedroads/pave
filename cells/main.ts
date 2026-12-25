@@ -5,6 +5,7 @@ import { parse } from 'yaml'
 import { bind, check, freeze, hostsOf, placeOf, plates, sharedOf, wishOf } from './cells.ts'
 import type { Cell, Shared, State, Thing, Wish } from './cells.ts'
 import { apply, get, list, remove, why } from './kube.ts'
+import { read } from './read.ts'
 import { untar } from './tar.ts'
 import { writer } from './writer.ts'
 
@@ -41,8 +42,8 @@ async function look(kind: string, name: string): Promise<void> {
 const under = (source: string, folder: string) => [...sources.get(source)!.files].filter(([path]) => path.startsWith(`${folder}/`) && path.endsWith('.yaml'))
 
 function shared(): Shared {
-  const read = (source: string, folder: string) => under(source, folder).map(([, text]) => parse(text))
-  return sharedOf(read('golden-paths', 'types'), read('guardrails', 'partners'), process.env.REGISTRY!, process.env.COPIES, keys)
+  const all = (source: string, folder: string) => under(source, folder).map(([, text]) => parse(text))
+  return sharedOf(all('golden-paths', 'types'), all('guardrails', 'partners'), process.env.REGISTRY!, process.env.COPIES, keys)
 }
 
 /** The public keys of the clusters stand in Pave's settings. When those are gone, the last ones count, because without keys an app turns every other app away. */
@@ -135,9 +136,8 @@ async function round(): Promise<void> {
   }
   for (const { path, text, at } of cells) {
     await attempt(path, async () => {
-      const cell = parse(text) as Cell
-      if (!at || !order.includes(at[2]) || cell.app !== at[1] || cell.environment !== at[2]) throw new Error('the file does not stand where its app and environment say')
-      await place(cell, all, seen, names)
+      if (!at || !order.includes(at[2])) throw new Error('a cell file stands under apps/, in the folder of its app, and is called like its environment')
+      await place(read(`deployments/${path}`, text), all, seen, names)
     })
   }
   for (const map of await list('v1', 'ConfigMap', SPACE, 'pavedroads.dev/preview=yes')) await attempt(map.metadata.name, () => preview(map, all, seen, names))
@@ -153,7 +153,8 @@ async function round(): Promise<void> {
 async function preview(map: Thing, all: Shared, seen: Seen, names: Names): Promise<void> {
   const { cell, number, until } = map.data as Record<string, string>
   if (!cell || !/^\d{1,5}$/.test(number) || Number.isNaN(Date.parse(until))) throw new Error('a preview needs cell, number and until')
-  const what = { ...(parse(cell) as Cell), environment: 'preview' }
+  const what = read(`${map.metadata.name}.yaml`, cell)
+  if (what.environment !== 'preview') throw new Error('this is no preview')
   const project = placeOf(what, Number(number)).project
   if (Date.parse(until) > Date.now()) return place(what, all, seen, names, Number(number))
   await remove('openriti.dev/v1alpha1', 'Project', SPACE, project)
