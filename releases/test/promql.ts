@@ -1,15 +1,15 @@
-// Answers our questions to Prometheus from a list of counters: a reader of just the words that facts.ts uses. And counters as Cilium keeps them.
+// Answers our questions to Prometheus from a list of counters: a reader of just the words that facts.ts and api/figures.ts use. And counters as Cilium keeps them.
 export type Labels = Record<string, string>
 export type Series = { labels: Labels; points: [seconds: number, value: number][] }
-type One = { labels: Labels; value: number }
+type One = { labels: Labels; value: number; when?: number }
 
 const without = (labels: Labels, ...names: string[]): Labels => Object.fromEntries(Object.entries(labels).filter(([name]) => name !== '__name__' && !names.includes(name)))
 const key = (labels: Labels) => JSON.stringify(Object.entries(without(labels)).sort())
-const seconds = (word: string) => Number(word.slice(0, -1)) * { s: 1, m: 60, h: 3600 }[word.at(-1) as 's' | 'm' | 'h']
+const seconds = (word: string) => Number(word.slice(0, -1)) * { s: 1, m: 60, h: 3600, d: 86400 }[word.at(-1) as 's' | 'm' | 'h' | 'd']
 const whole = (pattern: string) => new RegExp(`^(?:${pattern})$`)
 
 export function answer(query: string, series: Series[], now: number): One[] {
-  const words = [...query.matchAll(/"(?:[^"\\]|\\.)*"|\d+[smh]\b|\d+(?:\.\d+)?|[a-zA-Z_]\w*|=~|!=|[-+*(){}[\],=]/g)].map(found => found[0])
+  const words = [...query.matchAll(/"(?:[^"\\]|\\.)*"|\d+[smhd]\b|\d+(?:\.\d+)?|[a-zA-Z_]\w*|=~|!=|>=|==|[-+*(){}[\],=<]/g)].map(found => found[0])
   let place = 0
   const eat = (word?: string) => { const got = words[place++]; if (word && got !== word) throw new Error(`${word} expected and not ${got}`); return got }
   const list = <T>(read: () => T, end: string): T[] => { const all: T[] = []; while (words[place] !== end) { all.push(read()); if (words[place] === ',') eat() } eat(end); return all }
@@ -23,11 +23,19 @@ export function answer(query: string, series: Series[], now: number): One[] {
     return a.flatMap((one: One) => { const match = other.get(key(one.labels)); return match ? [{ labels: without(one.labels), value: how(one.value, match.value) }] : [] })
   }
   const either = (): any => {
-    let left = sum()
-    while (words[place] === 'or') { eat(); const right = sum(), have = new Set(left.map((one: One) => key(one.labels))); left = [...left, ...right.filter((one: One) => !have.has(key(one.labels)))] }
+    let left = both()
+    while (words[place] === 'or') { eat(); const right = both(), have = new Set(left.map((one: One) => key(one.labels))); left = [...left, ...right.filter((one: One) => !have.has(key(one.labels)))] }
     return left
   }
-  const sum = (): any => { let left = product(); while (words[place] === '-') { eat(); left = pair(left, product(), (a, b) => a - b) } return left }
+  const both = (): any => { let left = compared(); while (words[place] === 'and') { eat(); const there = new Set(compared().map((one: One) => key(one.labels))); left = left.filter((one: One) => there.has(key(one.labels))) } return left }
+  const compared = (): any => {
+    const left = sum(), holds = { '>=': (a: number, b: number) => a >= b, '<': (a: number, b: number) => a < b, '==': (a: number, b: number) => a === b }[words[place]!]
+    if (!holds) return left
+    eat()
+    const right = sum(), other = typeof right === 'number' ? () => right : (one: One) => right.find((also: One) => key(also.labels) === key(one.labels))?.value
+    return left.filter((one: One) => { const value = other(one); return value !== undefined && holds(one.value, value) })
+  }
+  const sum = (): any => { let left = product(); while (['-', '+'].includes(words[place]!)) { const less = eat() === '-'; left = pair(left, product(), (a, b) => (less ? a - b : a + b)) } return left }
   const product = (): any => { let left = one(); while (words[place] === '*') { eat(); left = pair(left, one(), (a, b) => a * b) } return left }
 
   const one = (): any => {
@@ -48,7 +56,8 @@ export function answer(query: string, series: Series[], now: number): One[] {
       eat('('); const all: One[] = either(); eat(','); const [name, put, from, pattern] = list(text, ')')
       return all.map(({ labels, value }) => { const found = (labels[from] ?? '').match(whole(pattern)); return { labels: found ? { ...labels, [name]: put.replace(/\$(\d)/g, (_, n) => found[n] ?? '') } : labels, value } })
     }
-    if (word === 'max_over_time') { eat('('); const all = pick(eat()) as { labels: Labels; values: number[] }[]; eat(')'); return all.map(({ labels, values }) => ({ labels: without(labels), value: Math.max(...values) })) }
+    if (word === 'max_over_time' || word === 'last_over_time') { eat('('); const all = pick(eat()) as { labels: Labels; values: number[] }[]; eat(')'); return all.map(({ labels, values }) => ({ labels: without(labels), value: word === 'max_over_time' ? Math.max(...values) : values.at(-1)! })) }
+    if (word === 'timestamp') { eat('('); const all: One[] = pick(eat()); eat(')'); return all.map(({ labels, when }) => ({ labels: without(labels), value: when! })) }
     if (word === 'histogram_quantile') {
       eat('('); const part = Number(eat()); eat(','); const all: One[] = either(); eat(')')
       return Object.values(Object.groupBy(all, ({ labels }) => key(without(labels, 'le')))).map(group => {
@@ -65,7 +74,7 @@ export function answer(query: string, series: Series[], now: number): One[] {
     const over = words[place] === '[' ? (eat(), seconds(list(eat, ']')[0])) : 0, at = now - (words[place] === 'offset' ? (eat(), seconds(eat())) : 0)
     return series.filter(({ labels }) => labels.__name__ === name && tests.every(test => test(labels))).flatMap(({ labels, points }) => {
       const near = points.filter(([when]) => when <= at && when > at - (over || 300))
-      return near.length ? [over ? { labels, values: near.map(([, value]) => value) } : { labels, value: near.at(-1)![1] }] : []
+      return near.length ? [over ? { labels, values: near.map(([, value]) => value) } : { labels, value: near.at(-1)![1], when: near.at(-1)![0] }] : []
     })
   }
   const all = either()

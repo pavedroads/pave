@@ -29,7 +29,7 @@ const program = await start({
   maps: new Maps(), registry: new Registry('https://ghcr.io'),
   proofs: proofChecker({ trust: new URL('./trusted_root.json', import.meta.url).pathname }),
   signIn: { issuer: `http://login.${base}/${realm}`, inside: `${need('SIGN_IN')}/${realm}`, address: `http://api.${base}`, clusters: json(`${folder}/clusters.json`), approval: json(`${folder}/approval.json`) },
-  port: Number(env.PORT ?? 8080),
+  port: Number(env.PORT ?? 8080), figures: env.FIGURES,
   ...(env.OUTSIDE_URL ? { outside: { url: env.OUTSIDE_URL, bucket: env.OUTSIDE_BUCKET ?? 'records', key: need('OUTSIDE_KEY'), secret: need('OUTSIDE_SECRET') } } : {}),
 })
 for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => void program.stop().then(() => process.exit(0)))

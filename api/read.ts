@@ -4,6 +4,7 @@ import { parse } from 'yaml'
 import type { Cell } from '../cells/cells.ts'
 import { teamOf } from './calls.ts'
 import { costOf, teamCost } from './costs.ts'
+import { callsOf, doesOf, firstOf, goalsOf, kept, old, partsOf, promiseOf } from './goals.ts'
 import { versions, type Draft } from './image.ts'
 import type { Stand } from './maps.ts'
 import { notThere, notYou } from './no.ts'
@@ -62,7 +63,7 @@ const parts = (stand: Stand | undefined, environment: string): object[] => {
   const { state, says } = stand, healthy = !!state && !state.ill && ['healthy', 'latest', 'ten', 'fifty', 'all', 'settling', 'moving', 'returned'].includes(state.step)
   if (state?.main && state.next && state.share > 0 && state.share < 100) return [{ environment, version: state.main.version, healthy, share: 100 - state.share }, { environment, version: state.next.version, healthy, share: state.share }]
   const version = state?.main?.version ?? stand.wish.release.version, stopped = state?.paused.length ? 'somebody to let it go on' : undefined
-  return [{ environment, version, healthy: healthy && !stopped, ...(stopped ? { waitsFor: stopped } : !healthy && says ? { waitsFor: says.text } : {}) }]
+  return [{ environment, version, healthy: healthy && !stopped, ...(stopped ? { waitsFor: stopped } : !healthy && says ? { waitsFor: says.text, says: says.text } : {}) }]
 }
 
 /** The open asks of an app: "Accepted 1 min 20 s ago, not ready. Waiting for: the database." */
@@ -81,11 +82,10 @@ async function begun(pave: Pave, org: Org, app: string): Promise<{ team: string;
 
 async function app(call: Call): Promise<Answer> {
   const { pave, org, params } = call, app = params[0]!, first = await begun(pave, org, app), team = first?.team ?? teamOf(org, app), [file, stands, cell] = await Promise.all([pave.appFile(app, 'main').catch(() => undefined), standsOf(pave, app), cellOf(pave, app)])
-  const [last] = await pave.records.sql<Row[]>`select * from records where app = ${app} and ask in ('release', 'rollback', 'create') and state in ('done', 'gone-back') order by asked_at desc limit 1`, bill = cell && costOf(cell)
+  const [last] = await pave.records.sql<Row[]>`select * from records where app = ${app} and ask in ('release', 'rollback', 'create') and state in ('done', 'gone-back') order by asked_at desc limit 1`, bill = cell && costOf(cell), does = cell && await doesOf(pave, app, cell.environment)
   return { body: {
     asOf: now(), name: app, team, tier: file?.tier ?? cell?.tier ?? first?.tier ?? 'standard', purpose: file?.purpose ?? first?.purpose ?? '', runs: { places: [...PLACES].reverse().flatMap(place => parts(stands.get(place), place)) },
-    promise: { waitsFor: 'the figures of this app' }, calls: { waitsFor: 'the figures of this app' },
-    parts: Object.entries(cell?.components ?? {}).map(([part, one]) => ({ name: part, type: one.type.split(' ')[0], copies: one.copies, size: one.size, cost: bill?.parts.find(line => line.name === part)?.pounds, ...(one.paused || cell?.paused ? { paused: one.paused ?? cell?.paused } : {}) })),
+    promise: await promiseOf(pave, cell, does), calls: await callsOf(pave, cell, does), parts: partsOf(cell, file, bill, does),
     cost: bill ? { total: bill.total, estimated: true, lines: bill.lines } : { waitsFor: 'the first version' },
     lastChange: last ? await changeOf(pave, last) : { waitsFor: 'the first release' },
     porthos: await porthosOn(pave, app),
@@ -136,12 +136,11 @@ async function cost({ pave, org, params }: Call): Promise<Answer> {
   return { body: { asOf: now(), bill: bill ? { total: bill.total, estimated: true, lines: bill.lines } : { waitsFor: 'the first version' }, places: bill ? [{ environment: cell.environment, pounds: bill.total }] : [], parts: bill?.parts ?? [], months: [], partners: [], budget: { team, used: used.total, limit: org.teams.get(team)?.budget ?? 0 } } }
 }
 async function objectives({ pave, org, params }: Call): Promise<Answer> {
-  const app = params[0]!, cell = (teamOf(org, app), await cellOf(pave, app)), ms = (text: string) => { const [n, unit = ''] = text.split(' '); return Number(n) * (unit === 'ms' ? 1 : unit === 's' ? 1000 : unit.startsWith('minute') ? 60_000 : 3_600_000) }
+  const app = params[0]!, cell = (teamOf(org, app), await cellOf(pave, app)), live = cell?.environment === 'production', does = live ? await doesOf(pave, app, 'production') : undefined, note = await old(pave, does)
   const WHEN: Record<string, string> = { api: "at this pace a month's allowed failures are used up in 5 days, or no copy is ready", web: "at this pace a month's allowed failures are used up in 5 days, or it does not open from outside", worker: 'the oldest message waits longer than the goal', job: 'it has no good end by its time' }
-  const kinds: Record<string, string> = { worker: 'oldest', job: 'finished' }
   return { body: {
     asOf: now(), days: 30, alarms: [], onCall: org.first ? { name: called(org.first) } : { waitsFor: 'a name in org/rota.yaml' },
-    parts: Object.entries(cell?.components ?? {}).map(([part, one]) => { const type = one.type.split(' ')[0]!; return { name: part, type, calledWhen: WHEN[type] ?? WHEN.api, goals: { goals: [...(one.objectives?.availability ? [{ what: 'answered', goal: Number.parseFloat(one.objectives.availability) }] : []), ...(one.objectives?.within ? [{ what: kinds[type] ?? 'slowest', goal: ms(one.objectives.within) }] : [])] } } }),
+    parts: Object.entries(cell?.components ?? {}).map(([part, one]) => { const type = one.type.split(' ')[0]!; return { name: part, type, calledWhen: WHEN[type] ?? WHEN.api, goals: live && !does ? { waitsFor: 'the figures of this app' } : { goals: goalsOf(part, one, does), ...note } } }),
   } }
 }
 async function security({ pave, org, params, who }: Call): Promise<Answer> {
@@ -186,10 +185,11 @@ async function team({ pave, org, params, who }: Call): Promise<Answer> {
   if (!one) throw notThere(`There is no team called ${params[0]}`)
   const { total, apps } = await teamCost(pave, org, one.name), mine = who.security || who.teams.some(t => t.team === one.name), own = [...org.repositories].filter(([app, line]) => line.team === one.name && !line.retired && isApp(app)).map(([app]) => app)
   const stands = new Map((await pave.maps.all().catch(() => [])).filter(stand => stand.environment === 'production').map(stand => [stand.app, stand]))
+  const keeps = new Map(await Promise.all(own.map(async app => { const cell = await pave.cell(app, 'production'), first = cell && firstOf(cell); return [app, first && kept(goalsOf(...first, await doesOf(pave, app, 'production')))] as const })))
   const open = await pave.records.sql<(Row & { input: any })[]>`select r.*, s.input from records r join lateral (select input from steps where record = r.record and state in ('waiting', 'running') order by n limit 1) s on true where r.team = ${one.name} and r.state = 'open' and s.input ? 'waits' order by r.asked_at`
   return { body: {
     asOf: now(), name: one.name, purpose: one.purpose, buddy: one.buddy, people: Object.entries(one.members).map(([person, { role, away }]) => ({ name: called(person), account: person, role, ...(one.lead === person ? { lead: true } : {}), ...(org.first === person ? { onCall: true } : {}), ...(away ? { away } : {}) })),
-    budget: { used: total, limit: one.budget }, apps: own.map(app => { const state = stands.get(app)?.state; return { name: app, ...(state?.main ? { version: state.main.version, healthy: !state.ill } : { waitsFor: 'the first release' }), cost: apps.get(app) } }),
+    budget: { used: total, limit: one.budget }, apps: own.map(app => { const state = stands.get(app)?.state; return { name: app, ...(state?.main ? { version: state.main.version, healthy: !state.ill, ...(keeps.get(app) === undefined ? {} : { keepsPromise: keeps.get(app) }) } : { waitsFor: 'the first release' }), cost: apps.get(app) } }),
     waits: mine ? { list: open.filter(row => /a yes/.test(row.input.waits)).map(row => ({ what: sentenceOf(row), since: row.asked_at.toISOString(), who: [row.input.waits.replace(/^a yes from /, '')], record: row.record, yes: pave.yesPage(row.record) })) } : { no: `Only ${called(one.name)} sees what waits for its yes` },
     morning: mine ? { waitsFor: 'its first morning, at 09:00' } : { no: `Only ${called(one.name)} sees its morning list` }, links: { board: 'https://github.com/orgs/pavedroads/projects', wiki: `https://github.com/pavedroads/team-${one.name}/wiki` },
   } }
