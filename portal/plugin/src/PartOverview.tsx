@@ -38,9 +38,11 @@ export function PartOverview() {
                 </Figures>
               </Card>
               <Card title="In production" wide={4}>
-                {mine?.copies === undefined
-                  ? <Quiet>Waits for the first release</Quiet>
-                  : <Big beside={mine.size ? `of size ${mine.size}` : undefined}>{mine.copies} {mine.copies === 1 ? 'copy' : 'copies'}</Big>}
+                <Figures card={answer.runs} asOf={answer.asOf}>
+                  {({ places }) => mine?.copies === undefined || !places.some(place => place.environment === 'production' && place.version)
+                    ? <Quiet>Waits for the first release</Quiet>
+                    : <Big beside={mine.size ? `of size ${mine.size}` : undefined}>{mine.copies} {mine.copies === 1 ? 'copy' : 'copies'}</Big>}
+                </Figures>
               </Card>
               <Card title="Cost" wide={4}>
                 {mine?.cost === undefined ? <Quiet>Waits for its first day</Quiet> : <Big beside="a month">{pounds(mine.cost)}</Big>}

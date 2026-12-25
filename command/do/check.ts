@@ -27,7 +27,7 @@ export function compared({ folder, text }: { folder: string, text: string }, mai
     body: { ok: ok && !wrong.length, problems: wrong, notes: mine(notes), changes: will, cost: cost[0], comparedWithMain: !!main },
     lines: [
       ...wrong.flatMap(p => [red(`${p.file} line ${p.line}: ${firstSentence(p.message)[0]}`), ...firstSentence(p.message)[1], ...(p.about ? [p.about] : []), ...(p.page ? [dim(`More: ${pageAt(p.page)}`)] : [])]),
-      ...(wrong.length ? ['Nothing was changed.'] : [`${green('No rule says no.')} The pull request runs the same check.`]),
+      ...(wrong.length ? ['Nothing was changed.'] : [`${green('No rule says no.')} The pull request asks the same of app.yaml, and reads the other files too.`]),
       ...mine(notes).map(note => `${yellow('note')} app.yaml line ${note.line}: ${note.message}`),
       ...(will.length ? ['', main?.[own] ? 'What will change, compared with main:' : 'What this app will have:', ...will, ...cost] : main && !wrong.length ? ['Nothing changes, compared with main.'] : []),
       ...(main ? [] : ['', yellow('GitHub did not answer, so we looked at this file alone, and not at the apps and teams it names.')]),

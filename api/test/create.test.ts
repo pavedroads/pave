@@ -36,6 +36,18 @@ test('refunds starts: one line in org, one commit of starter code, and it runs i
   assert.equal(image.person, 'leila-haddad', 'behind the first commit of Pave stands whoever asked')
 })
 
+test('A job opens no door, so nobody is sent to an address where nobody answers', async t => {
+  const w = await world(t), program = await w.start(), said = await w.call(program, 'leila-haddad', 'POST', '/v1/apps?plan=yes', { ...refunds, name: 'nightly', type: 'job' })
+  assert.match(said.body.would.join('\n'), /runs twice for each new version/)
+  assert.doesNotMatch(JSON.stringify(said.body), /nightly\.development/)
+  const { body: { record, address } } = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { ...refunds, name: 'nightly', type: 'job' })
+  assert.equal(address, undefined)
+  await w.until('the first files', () => w.github.repos.has('nightly') && w.github.file('nightly', 'app.yaml'), turn(w))
+  w.build('nightly', 'v1.0.0', { by: 'pavedroads-pave[bot]' })
+  await w.until('the ask ends', async () => (await program.pave.records.row(record))!.state === 'done', turn(w))
+  assert.equal((await w.call(program, 'leila-haddad', 'GET', `/v1/records/${record}`)).body.address, undefined)
+})
+
 test('Limits come first: a taken name, a clash, a wrong word, a full budget and somebody of another team, and nothing is made', async t => {
   const w = await world(t), program = await w.start(), ask = async (who: string, change: object) => { const { status, body } = await w.call(program, who, 'POST', '/v1/apps', { ...refunds, ...change }); return [status, body.message, body.page?.replace('https://handbook', '')] }
   assert.deepEqual(await ask('leila-haddad', { name: 'payments' }), [409, 'payments belongs to Checkout. A name is never given twice.', '/no/name-is-taken/'])
@@ -53,6 +65,20 @@ test('Limits come first: a taken name, a clash, a wrong word, a full budget and 
   assert.deepEqual([over.status, over.body.message], [422, 'Settlement has £8 left, and fees costs about £14 a month. Ask for more in org/teams/settlement.yaml.'])
   assert.deepEqual([...await program.pave.records.sql`select * from records`], [])
   assert.equal(w.github.repo('org').pulls.length, 0)
+})
+
+test('What is on its way counts: two new apps do not both take the last pounds of a team, also not in the same second', async t => {
+  const w = await world(t)
+  w.github.commit('org', { 'teams/settlement.yaml': w.github.file('org', 'teams/settlement.yaml')!.replace('£400', '£20') })
+  const program = await w.start(), ask = (who: string, name: string) => w.call(program, who, 'POST', '/v1/apps', { ...refunds, name, team: 'settlement', tier: 'standard' }), no = (name: string) => `Settlement has £6 left, after £14 for what is on its way, and ${name} costs about £14 a month. Ask for more in org/teams/settlement.yaml.`
+  const both = await Promise.all([ask('ravi-shah', 'fees'), ask('marta-nowak', 'tariffs')]), [first] = both.filter(one => one.status === 202), [second] = both.filter(one => one.status === 422)
+  assert.ok(first && second, JSON.stringify(both.map(one => [one.status, one.body.message])))
+  const name = both.indexOf(first) === 0 ? 'tariffs' : 'fees'
+  assert.equal(second.body.message, no(name))
+  assert.deepEqual([...await program.pave.records.sql`select app from records where ask = 'create' and state = 'open'`].length, 1)
+  assert.equal((await ask('chloe-dubois', 'charges')).body.message, no('charges'))
+  assert.deepEqual(w.github.repo('org').pulls.map(pull => pull.title), [`${name === 'fees' ? 'tariffs' : 'fees'} belongs to settlement`], 'nothing was made for the others')
+  assert.equal((await ask(name === 'fees' ? 'marta-nowak' : 'ravi-shah', name === 'fees' ? 'tariffs' : 'fees')).status, 202, 'the same ask again is the same one')
 })
 
 test('desk-payouts is the address of a page that runs: whoever wants that name for an app hears it before anything is made', async t => {

@@ -16,7 +16,7 @@ import Bad from '@material-ui/icons/ErrorOutline'
 import Waiting from '@material-ui/icons/RadioButtonUnchecked'
 import type { Card as Answer, Goal, Refusal, Time } from './answers'
 import type { Asked } from './ask'
-import { goal as goalWords, noNewer, pounds } from './words'
+import { goal as goalWords, isTime, moment, noNewer, pounds } from './words'
 
 const useStyles = makeStyles(theme => ({
   card: { height: '100%', margin: 0 },
@@ -42,6 +42,18 @@ const useStyles = makeStyles(theme => ({
     '& td, & th': { padding: '10px 24px 10px 0 !important', verticalAlign: 'top', fontSize: 14 },
     '& td:last-child, & th:last-child': { paddingRight: '0 !important' },
     '& tr:last-child td': { borderBottom: 0 },
+    // Every second row is a black bar in the dark otherwise.
+    '& tr.MuiTableRow-root': { background: 'none' },
+    // A phone is too narrow for six columns, and the last ones are what people look for. There each row stands on its own, with the head in front of every answer.
+    [theme.breakpoints.down('xs')]: {
+      '& thead': { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' },
+      '& tbody, & tbody tr': { display: 'block' },
+      '& tbody tr': { padding: theme.spacing(1, 0), borderBottom: `1px solid ${theme.palette.divider}` },
+      '& tbody tr:last-child': { borderBottom: 0 },
+      '& tbody td': { display: 'grid', gridTemplateColumns: '7.5em minmax(0, 1fr)', padding: '4px 0 !important', borderBottom: 0, textAlign: 'left', whiteSpace: 'normal' },
+      '& tbody td::before': { content: 'attr(data-head)', color: theme.palette.text.secondary, fontWeight: 600, fontSize: 13 },
+      '& tbody td:empty': { display: 'none' },
+    },
   },
   facts: {
     display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: theme.spacing(0.75, 3), margin: 0,
@@ -51,6 +63,8 @@ const useStyles = makeStyles(theme => ({
   strip: { borderLeft: `4px solid ${theme.palette.warning.main}`, padding: theme.spacing(1, 2), marginBottom: theme.spacing(3), background: theme.palette.background.paper },
 }))
 
+const lastFigures = (asOf?: Time) => (isTime(asOf) ? `These are its figures of ${moment(asOf, new Date().toISOString())}.` : 'These are its last figures.')
+
 /** A page: waits for its first answer, says a no in the words of Pave, and keeps the last answer while Pave is silent. */
 export function Answered<T>({ asked, children }: { asked: Asked<T> & { signIn?: () => void }; children: (answer: T) => ReactNode }) {
   const classes = useStyles()
@@ -58,7 +72,7 @@ export function Answered<T>({ asked, children }: { asked: Asked<T> & { signIn?: 
   if (!answer) return refusal ? <Refused refusal={refusal} signIn={signIn} /> : <Progress />
   return (
     <>
-      {refusal && <Typography className={classes.strip}>{refusal.message} These are its last figures.</Typography>}
+      {refusal && <Typography className={classes.strip}>{refusal.message} {lastFigures((answer as { asOf?: Time }).asOf)}</Typography>}
       {children(answer)}
     </>
   )
@@ -176,13 +190,14 @@ export function GoalMeter({ goal }: { goal: Goal }) {
 /** A plain table. A column whose head begins with ">" holds figures and stands on the right. */
 export function Rows({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   const classes = useStyles()
-  const side = (n: number) => (head[n].startsWith('>') ? classes.right : undefined)
+  const side = (n: number) => (head[n].startsWith('>') ? classes.right : undefined), plain = (n: number) => head[n].replace(/^>/, '')
+  const isNothing = (cell: ReactNode) => cell === undefined || cell === null || cell === '' || cell === false
   return (
     <div style={{ overflowX: 'auto' }}>
       <MuiTable className={classes.table} size="small">
-        <TableHead><TableRow>{head.map((name, n) => <TableCell key={name} className={side(n)}>{name.replace(/^>/, '')}</TableCell>)}</TableRow></TableHead>
+        <TableHead><TableRow>{head.map((name, n) => <TableCell key={name} className={side(n)}>{plain(n)}</TableCell>)}</TableRow></TableHead>
         <TableBody>
-          {rows.map((cells, n) => <TableRow key={n}>{cells.map((cell, i) => <TableCell key={head[i]} className={side(i)}>{cell}</TableCell>)}</TableRow>)}
+          {rows.map((cells, n) => <TableRow key={n}>{cells.map((cell, i) => <TableCell key={head[i]} className={side(i)} data-head={plain(i)}>{isNothing(cell) ? null : <div>{cell}</div>}</TableCell>)}</TableRow>)}
         </TableBody>
       </MuiTable>
     </div>

@@ -64,6 +64,29 @@ test('Porthos hangs: at nine there is one message with a link, not one for each 
   assert.equal((await pave.records.row('INC-1'))!.state, 'done')
 })
 
+test('Pave starts a run, and GitHub makes none: ten minutes later it rings once, and it is over as soon as one begins', async t => {
+  const { w, pave, go } = await scene(t, '2026-12-28T09:00:10Z'), settings = TIMED.filter(one => one.name === 'settings'), issues = () => w.github.repo('clusters').issues
+  const turn = async (time: string) => { go(`2026-12-28T${time}:00Z`); await turnClock(pave, [], settings); await pave.steps.look(); await Promise.all(pave.steps.busy.values()) }, run = (event: string) => w.github.run('org', { path: '.github/workflows/settings.yml', event })
+  await turn('09:01'); run('pull_request'); await turn('09:09')
+  assert.equal(issues().length, 0, 'it has its ten minutes')
+  for (const time of ['09:12', '09:40', '10:01', '10:15', '13:30']) await turn(time)
+  assert.deepEqual(issues().map(one => [one.title, one.state]), [['The run settings of org did not begin', 'open']], 'once, and a run of a pull request is not this one')
+  assert.match(issues()[0]!.body, /Platform has to look\.[^]*actions\/workflows\/settings\.yml/)
+  run('repository_dispatch'); await turn('13:31')
+  assert.deepEqual([issues()[0]!.state, (await pave.records.row('INC-1'))!.state], ['closed', 'done'])
+})
+
+test('A timed run with a wrong word in it rings too, and does not only stay away', async t => {
+  const { w, pave, go } = await scene(t, '2026-12-28T09:00:10Z'), lost = [{ ...TIMED[1]!, name: 'lost', repository: 'not-there' }], said: any[] = []
+  Object.assign(pave, { log: (line: object) => said.push(line) })
+  await turnClock(pave, [], lost)
+  assert.equal(await pave.records.row('INC-1'), undefined)
+  go('2026-12-28T09:12:00Z')
+  await turnClock(pave, [], lost); await Promise.all(pave.steps.busy.values())
+  assert.deepEqual(w.github.repo('clusters').issues.map(one => one.title), ['The run lost of not-there did not begin'])
+  assert.ok(said.filter(line => line.timed === 'lost' && /422/.test(line.text)).length >= 2, 'the log says why each time')
+})
+
 test("GitHub's own timer started nothing of ours in its first night. So Pave starts every run that has a time, and a new one is found here", async t => {
   /** These may stay away: what they look at is looked at on each pull request too, and the daily `site` looks at every live page. */
   const may = ['handbook/ci.yml', '.github/ci.yml'], packed = (name: string) => fetch(`https://codeload.github.com/pavedroads/${name}/tar.gz/refs/heads/main`).then(async answer => (answer.ok ? untar(Buffer.from(await answer.arrayBuffer())) : undefined), () => undefined)

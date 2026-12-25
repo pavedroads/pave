@@ -27,6 +27,11 @@ Pave SHALL refuse to create an app that would take its team over its budget, bef
 - **WHEN** Ravi types `pave app create fees --type api`
 - **THEN** exit 6: "Settlement has £8 left, and fees costs about £14 a month. Ask for more in org/teams/settlement.yaml", and nothing is made
 
+#### Scenario: Two new apps for the last pounds
+- **GIVEN** Settlement has £20 left
+- **WHEN** Ravi and Marta each ask for a new app of £14, in the same minute
+- **THEN** one of them gets it, and the other reads "Settlement has £6 left, after £14 for what is on its way"
+
 #### Scenario: A release over the budget
 - **WHEN** a release of payouts takes Settlement to £403
 - **THEN** it goes live, and Marta hears "Settlement is £3 over its budget"

@@ -22,6 +22,12 @@ export async function alarmsOf(pave: Pave, repository: string, team: string): Pr
   return all.sort((a, b) => (a.at < b.at ? 1 : -1))
 }
 
+/** The same, from our own records: every alarm has one a minute after it rang. So the page can tell them while GitHub is silent. */
+export async function alarmsKept(pave: Pave, app: string): Promise<Omit<Alarm, 'page'>[]> {
+  const rows = await pave.records.sql<{ record: string; state: string; ended_at: Date | null; data: { text: string; since: string } }[]>`select r.record, r.state, r.ended_at, e.data from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'alarm' and r.app = ${app} and e.data ? 'since' order by e.data->>'since' desc limit 30`
+  return rows.map(({ record, state, ended_at, data }) => ({ at: data.since, what: data.text, incident: record, ...(state === 'open' ? {} : { over: ended_at!.toISOString() }) }))
+}
+
 /** Every minute: an alarm that rang while Pave was off gets its number as soon as Pave is back. */
 export async function numberAlarms(pave: Pave): Promise<void> {
   for (const [repository, { team, retired }] of (await pave.org()).repositories) if (!retired) await alarmsOf(pave, repository, team).catch(error => pave.log({ level: 'warn', repository, text: error.message }))

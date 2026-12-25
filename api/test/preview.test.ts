@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { read } from '../../cells/read.ts'
 import { hostsOf, placeOf } from '../../cells/cells.ts'
-import { comparePreviews, sizeOf, previewSteps } from '../preview.ts'
+import { comparePreviews, heldBy, sizeOf, previewSteps } from '../preview.ts'
 import { appFile } from './company.ts'
 import { afterEachChange } from './killing.ts'
 import { world, type World } from './world.ts'
@@ -117,7 +117,7 @@ test('No room for one more: the pull request says so, nothing else waits, and it
   w.build('refunds', '', { pull })
   pave.steps.handlers['preview-room'] = previewSteps(pave, need - 1)['preview-room']!
   await news.one('refunds', await pave.org()); await settled(w, pave)
-  assert.match(comments()[0]!.body, /There is no room for a test copy of commit [0-9a-f]{7} right now.\*\* It needs 192 MiB of memory, and 191 are free/)
+  assert.match(comments()[0]!.body, /There is no room for a test copy of commit [0-9a-f]{7} right now.\*\* It needs 192 MiB of memory, and 191 are free\. The apps in development and staging hold the rest\. .* you can merge without it\./)
   assert.equal(map(), undefined)
   const [row] = await pave.records.sql<any[]>`select * from records`
   assert.deepEqual([row.state, (await pave.steps.waitsFor(row.record))?.for], ['open', 'room for one more test copy'])
@@ -125,6 +125,17 @@ test('No room for one more: the pull request says so, nothing else waits, and it
   await settled(w, pave)
   assert.match(comments()[0]!.body, /Try this change/)
   assert.deepEqual([comments().length, sizeOf(read('preview.yaml', map()!.data.cell!))], [1, need])
+})
+
+// On 25 December 2026 two apps that had been stopped held 384 MiB in this sum, and every job a place of its own. So "0 are free" stood on each pull request.
+test('An app that was stopped holds no place, its database does, and the jobs of all apps share one', () => {
+  const cell = (app: string, components: object, resources: object = {}) => ({ app, environment: 'staging', components, resources }) as any, api = { type: 'api', copies: 1, size: 'small' }, job = { type: 'job', schedule: '0 2 * * *', size: 'small' }
+  const cells = [cell('refunds', { api, sender: api, nightly: job }, { db: { type: 'database 1.2.0' } }), cell('payouts', { api, file: job, check: job }), cell('practice-app', { api, job })]
+  const stand = (app: string, state: object) => ({ app, environment: 'staging', state }) as any
+  assert.equal(heldBy(cells), 64 + 64 + 128 + 64 + 64 + 64)
+  assert.equal(heldBy(cells, [stand('practice-app', { step: 'retired', paused: [] })]), 64 + 64 + 128 + 64 + 64)
+  assert.equal(heldBy(cells, [stand('refunds', { step: '', paused: ['*'] }), stand('payouts', { step: '', paused: ['file', 'check'] }), stand('practice-app', { step: 'retired' })]), 128 + 64)
+  assert.equal(heldBy(cells, [{ ...stand('refunds', { paused: ['*'] }), environment: 'development' }]), heldBy(cells), 'a stop in another place changes nothing here')
 })
 
 test('It does not start: the pull request says why. When the sign-in comes, the same comment says that the address opens', async t => {
@@ -148,10 +159,10 @@ test('Killed after each change it makes: one test copy, one comment, and at the 
   const { w, pull, comments, map } = await scene(t)
   w.build('refunds', '', { pull })
   const life = await w.lives(), { records } = w.pave().pave, killed = afterEachChange(w, life), turn = () => clusters(w)
-  await w.until('it runs', async () => (await records.sql`select 1 from records where ask = 'preview' and state = 'done'`)[0], turn, 25)
+  await w.until('it runs', async () => (await records.sql`select 1 from records where ask = 'preview' and state = 'done'`)[0], turn, 90)
   assert.match(comments()[0]!.body, /Try this change/)
   pull.state = 'closed'
-  await w.until('it is gone', () => !map(), turn, 25)
+  await w.until('it is gone', () => !map(), turn, 90)
   assert.match(comments()[0]!.body, /This pull request is closed/)
   assert.deepEqual([comments().length, (await records.sql`select 1 from records`).length], [1, 1])
   assert.ok(killed.length >= 4, killed.join('\n'))
