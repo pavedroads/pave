@@ -9,8 +9,9 @@ import { createSteps } from './create.ts'
 import { looksAtCopies, takeCopy } from './dependabot.ts'
 import { formSteps } from './forms.ts'
 import { Figures } from './figures.ts'
-import { GitHub, type Sign } from './github.ts'
+import { askedBy, GitHub, type Sign } from './github.ts'
 import { blockSteps } from './block.ts'
+import { watchTheHour } from './hour.ts'
 import { imageSteps, takeImage } from './image.ts'
 import type { Store as Lines } from './logs.ts'
 import { lookForLeft } from './left.ts'
@@ -76,7 +77,7 @@ export async function start(parts: Parts): Promise<Program> {
   })
   const loop = async (name: string, seconds: number, work: () => Promise<unknown>) => {
     while (!stopped) {
-      try { await work(); if (name !== 'github') await pave.heard(name) } catch (error: any) { if (!stopped) pave.log({ level: 'warn', loop: name, text: error.message }) }
+      try { await askedBy(name, work); if (name !== 'github') await pave.heard(name) } catch (error: any) { if (!stopped) pave.log({ level: 'warn', loop: name, text: error.message }) }
       await wait(seconds)
     }
   }
@@ -101,6 +102,7 @@ export async function start(parts: Parts): Promise<Program> {
       loop('previews', 60, () => comparePreviews(pave)),
       loop('dependabot', 300, looksAtCopies(pave)),
       ...(bucket ? [loop('outside', 5, () => sendOutside(pave, bucket)), loop('boards', 900, () => keepBoards(pave, bucket))] : []),
+      loop('hour', 60, watchTheHour(pave)),
       loop('clock', 60, () => turnClock(pave, [...(bucket ? [{ name: 'records', at: '02:00', work: () => nightly(pave, bucket) }] : []), { name: 'ends', at: '08:00', work: () => tellEnds(pave) }])),
     ])
     await lock.release()

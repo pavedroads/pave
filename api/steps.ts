@@ -1,5 +1,6 @@
 // Does what is still to do, one step after the other for each record. A step looks first whether its work is there already, then does it.
 // So it can stop anywhere, and after a restart it goes on without doing anything twice.
+import { askedBy } from './github.ts'
 import type { Records, Row, Said, Sql } from './records.ts'
 
 export type Job = {
@@ -70,7 +71,7 @@ export class Steps {
     try {
       const handler = this.handlers[name]
       if (!handler) throw new Error(`nobody knows the step ${name}`)
-      const turn = await handler({ record, row, n, name, input: step.input, tries: step.tries, results, kept: step.result?.keep, say: (...line) => { said.push(line) } })
+      const turn = await askedBy(`step ${name}`, () => handler({ record, row, n, name, input: step.input, tries: step.tries, results, kept: step.result?.keep, say: (...line) => { said.push(line) } }))
       if (this.stopped) return false
       if ('done' in turn) { await this.records.together(record, said, sql => sql`update steps set state = 'done', result = ${sql.json(turn.done ?? {})}, tries = 0 where record = ${record} and n = ${n}`); return true }
       await this.wait(step, at(turn.wait), { for: turn.for, keep: turn.keep }, 0, said)
