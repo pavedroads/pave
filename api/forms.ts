@@ -15,10 +15,14 @@ import { calls, tooPrivate } from './words.ts'
 
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, PERSON = /^[a-z0-9]+(-[a-z0-9]+)*$/, HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/, DAY = /^\d{4}-\d{2}-\d{2}$/
 export const dayIn = (days: number): string => new Date(Date.now() + days * 24 * 3600_000).toISOString().slice(0, 10)
+/** Letters that nobody sees, and that steer a terminal or turn a line around. With them somebody could say yes to other words than those that stand there. */
+const UNSEEN = /[\p{Cc}\u202a-\u202e\u2066-\u2069]/u
+const real = (day: string): boolean => DAY.test(day) && !Number.isNaN(Date.parse(day)) && new Date(day).toISOString().startsWith(day)
 /** A typed sentence that goes into a file or a record. What looks private is refused, and written nowhere. */
 export function sentence(value: unknown, what: string, most = 200): string {
   if (typeof value !== 'string' || value.trim() === '') throw wrong(`Say ${what}, in one sentence`)
   if (value.length > most || /[\n\r]/.test(value)) throw wrong(`Say ${what} in one line, with at most ${most} letters`)
+  if (UNSEEN.test(value)) throw wrong(`Say ${what} without letters that nobody can see`)
   const found = tooPrivate(value)
   if (found) throw wrong(found, '/no/something-private/')
   if (calls(value)) throw wrong('Write the name without @. GitHub would call that person')
@@ -27,7 +31,7 @@ export function sentence(value: unknown, what: string, most = 200): string {
 const named = (value: unknown, what: string, form = NAME): string => { if (typeof value !== 'string' || !form.test(value) || value.length > 39) throw wrong(`${what} is a name with small letters, digits and hyphens`); return value }
 const endsBy = (value: unknown, most: number, what: string): string => {
   const ends = value === undefined ? dayIn(most) : String(value)
-  if (!DAY.test(ends) || Number.isNaN(Date.parse(ends))) throw wrong('The last day looks like 2027-01-20')
+  if (!real(ends)) throw wrong('The last day looks like 2027-01-20')
   if (ends <= dayIn(0)) throw wrong('The last day has to lie ahead')
   if (ends > dayIn(most)) throw limit(`${what} lasts ${most} days at most. Its last day is ${dayIn(most)}`, '/no/not-a-word/', { limit: `${most} days` })
   return ends
@@ -72,7 +76,10 @@ export function readMember(org: Org, team: string, body: any): Member {
   if (body.role !== undefined && !ROLES.includes(body.role)) throw wrong(`A role is ${list(ROLES, 'or')}`)
   if (OWN.includes(body.role) && body.role !== team) throw wrong(`The role ${body.role} stands only in the team ${body.role}`)
   if (!had && !body.role) throw wrong(`Say which role ${called(person)} has`)
-  if (body.away !== undefined && body.away !== false && !DAY.test(String(body.away))) throw wrong('Say the first day back, such as 2027-01-04')
+  if (body.away !== undefined && body.away !== false) {
+    if (!real(String(body.away))) throw wrong('Say the first day back, such as 2027-01-04')
+    if (body.away <= dayIn(0)) throw wrong('The first day back has to lie ahead')
+  }
   return { team, person, ...(body.role ? { role: body.role } : {}), ...(body.away === undefined ? {} : { away: body.away }) }
 }
 /** The sign-in knows a real person by the number of their account, because a name can be given up and taken by a stranger. Stand-ins have none. */

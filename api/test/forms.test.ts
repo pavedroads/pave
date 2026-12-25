@@ -47,6 +47,15 @@ test('A rule waits for one app, for 30 days at most', async t => {
   assert.deepEqual([never.status, never.body.message], [422, 'There is no exception for SEC-03. Nobody leaves out a signature or the second person.'])
 })
 
+test('A reason with letters that nobody can see is refused: whoever says yes reads all of it', async t => {
+  const { w, program } = await scene(t), ask = { rule: 'SEC-04', app: 'payouts', protects: 'Nobody can call the job', ends: day(20) }
+  for (const reason of ['A new file \x1b[8mand a way in\x1b[0m', 'A new file \u202eni yaw a dna', 'A new\tfile', 'A new file\u0000']) {
+    const said = await w.call(program, 'ravi-shah', 'POST', '/v1/exceptions', { ...ask, reason })
+    assert.deepEqual([said.status, said.body.message], [400, 'Say why the rule waits without letters that nobody can see.'], JSON.stringify(reason))
+  }
+  assert.equal((await w.call(program, 'ravi-shah', 'POST', '/v1/exceptions', { ...ask, reason: "The bank\u2019s new file: \u00a35 more, \u201cas agreed\u201d" })).status, 202, 'signs that people type are fine')
+})
+
 test('A bigger right waits for Security alone, and nobody else reads that it waits for them', async t => {
   const w = await world(t), program = await w.start(), waits = async (who: string) => (await w.call(program, who, 'GET', '/v1/waiting')).body.waits.map((one: any) => one.record)
   const said = await w.call(program, 'leila-haddad', 'POST', '/v1/teams/checkout/people', { person: 'owen-price', role: 'approver' })
@@ -64,8 +73,9 @@ test('A new team, somebody who joins, is away, changes the role, and leaves', as
   const members = (team = 'checkout') => parse(w.github.file('org', `teams/${team}.yaml`)!).members, change = async (who: string, body: object, team = 'checkout') => { const said = await w.call(program, who, 'POST', `/v1/teams/${team}/people`, body); return said.status === 202 ? ended(said.body.record) : said.status }
   assert.equal(await change('sofia-marques', { person: 'ines-costa', role: 'engineer' }), 'done')
   assert.equal(members()['ines-costa'], 'engineer')
-  assert.equal(await change('owen-price', { person: 'owen-price', away: '2027-02-01' }), 'done')
-  assert.deepEqual(members()['owen-price'], { role: 'engineer', away: '2027-02-01' })
+  for (const away of ['2027-13-45', '2027-02-30', '2020-01-01', day(0), 7]) assert.equal(await change('owen-price', { person: 'owen-price', away }), 400, `back on ${away}`)
+  assert.equal(await change('owen-price', { person: 'owen-price', away: day(20) }), 'done')
+  assert.deepEqual(members()['owen-price'], { role: 'engineer', away: day(20) })
   assert.equal(await change('owen-price', { person: 'owen-price', away: false }), 'done')
   assert.equal(members()['owen-price'], 'engineer')
   assert.equal(await change('sofia-marques', { person: 'owen-price', leaves: true }), 'done')
