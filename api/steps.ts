@@ -1,0 +1,111 @@
+// Does what is still to do, one step after the other for each record. A step looks first whether its work is there already, then does it.
+// So it can stop anywhere, and after a restart it goes on without doing anything twice.
+import type { Records, Row, Sql } from './records.ts'
+
+export type Job = {
+  record: string; row: Row; n: number; name: string; input: any; tries: number
+  results: Record<string, any>                                     // what the earlier steps of this record gave, by name
+  kept: any                                                        // what this step kept when it waited last
+  say: (who: string, what: string, data?: Record<string, any>) => Promise<unknown>
+}
+/** `wait`: look again after so many seconds. That is no mistake: something takes its time. `keep` comes back as `job.kept`. */
+export type Turn = { done: any } | { wait: number; for: string; keep?: any }
+export type Handler = (job: Job) => Promise<Turn>
+
+/** This ask ends here. The words are for the person who asked. */
+export class End extends Error {
+  readonly state: 'done' | 'refused' | 'taken-back' | 'failed' | 'gone-back'
+  readonly data: Record<string, any>
+  readonly who: string
+  constructor(state: End['state'], message: string, data: Record<string, any> = {}, who = 'pave') { super(message); this.state = state; this.data = data; this.who = who }
+}
+
+const AGAIN = [5, 30, 120, 300]                 // seconds until the next try
+const GIVE_UP = 24 * 3600                       // a mistake of ours that lasts so long ends the ask
+type Waiting = { record: string; n: number; name: string; input: any; result: any; tries: number; first: Date }
+
+export class Steps {
+  readonly records: Records
+  readonly handlers: Record<string, Handler>
+  readonly busy = new Map<string, Promise<void>>()
+  readonly log: (line: object) => void
+  stopped = false
+  constructor(records: Records, handlers: Record<string, Handler>, log: (line: object) => void = () => {}) { this.records = records; this.handlers = handlers; this.log = log }
+
+  /** One look at everything that is due. A record that is worked on already is left alone. */
+  async look(): Promise<void> {
+    if (this.stopped) return
+    const due = await this.records.sql<{ record: string }[]>`
+      select distinct s.record from steps s join records r using (record)
+      where r.state = 'open' and s.state in ('waiting', 'running') and s.not_before <= ${new Date(Date.now())}
+        and not exists (select 1 from steps p where p.record = s.record and p.n < s.n and p.state <> 'done') limit 40`
+    for (const { record } of due) void this.go(record)
+  }
+
+  /** Works on one record until it has to wait or has its end. `now`: also when its time has not come. */
+  go(record: string, now = false): Promise<void> {
+    const had = this.busy.get(record)
+    if (had) return now ? had.then(() => this.go(record, true)) : had
+    const work = this.work(record, now).catch(error => this.log({ level: 'error', record, text: String(error?.stack ?? error) })).finally(() => { this.busy.delete(record) })
+    this.busy.set(record, work)
+    return work
+  }
+
+  private async work(record: string, now: boolean): Promise<void> {
+    while (!this.stopped) {
+      const row = await this.records.row(record)
+      if (row?.state !== 'open') return
+      const all = await this.records.sql<(Waiting & { state: string; not_before: Date })[]>`select * from steps where record = ${record} order by n`
+      const next = all.find(step => step.state !== 'done')
+      if (!next) { await this.records.end(record, 'done', 'pave'); return }
+      if (next.not_before.getTime() > Date.now() && !now) return
+      if (!await this.step(row, next, Object.fromEntries(all.filter(s => s.state === 'done').map(s => [s.name, s.result])))) return
+      now = false
+    }
+  }
+
+  private async step(row: Row, step: Waiting, results: Record<string, any>): Promise<boolean> {
+    const { sql } = this.records, { record, n, name } = step, at = (seconds: number) => new Date(Date.now() + seconds * 1000)
+    await sql`update steps set state = 'running' where record = ${record} and n = ${n}`
+    try {
+      const handler = this.handlers[name]
+      if (!handler) throw new Error(`nobody knows the step ${name}`)
+      const turn = await handler({ record, row, n, name, input: step.input, tries: step.tries, results, kept: step.result?.keep, say: (who, what, data) => this.records.say(record, who, what, data) })
+      if (this.stopped) return false
+      if ('done' in turn) { await sql`update steps set state = 'done', result = ${sql.json(turn.done ?? {})}, tries = 0 where record = ${record} and n = ${n}`; return true }
+      await this.wait(step, at(turn.wait), { for: turn.for, keep: turn.keep }, 0)
+      return false
+    } catch (error: any) {
+      if (this.stopped) return false
+      if (error instanceof End) { await this.records.end(record, error.state, error.who, { text: error.message, ...error.data }); return false }
+      const silent = error?.status === 503, tries = step.tries + 1, since = step.result?.failing ?? new Date(Date.now()).toISOString()
+      const why = silent ? error.message : 'Something of ours does not work. It is not you'
+      this.log({ level: silent ? 'warn' : 'error', record, step: name, tries, text: String(silent ? error.message : error?.stack ?? error) })
+      if (tries === AGAIN.length) await this.records.say(record, 'pave', 'waits', { step: name, for: why })
+      if (!silent && Date.now() - Date.parse(since) > GIVE_UP) { await this.records.end(record, 'failed', 'pave', { step: name, text: why }); return false }
+      await this.wait(step, at(AGAIN[Math.min(tries, AGAIN.length) - 1]!), { for: why, keep: step.result?.keep, failing: since }, tries)
+      return false
+    }
+  }
+
+  private async wait(step: Waiting, until: Date, about: { for: string; keep?: any; failing?: string }, tries: number): Promise<void> {
+    const { sql } = this.records, since = step.result?.for === about.for ? step.result.since : new Date(Date.now()).toISOString()
+    await sql`update steps set state = 'waiting', not_before = ${until}, tries = ${tries}, result = ${sql.json(JSON.parse(JSON.stringify({ ...about, since })))} where record = ${step.record} and n = ${step.n}`
+  }
+
+  /** What an open record waits for, and since when. */
+  async waitsFor(record: string): Promise<{ step: string; for: string; since?: string } | undefined> {
+    const [next] = await this.records.sql<{ name: string; result: any }[]>`select name, result from steps where record = ${record} and state in ('waiting', 'running') order by n limit 1`
+    return next && { step: next.name, for: next.result?.for ?? '', ...(next.result?.since ? { since: next.result.since } : {}) }
+  }
+
+  /** Lets what is under way come to its end, and begins nothing new. */
+  async stop(): Promise<void> { this.stopped = true; await Promise.allSettled(this.busy.values()) }
+}
+
+/** Only one Pave works at a time, also while a new one starts beside the old one. Gives false while another one works. */
+export async function onlyOne(sql: Sql): Promise<{ mine: boolean; release: () => Promise<void> }> {
+  const held = await sql.reserve(), [row] = await held<{ mine: boolean }[]>`select pg_try_advisory_lock(5047) as mine`
+  if (!row?.mine) { held.release(); return { mine: false, release: async () => {} } }
+  return { mine: true, release: async () => { await held`select pg_advisory_unlock(5047)`; held.release() } }
+}

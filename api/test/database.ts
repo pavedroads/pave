@@ -1,0 +1,37 @@
+// A real PostgreSQL in a container, for the tests. All test files share one, which ends by itself. Each test gets a database of its own, made as `pave-db` is made.
+import { execFile } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import type { TestContext } from 'node:test'
+import { promisify } from 'node:util'
+import postgres from 'postgres'
+
+const IMAGE = 'docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5', NAME = 'pave-test-db'
+const docker = async (...args: string[]) => (await promisify(execFile)('docker', args)).stdout.trim()
+const START = 'timeout 1800 docker-entrypoint.sh postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300'
+
+async function server(): Promise<string> {
+  for (let tries = 0; ; tries++) {
+    const port = await docker('port', NAME, '5432/tcp').catch(() => '')
+    if (port) {
+      const url = `postgres://postgres@${port.split('\n')[0]}/postgres`, sql = postgres(url, { max: 1, connect_timeout: 2, onnotice: () => {} })
+      try { await sql`select 1`; return url } catch (error) { if (tries > 100) throw error } finally { await sql.end({ timeout: 1 }) }
+    } else if (tries < 100) {
+      await docker('run', '-d', '--rm', '--name', NAME, '--memory', '512m', '--tmpfs', '/var/lib/postgresql', '-p', '127.0.0.1::5432', '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', IMAGE, 'sh', '-c', START)
+        .catch(error => { if (!/already in use|marked for removal/.test(String(error))) throw new Error(`The tests need a PostgreSQL in a container. ${error}`) })
+    } else throw new Error('PostgreSQL does not start')
+    await new Promise(done => setTimeout(done, 150))
+  }
+}
+
+/** Gives the address for the program, which comes in as `app`, and one for the administrator. */
+export async function database(t: TestContext): Promise<{ url: string; admin: string }> {
+  const root = await server(), name = `t_${randomBytes(6).toString('hex')}`, sql = postgres(root, { max: 1, onnotice: () => {} })
+  await sql`do $$ begin create role app login; exception when duplicate_object or unique_violation then null; end $$`
+  await sql.unsafe(`create database ${name}`)
+  const admin = root.replace(/postgres$/, name), inside = postgres(admin, { max: 1, onnotice: () => {} })
+  await inside.unsafe(await readFile(new URL('../schema.sql', import.meta.url), 'utf8'))
+  await inside.end()
+  t.after(async () => { await sql.unsafe(`drop database if exists ${name} with (force)`); await sql.end() })
+  return { url: admin.replace('postgres@', 'app@'), admin }
+}

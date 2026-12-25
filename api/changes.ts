@@ -1,0 +1,75 @@
+// A change in one of our repositories is one pull request, opened for whoever asked. It is merged only when the App `pave-approval` let in exactly this commit.
+// Every look begins with what GitHub has already, so a look that was cut off anywhere is simply done again.
+import { Refused, type GitHub, type Repository } from './github.ts'
+import { End, type Job, type Turn } from './steps.ts'
+
+export const APPROVAL = { check: 'approval', app: 6385411 }
+const LET_IN = ['success', 'neutral']
+
+export type Read = (path: string) => Promise<string | undefined>
+export type Change = {
+  repository: string
+  title: string                                                            // tells this pull request from the others of the same record
+  text: string[]                                                           // what Pave checked, for whoever says yes
+  files: (main: Read) => Promise<Record<string, string | null>>            // each file as it has to be, made from `main` of now. null takes it out
+  message?: () => Promise<string>                                          // what the merge leaves in Git
+  waits?: string                                                           // whom we wait for, when the check does not say it
+}
+
+/** One step from the first look to the merge. `done.number` is the pull request, `done.nothing` says that main had it already. */
+export async function bring(github: GitHub, job: Job, change: Change): Promise<Turn> {
+  const repo = github.with(change.repository, { contents: 'write', pull_requests: 'write', checks: 'read' }), branch = `pave/${job.record}`
+  const ours = (await repo.all(`/pulls?state=all&head=pavedroads:${encodeURIComponent(branch)}&per_page=100`)).filter(pull => pull.title === change.title)
+  const merged = ours.find(pull => pull.merged_at), open = ours.find(pull => pull.state === 'open')
+  if (merged) { await drop(repo, branch); return { done: { number: merged.number, commit: merged.merge_commit_sha } } }
+  if (!open) {
+    if (ours.length > 0) throw new End('refused', `Somebody closed pull request ${ours[0].number} in ${change.repository}`, { pull: ours[0].number })
+    return begin(repo, branch, job, change)
+  }
+
+  const { number, head: { sha } } = open, again = async (): Promise<Turn> => {
+    // An old request never wins: it gets another title, so nobody takes it for the new one.
+    await repo.patch(`/pulls/${number}`, { title: `${change.title} (too old)`, state: 'closed' })
+    await drop(repo, branch)
+    return { wait: 0, for: `${change.repository} moved on. Pave asks again` }
+  }
+  if (await isOld(repo, sha, change)) return again()
+  const [check] = (await repo.get(`/commits/${sha}/check-runs?check_name=${APPROVAL.check}&app_id=${APPROVAL.app}&filter=latest`))?.check_runs ?? []
+  const wait: Turn = { wait: 5, for: check?.output?.title ?? change.waits ?? `the check ${APPROVAL.check} on pull request ${number}`, keep: { number, sha } }
+  if (!LET_IN.includes(check?.conclusion)) return wait
+  try {
+    const done = await repo.put(`/pulls/${number}/merge`, { sha, merge_method: 'squash', commit_title: `${change.title} (#${number})`, commit_message: `${change.message ? await change.message() : ''}\n\nRun record: ${job.record}`.trim() })
+    await drop(repo, branch)
+    return { done: { number, commit: done.sha } }
+  } catch (error) {
+    if (!(error instanceof Refused) || ![405, 409, 422].includes(error.status)) throw error
+    return /conflict|not mergeable/i.test(error.message) ? again() : wait
+  }
+}
+
+async function begin(repo: Repository, branch: string, job: Job, change: Change): Promise<Turn> {
+  const top = (await repo.get('/git/ref/heads/main')).object.sha as string, main: Read = path => repo.file(path, top), files = await change.files(main)
+  const news: [string, string | null][] = []
+  for (const [path, text] of Object.entries(files)) if ((await main(path) ?? null) !== text) news.push([path, text])
+  if (news.length === 0) return { done: { nothing: true, commit: top } }
+  const tree = await repo.post('/git/trees', { base_tree: top, tree: news.map(([path, text]) => ({ path, mode: '100644', type: 'blob', ...(text === null ? { sha: null } : { content: text }) })) })
+  const commit = await repo.post('/git/commits', { message: `${change.title}\n\nRun record: ${job.record}`, tree: tree.sha, parents: [top] })
+  try { await repo.post('/git/refs', { ref: `refs/heads/${branch}`, sha: commit.sha }) } catch (error) {
+    if (!(error instanceof Refused) || error.status !== 422) throw error
+    await repo.patch(`/git/refs/heads/${branch}`, { sha: commit.sha, force: true })          // left by a look that was cut off
+  }
+  const pull = await repo.post('/pulls', { title: change.title, head: branch, base: 'main', body: [...change.text, '', `Run record: ${job.record}`].join('\n') })
+  return { wait: 3, for: change.waits ?? `the check ${APPROVAL.check} on pull request ${pull.number}`, keep: { number: pull.number, sha: commit.sha } }
+}
+
+/** Did somebody change the same file on main since this pull request was made? */
+async function isOld(repo: Repository, head: string, change: Change): Promise<boolean> {
+  const top = (await repo.news('/git/ref/heads/main')).data.object.sha as string, base = (await repo.news(`/commits/${head}`)).data.parents[0].sha as string
+  if (top === base) return false
+  for (const path of Object.keys(await change.files(path => repo.file(path, base)))) if (await repo.file(path, top) !== await repo.file(path, base)) return true
+  return false
+}
+
+async function drop(repo: Repository, branch: string): Promise<void> {
+  try { await repo.delete(`/git/refs/heads/${branch}`) } catch (error) { if (!(error instanceof Refused) || ![404, 422].includes(error.status)) throw error }
+}

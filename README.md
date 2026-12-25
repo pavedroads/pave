@@ -25,14 +25,14 @@ Paved Roads is an invented payments firm on a real platform. Everything here is 
 
 ## Try it in five minutes
 
-You need Node 26.
+You need Node 26, and Docker for one small database that the tests of `api/` start and stop.
 
 ```
 npm ci --ignore-scripts
 npm run check
 ```
 
-That checks the types and runs every test. No test needs a cluster, GitHub or the internet.
+That checks the types and runs every test. No test needs a cluster or GitHub.
 
 To see what the cell maker makes of a cell file, give it a folder with `apps/`, `partners/` and `types/`:
 
