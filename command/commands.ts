@@ -106,7 +106,11 @@ export const commands: Command[] = [
   },
 
   // ---- to customers
-  { words: 'release promote', says: 'put it live, or ask for it', changes: 'pave', who: 'engineers and approvers', args: [app], more: 'It freezes the image and all that will change in production, then tells the people who may say yes.', example: 'pave release promote refunds', run: async () => (await releases()).promote },
+  {
+    words: 'release promote', says: 'put it live, or ask for it', changes: 'pave', who: 'engineers and approvers', args: [app], flags: [{ name: 'few-calls', what: 'let the release that waits for calls go on without them' }],
+    more: 'It freezes the image and all that will change in production, then tells the people who may say yes. A new version gets more calls only after 200 of them went well. When an app has so few that this takes too long, another approver of your team can let it go on.',
+    example: 'pave release promote refunds\npave release promote refunds --few-calls --reason "A quiet Sunday"', run: async () => (await releases()).promote,
+  },
   { words: 'release status', says: 'how far is it, and what does it wait for?', who: 'everybody', args: [app], flags: [{ name: 'wait', what: 'wait until customers have it' }], example: 'pave release status refunds', run: async () => (await releases()).status },
   { words: 'release list', says: 'what ran, and when', who: 'everybody', args: [app], example: 'pave release list refunds', run: async () => (await releases()).list },
   {

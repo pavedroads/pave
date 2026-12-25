@@ -12,6 +12,17 @@ test('Leila asks', async t => {
   assert.deepEqual(it.asked.at(-1)!.body, { app: 'refunds' })
 })
 
+test('A quiet Sunday', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  it.says['GET /v1/apps/refunds/releases'] = () => ({ status: 200, body: { next: { version: 'v1.2.0', says: 'v1.2.0 waits for calls: it got 20 of the 200 that a step needs', record: 'R-1077' }, versions: [] } })
+  assert.match((await pave('release status refunds')).out, /it got 20 of the 200 that a step needs\nToo few call it\? Another approver of your team can let it go on: pave release promote refunds --few-calls\n/)
+  it.says['POST /v1/apps/refunds/go-on'] = () => ({ status: 202, body: { record: 'R-1078', page: 'http://approve.pavedroads.localhost:7080/requests/R-1078', waitsFor: 'a yes from Sofia or Yuki', usually: 'as long as the yes takes', asked: ['Sofia', 'Yuki'] } })
+  const ran = await pave('release promote refunds --few-calls --reason "A quiet Sunday"')
+  assert.deepEqual([ran.exit, ran.out.split('\n')], [10, ['Sofia and Yuki are asked.', 'Accepted. Run record R-1078', 'Waiting for: a yes from Sofia or Yuki', 'Usually takes: as long as the yes takes', 'Page: http://approve.pavedroads.localhost:7080/requests/R-1078', 'Look again: pave release status refunds']])
+  assert.deepEqual([it.asked.at(-1)!.path, it.asked.at(-1)!.body], ['/v1/apps/refunds/go-on', { reason: 'A quiet Sunday' }])
+})
+
 test('A rule says no', async t => {
   const { it, pave } = await platform(t)
   await pave('login')
