@@ -130,3 +130,15 @@ test('A line goes to another team: it has a card of its own, and nothing after i
   await look('2027-01-06'); await look('2027-01-07')
   assert.deepEqual(all(), [['org', 'Due on 20 January 2027: Kyverno 1.20'], ['team-platform', 'Due on 20 January 2027: Kyverno 1.20'], ['team-platform', 'Due on 21 January 2027: The next one']])
 })
+
+test('An app goes to another team while one of its ends is near: its card goes along, and no other end waits for it', async t => {
+  const { github, all, look } = await scene(t, '2027-01-13')
+  github.commit('guardrails', { 'exceptions/sec-04-payouts.yaml': 'rule: SEC-04\napp: payouts\nreason: The new library breaks our file\nprotects: Nobody can call the job\nends: 2027-01-20\nrecord: R-1040\n' })
+  calendar(github, LINE('kubernetes-1.35', 'Kubernetes 1.35 gets no more mends', '2027-02-13'))
+  await look('2027-01-13')
+  const teams = github.file('org', 'repositories.yaml')!, moved = teams.replace('payouts: settlement', 'payouts: checkout')
+  assert.notEqual(moved, teams)
+  github.commit('org', { 'repositories.yaml': moved })
+  await look('2027-01-14')
+  assert.deepEqual(all().filter(([where]) => where !== 'org').sort(), [['payouts', 'The exception from SEC-04 ends on 20 January 2027'], ['team-platform', 'Due on 13 February 2027: Kubernetes 1.35 gets no more mends']], 'the card is an issue of the app, so it is told once')
+})

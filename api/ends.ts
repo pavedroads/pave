@@ -3,6 +3,7 @@
 import { parse } from 'yaml'
 import { card, type Card } from './card.ts'
 import { isPractice, type Pave } from './pave.ts'
+import { OtherAsk } from './records.ts'
 import { day } from './server.ts'
 
 const DAY = 24 * 3600_000
@@ -93,7 +94,12 @@ export async function* nearEnds(pave: Pave): AsyncGenerator<End> {
 /** Once a day. Gives how many ends are near, and how many cards are new. */
 export async function tellEnds(pave: Pave): Promise<{ near: number; told: number }> {
   let near = 0, told = 0
-  for await (const one of nearEnds(pave)) { near++; if (!(await card(pave, { key: one.key, ...one.card })).joined) told++ }
+  for await (const one of nearEnds(pave)) {
+    near++
+    // Told already, while the app was with another team. The card is an issue of the app, so it went along.
+    const { joined } = await card(pave, { key: one.key, ...one.card }).catch(error => { if (error instanceof OtherAsk) return { joined: true }; throw error })
+    if (!joined) told++
+  }
   pave.log({ level: 'info', text: `looked at every day that ends: ${near} near, ${told} told` })
   return { near, told }
 }
