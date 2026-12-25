@@ -29,11 +29,16 @@ export async function candidate(pave: Pave, org: Org, app: string, plan = false)
   const notYet = (message: string, page: string, more: { fix: string; ask?: string }): void => { if (!plan) throw no(message, page, more); early.push(`${message}. ${more.fix}`) }
   const [staging, live] = [await pave.cell(app, 'staging', true), await pave.cell(app, 'production', true)]
   if (!staging) throw no(`${app} does not run in staging yet`)
-  const { image } = staging, drafts = (await versions(pave, app)).filter(one => one.draft), draft = drafts.find(one => one.image === image)
+  const { image } = staging, all = await versions(pave, app), drafts = all.filter(one => one.draft), draft = drafts.find(one => one.image === image), had = all.find(one => !one.draft && one.image === image)
   if (live?.image === image && drafts[0]) throw no(`${app} ${staging.version} is in production already, and ${drafts[0].version} is on its way to staging`, '/no/not-healthy-yet/', { fix: `Ask again when it has been healthy there for 30 minutes. See how far it is: pave app status ${app}` })
   if (live?.image === image) throw no(`${app} ${staging.version} is in production already. Merge a change first`)
   // The build of a newer change took the draft. So nobody waits for the minutes of a version that can't go on.
   if (!draft && drafts.length) throw no(`${staging.version} in staging is not the newest build any more. The next one is on its way there, and takes its place`, '/no/not-healthy-yet/', { fix: `See how far it is: pave app status ${app}` })
+  // Its number is used, and the build makes no draft for a commit that is in a version already. Only the next change brings a new number, also when nothing was wrong with this one.
+  if (!draft && had) {
+    const record = /^Went back: .+, (\S+)$/m.exec(had.body)?.[1]
+    throw no(`${had.version} ${record ? 'went back' : 'was in production before'}, and a number is used only once`, '/do/go-back-a-version/', { fix: `Merge the next change, the mend or any small one. Its build stands on top of ${had.version} and gets a new number${record ? `. Why it went back: pave why ${record}` : ''}` })
+  }
   const stand = await pave.maps.read(app, 'staging'), minutes = healthyFor(stand, image)
   if (minutes < 30) notYet(minutes === 0 ? `${staging.version} is not healthy in staging` : `${staging.version} is healthy in staging for ${Math.floor(minutes)} minutes. It needs 30`, '/no/not-healthy-yet/', { fix: minutes === 0 ? `See: pave app status ${app}` : `Ask again in ${Math.ceil(30 - minutes)} minutes` })
   if ((await pave.guardrails(true)).blocked.has(image)) throw no(`The image of ${staging.version} is blocked. Security says why`, '/rules/sec-01/', { ask: 'security' })
