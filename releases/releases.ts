@@ -115,7 +115,7 @@ export function production(state: State, wish: Release, facts: Facts): Turn {
 
     // The second line has every call, and the first line changes to the same version. Its old programs stay until the new ones are up, so going back is as quick as before.
     case 'settling': {
-      const waits = `every call is with ${fresh}, and its first line changes to it too`
+      const waits = `${fresh} has every call, and the old copies change to it too`
       if (returns(state)) return facts.mainReady ? go(state, facts, 'moving', { share: 0 }) : { state, say: waits }
       const look = watched(state, facts, facts.mainReady && facts.nextReady, TEN)
       return look === 'up' ? go(state, facts, 'moving', { share: 0 }) : look.say ? look : { ...look, say: waits }

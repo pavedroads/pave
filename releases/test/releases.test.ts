@@ -435,7 +435,7 @@ test('One person goes back while the first line takes the new version over', () 
 test('The first line cannot start the new version: it says what it waits for, and after ten minutes every call goes back', () => {
   const world = until('settling')
   world.facts = { mainReady: false }; world.run(9)
-  deepEqual([world.state.step, world.said.at(-1)], ['settling', 'every call is with v1.1.0, and its first line changes to it too'])
+  deepEqual([world.state.step, world.said.at(-1)], ['settling', 'v1.1.0 has every call, and the old copies change to it too'])
   world.run(2)
   match(world.said.at(-1)!, /every call goes back to v1.0.0, because its programs do not stay up/)
   world.facts = {}; world.run(1)

@@ -13,6 +13,7 @@ import { limit, No } from './no.ts'
 import { nobodyCalls, reached } from './reach.ts'
 import { cellPath, isPractice, type Pave } from './pave.ts'
 import { called, list, short, type Org } from './rights.ts'
+import { told } from './stands.ts'
 import { End, type Handler, type Job } from './steps.ts'
 import { tellBack, tellFew, tellSteps } from './tell.ts'
 
@@ -188,7 +189,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     // A first version that does not come up waits without an end. Its team can mend it, so they read where to look, and the next version takes its place.
     const never = state?.step === 'closed' && !!state.ill && Date.now() - Date.parse(state.ill) > 10 * 60_000
     // Until the release program has seen this version, its last sentence is still about the one before.
-    const why = state && !ours ? `${version} starts in production` : never ? `${version} does not come up in production. Its lines: pave app logs ${app} --env production. Merge a change that mends it, and ask again: the next version takes its place` : stand?.says?.text ?? 'OpenRiti'
+    const why = state && !ours ? `${version} starts in production` : never ? `${version} does not come up in production. Its lines: pave app logs ${app} --env production. Merge a change that mends it, and ask again: the next version takes its place` : stand?.says ? told(version, stand.says.text) : 'OpenRiti'
     return { wait: 5, for: why, keep: { ...kept, now, mine, ...(few ? { few: state.step } : {}) } }
   }
 

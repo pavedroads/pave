@@ -36,7 +36,7 @@ test('While a place changes over, Pave speaks of the version that starts, not of
   await w.until('v1.0.1 is spoken of', async () => await waits() === 'v1.0.1 starts in development')
   w.kube.wish(parse(w.github.file('deployments', 'apps/refunds/development.yaml')!))
   w.kube.state('refunds', 'development', (_, wish) => ({ main: wish, step: 'checking' }), 'api waits for its database')
-  await w.until('and then in the words of the release program', async () => await waits() === 'api waits for its database')
+  await w.until('and then in the words of the release program', async () => await waits() === 'v1.0.1: api waits for its database')
 })
 
 test('The build of refunds is started again: no second run record', async t => {
