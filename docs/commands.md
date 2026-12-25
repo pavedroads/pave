@@ -476,16 +476,18 @@ pave agent list
 
 ### pave agent pause
 
-Stop an agent at once, or all of them. For everybody of ours.
+Stop an agent at once, or all of them. One person alone may do it. Only a team that uses the agent, and Security, may say --serious. For everybody of ours.
 
 ```sh
 pave agent pause upkeep --reason "Too many pull requests"
 pave agent pause all --reason INC-231
+pave agent pause upkeep --serious --reason "It merged a change that nobody asked for"
 ```
 
 | | |
 |---|---|
 | `agent` | its name, or all |
+| `--serious` | it made a serious mistake: in no team it does this kind of work alone any more |
 
 ### pave agent resume
 

@@ -14,7 +14,7 @@
     "build": "node build.ts"
   },
   "dependencies": {
-    "@pavedroads/specs": "github:pavedroads/specs#bdbf5e4792c8c284c544f82c739d733c1d7b3da2",
+    "@pavedroads/specs": "github:pavedroads/specs#192f00ed08c7cc38a86ffc13a42a1c165bad554b",
     "jose": "6.3.1",
     "postgres": "3.4.11",
     "yaml": "2.9.1"
