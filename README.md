@@ -16,12 +16,13 @@ Paved Roads is an invented payments firm on a real platform. Everything here is 
 | `api/` | Pave's API: asks, records, GitHub, the clock | cluster `platform` |
 | `cells/` | the cell maker: turns the files of [`deployments`](https://github.com/pavedroads/deployments) into objects of OpenRiti | cluster `platform` |
 | `releases/` | the release controller: moves the calls to a new version, and back | cluster `platform` |
+| `tables/` | makes the tables of the database before the API starts, as its administrator | cluster `platform` |
 | `command/` | the command `pave` | your laptop |
 | `portal/` | our pages in the portal of OpenRiti | cluster `platform` |
 | `test/` | stand-ins for GitHub and the others, for the tests of every folder | nowhere |
 | `openspec/` | what Pave promises, and why it is built like this | |
 
-`api`, `cells` and `releases` share one image. `main.ts` starts the one that its only argument names. Each of them begins in its own `main.ts`.
+`api`, `cells`, `releases` and `tables` share one image. `main.ts` starts the one that its only argument names. Each of them begins in its own `main.ts`.
 
 ## Try it in five minutes
 
