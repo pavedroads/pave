@@ -55,6 +55,20 @@ test('Limits come first: a taken name, a clash, a wrong word, a full budget and 
   assert.equal(w.github.repo('org').pulls.length, 0)
 })
 
+test('What is on its way counts: two new apps do not both take the last pounds of a team, also not in the same second', async t => {
+  const w = await world(t)
+  w.github.commit('org', { 'teams/settlement.yaml': w.github.file('org', 'teams/settlement.yaml')!.replace('£400', '£20') })
+  const program = await w.start(), ask = (who: string, name: string) => w.call(program, who, 'POST', '/v1/apps', { ...refunds, name, team: 'settlement', tier: 'standard' }), no = (name: string) => `Settlement has £6 left, after £14 for what is on its way, and ${name} costs about £14 a month. Ask for more in org/teams/settlement.yaml.`
+  const both = await Promise.all([ask('ravi-shah', 'fees'), ask('marta-nowak', 'tariffs')]), [first] = both.filter(one => one.status === 202), [second] = both.filter(one => one.status === 422)
+  assert.ok(first && second, JSON.stringify(both.map(one => [one.status, one.body.message])))
+  const name = both.indexOf(first) === 0 ? 'tariffs' : 'fees'
+  assert.equal(second.body.message, no(name))
+  assert.deepEqual([...await program.pave.records.sql`select app from records where ask = 'create' and state = 'open'`].length, 1)
+  assert.equal((await ask('chloe-dubois', 'charges')).body.message, no('charges'))
+  assert.deepEqual(w.github.repo('org').pulls.map(pull => pull.title), [`${name === 'fees' ? 'tariffs' : 'fees'} belongs to settlement`], 'nothing was made for the others')
+  assert.equal((await ask(name === 'fees' ? 'marta-nowak' : 'ravi-shah', name === 'fees' ? 'tariffs' : 'fees')).status, 202, 'the same ask again is the same one')
+})
+
 test('desk-payouts is the address of a page that runs: whoever wants that name for an app hears it before anything is made', async t => {
   const w = await world(t), program = await w.start(), ask = async (name: string) => { const { status, body } = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { ...refunds, name }); return [status, body.message, body.page?.replace('https://handbook', '')] }
   const part = { type: 'web 3.1.0', openTo: { 'team/settlement': ['see'] }, objectives: { availability: '99%', within: '1 s' }, size: 'small' }

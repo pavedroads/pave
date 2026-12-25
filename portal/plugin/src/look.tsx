@@ -16,7 +16,7 @@ import Bad from '@material-ui/icons/ErrorOutline'
 import Waiting from '@material-ui/icons/RadioButtonUnchecked'
 import type { Card as Answer, Goal, Refusal, Time } from './answers'
 import type { Asked } from './ask'
-import { goal as goalWords, noNewer, pounds } from './words'
+import { goal as goalWords, isTime, moment, noNewer, pounds } from './words'
 
 const useStyles = makeStyles(theme => ({
   card: { height: '100%', margin: 0 },
@@ -63,6 +63,8 @@ const useStyles = makeStyles(theme => ({
   strip: { borderLeft: `4px solid ${theme.palette.warning.main}`, padding: theme.spacing(1, 2), marginBottom: theme.spacing(3), background: theme.palette.background.paper },
 }))
 
+const lastFigures = (asOf?: Time) => (isTime(asOf) ? `These are its figures of ${moment(asOf, new Date().toISOString())}.` : 'These are its last figures.')
+
 /** A page: waits for its first answer, says a no in the words of Pave, and keeps the last answer while Pave is silent. */
 export function Answered<T>({ asked, children }: { asked: Asked<T> & { signIn?: () => void }; children: (answer: T) => ReactNode }) {
   const classes = useStyles()
@@ -70,7 +72,7 @@ export function Answered<T>({ asked, children }: { asked: Asked<T> & { signIn?: 
   if (!answer) return refusal ? <Refused refusal={refusal} signIn={signIn} /> : <Progress />
   return (
     <>
-      {refusal && <Typography className={classes.strip}>{refusal.message} These are its last figures.</Typography>}
+      {refusal && <Typography className={classes.strip}>{refusal.message} {lastFigures((answer as { asOf?: Time }).asOf)}</Typography>}
       {children(answer)}
     </>
   )

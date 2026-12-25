@@ -1,5 +1,6 @@
 // The images of others that we may use: the cards of `images`, who looks after each, until when it is mended, which of our apps stand on it, and what Porthos found in it.
 import { parse } from 'yaml'
+import { isMissing } from './github.ts'
 import type { Pave } from './pave.ts'
 import { findingsOf, inWords } from './porthos.ts'
 import { called, type Somebody } from './rights.ts'
@@ -12,14 +13,20 @@ const named = (text = ''): string[] => [...new Set([...text.matchAll(/\bpavedroa
 const plain = (text: string): string => text.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*|`/g, '').trim()
 
 const kept = new WeakMap<Pave, Map<string, { at: number; names: string[] }>>()
-/** What the Dockerfile of an app on `main` stands on. Asked again after five minutes. */
+/** What the Dockerfile of an app on `main` stands on. Asked again after five minutes. While GitHub is silent the last answer holds, and a new app whose repository is not there yet stands on nothing. */
 async function under(pave: Pave, app: string): Promise<string[]> {
   const all = kept.get(pave) ?? new Map<string, { at: number; names: string[] }>(), had = all.get(app)
   kept.set(pave, all)
   if (had && Date.now() - had.at < (pave.ours.fresh ? FIVE : 0)) return had.names
-  const names = named(await pave.github.with(app, { contents: 'read' }).file('Dockerfile', 'main'))
-  all.set(app, { at: Date.now(), names })
-  return names
+  try {
+    const names = named(await pave.github.with(app, { contents: 'read' }).file('Dockerfile', 'main'))
+    all.set(app, { at: Date.now(), names })
+    return names
+  } catch (error: any) {
+    if (had) return had.names
+    if (isMissing(error)) return []
+    throw error
+  }
 }
 
 /** image -> the apps on it: by their Dockerfile, and by the types behind their database, topic and files. */

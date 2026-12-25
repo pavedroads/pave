@@ -54,8 +54,11 @@ export function usePave<Answer>(path: string): Asked<Answer> & { signIn: () => P
     let here = true
     const again = () => look().then(result => { if (here) setAsked({ path, result }) })
     again()
-    const every = setInterval(() => { if (document.visibilityState === 'visible') again() }, 60_000)
-    return () => { here = false; clearInterval(every) }
+    // Nobody asks for a page that lies behind another one. Whoever comes back to it reads what is true now, and not the figures of an hour ago.
+    const seen = () => { if (document.visibilityState === 'visible') again() }
+    const every = setInterval(seen, 60_000)
+    document.addEventListener('visibilitychange', seen)
+    return () => { here = false; clearInterval(every); document.removeEventListener('visibilitychange', seen) }
   }, [look, path])
 
   const signIn = useCallback(async () => {

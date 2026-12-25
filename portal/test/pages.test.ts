@@ -420,7 +420,7 @@ test('Pave does not answer', async () => {
   await page.click('Cost')
   has(inOneLine(await page.sees('Platform is on it')), 'OpenRiti does not answer. It is not you.', 'Not yet: the figures of your apps', 'INC-212')
   await page.click('Overview')
-  has(inOneLine(await page.sees('last figures')), 'These are its last figures.', '99.98%', '£38')
+  has(inOneLine(await page.sees('These are its figures')), 'These are its figures of 09:00 on 14 September 2027.', '99.98%', '£38')
   await moment('morning')
 })
 

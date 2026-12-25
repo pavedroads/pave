@@ -1,5 +1,6 @@
 // Everything timed starts here, because GitHub's own timer can come hours late. Each run once, also after a night without Pave, and never when the timer began it already.
 import { cardSteps } from './card.ts'
+import { isMissing } from './github.ts'
 import type { Pave } from './pave.ts'
 import { called, type Org } from './rights.ts'
 import type { Handler } from './steps.ts'
@@ -77,7 +78,7 @@ export async function turnClock(pave: Pave, own: { name: string; at: string; wor
   for (const one of list) {
     const due = lastDue(one, now), had = await last(one.name)
     try {
-      if (had && had.due >= due) { await ended(pave, one, now); continue }
+      if (had && had.due >= due) { await ended(pave, one, had, now); lost.get(pave)?.delete(one.name); continue }
       const repo = pave.github.with(one.repository, { contents: 'write', actions: 'read' }), { data } = await repo.news(`/actions/workflows/${one.workflow}/runs?per_page=20`)
       const already = ((data?.workflow_runs ?? []) as any[]).some(run => run.event === 'schedule' && Date.parse(run.created_at) >= due)
       if (!already) {
@@ -85,7 +86,15 @@ export async function turnClock(pave: Pave, own: { name: string; at: string; wor
         started.push(one.name)
       }
       await mark(one.name, due)
-    } catch (error: any) { if (error.status !== 422 && error.status !== 404) pave.log({ level: 'warn', timed: one.name, text: error.message }) }
+      lost.get(pave)?.delete(one.name)
+    } catch (error: any) {
+      pave.log({ level: 'warn', timed: one.name, text: error.message })
+      // GitHub answers, and knows no such repository or workflow. That does not mend itself.
+      if (!isMissing(error)) continue
+      const all = lost.get(pave) ?? new Map<string, number>(), since = all.get(one.name) ?? now
+      lost.set(pave, all.set(one.name, since))
+      if (now - since >= BEGINS) await alarm(pave, didNotBegin(one), 'platform', { page: pageOf(one), lines: [error.message] })
+    }
   }
   for (const { name, at, work } of own) {
     const due = lastDue({ name, every: 'day', at, repository: '', event: '', workflow: '' }, now), had = await last(name)
@@ -95,13 +104,21 @@ export async function turnClock(pave: Pave, own: { name: string; at: string; wor
   return started
 }
 
-/** Two hours after its time there has to be a good end. Platform hears of it once, not every hour. */
-async function ended(pave: Pave, one: Timed, now: number): Promise<void> {
+const BEGINS = 10 * 60_000                       // GitHub makes the run within seconds
+const lost = new WeakMap<Pave, Map<string, number>>()                                             // since when GitHub knows nothing of a run
+const didNotBegin = ({ name, repository }: Timed): string => `The run ${name} of ${repository} did not begin`
+const pageOf = ({ repository, workflow }: Timed): string => `https://github.com/pavedroads/${repository}/actions/workflows/${workflow}`
+
+/** Ten minutes after its start there has to be a run, and two hours after its time a good end. Platform hears of it once, not every hour. */
+async function ended(pave: Pave, one: Timed, had: { due: number; at: number }, now: number): Promise<void> {
   const { data } = await pave.github.with(one.repository, { actions: 'read' }).news(`/actions/workflows/${one.workflow}/runs?per_page=20`), runs = (data?.workflow_runs ?? []) as any[]
   const good = runs.find(run => run.conclusion === 'success'), first = runs.at(-1), since = Date.parse(good?.updated_at ?? first?.created_at ?? new Date(now).toISOString())
   const most = (good ? { hour: HOUR, day: 24 * HOUR, week: 7 * 24 * HOUR }[one.every] : 0) + 2 * HOUR
   const text = `The run ${one.name} of ${one.repository} has no good end`
   if (now - since > most) await alarm(pave, text, 'platform', { page: runs[0]?.html_url }); else if (good) await fineAgain(pave, text)
+  if (runs.some(run => !['push', 'pull_request'].includes(run.event) && Date.parse(run.created_at) >= had.due)) await fineAgain(pave, didNotBegin(one))
+  // Twenty newer ones hide it: then nobody knows, and nobody is called for that.
+  else if (now - had.at > BEGINS && !(runs.length === 20 && Date.parse(runs.at(-1).created_at) >= had.due)) await alarm(pave, didNotBegin(one), 'platform', { page: pageOf(one) })
 }
 
 /** One alarm for one trouble: the same one joins while it is open. Closing the issue ends it. */

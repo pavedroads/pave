@@ -20,6 +20,11 @@ Pave SHALL ask how each of these runs ended. After two hours without a good end,
 - **WHEN** nobody has seen a good end by 08:00
 - **THEN** at nine Tom finds one message with a link to the run, not one for each hour
 
+#### Scenario: A run that never began
+- **GIVEN** Pave asked GitHub at 14:00 to start the check of the settings in `org`
+- **WHEN** GitHub has no run of it at 14:10, or knows no such workflow
+- **THEN** Tom finds one message, "The run settings of org did not begin", and it closes itself when a run begins
+
 ### Requirement: GitHub's timer is the second way in
 Every timed workflow SHALL also have GitHub's own timer, and Pave SHALL not start a run that the timer already began for the same time.
 
