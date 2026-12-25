@@ -1,0 +1,59 @@
+// Who hears of a new version of a tool. Dependabot tells everybody who names a version in their own files. Two places need more than that, and Pave opens a pull request there:
+// the list of builds that count, in `guardrails`, and the digests of our own programs, in `clusters`. Each has its own record and its own yes.
+// The approval machine is not among them. It holds the only key that production trusts, so it never takes its own program from Pave (decision 149).
+import { bring, type Change } from './changes.ts'
+import type { Pave } from './pave.ts'
+import { called } from './rights.ts'
+import type { Handler } from './steps.ts'
+
+export type Thing = { name: string; digest: string }
+type Use = { repository: string; says: string }
+/** What the step `take-version` needs to write its pull request. */
+export type NewVersion = { tool: string; version: string; repository: string; images: Thing[]; because: string }
+
+const LIST = 'build-versions.yaml'
+/** Every place in `clusters` where an image of ours stands with its digest: programs/, sign-in/ and rules/. A tag before the digest says nothing, so it goes. */
+const named = (name: string): RegExp => new RegExp(`(\\b(?:ghcr\\.io|store\\.pavedroads\\.internal)/pavedroads/${name})(?::[\\w.-]+)?@sha256:[0-9a-f]{64}`, 'g')
+export const withImages = (text: string, images: Thing[]): string => images.reduce((all, { name, digest }) => all.replace(named(name), `$1@${digest}`), text)
+
+/** One line for each shared file. A version stands there once, and none is taken away: what it signed may still run. */
+export const withBuild = (text: string, version: string): string =>
+  text.replace(/^(app|tool|repository): \[(.*)\]$/gm, (line, name: string, had: string) => (had.split(',').map(one => one.trim()).includes(version) ? line : `${name}: [${had.trim() ? `${had.trim()}, ` : ''}${version}]`))
+
+/** What the page of the yes says about it, and where a pull request follows. */
+export async function usersOf(pave: Pave, tool: string, version: string, images: Thing[]): Promise<Use[]> {
+  if (tool === 'workflows') return [{ repository: 'guardrails', says: `Apps and tools may build with ${version} once Security adds it to ${LIST} in guardrails. Pave opens that pull request` }]
+  const { files } = await pave.ours.main('clusters').catch(error => { if (error.status === 404 || error.status === 422) return { files: new Map<string, string>() }; throw error })
+  const run = images.filter(({ name }) => [...files].some(([path, text]) => /\.(ya?ml|json)$/.test(path) && named(name).test(text)))
+  return run.length > 0 ? [{ repository: 'clusters', says: `Our clusters run ${run.map(one => one.name).join(', ')}. Pave opens a pull request in clusters with the new digest` }] : []
+}
+/** The words for everybody else. */
+export const others = (tool: string): string => (tool === 'guardrails' ? 'The approval machine does not take it by itself. A person brings it in at its own console' : `Everybody who names a version of ${tool} gets a pull request from Dependabot`)
+
+function changeOf(pave: Pave, person: string, { tool, version, repository, images, because }: NewVersion): Change {
+  const text = [`${tool} ${version} is out. ${called(person)} asked for it, and its yes stands in ${because}.`], waits = 'the check of pave-approval'
+  if (repository === 'guardrails') return {
+    repository, title: `Let ${tool} ${version} count`, waits, text: [...text, 'From this merge on, what this version of the shared build signs or checks is ours. Please compare its commit with main first.'],
+    files: async main => ({ [LIST]: withBuild(await main(LIST) ?? '', version) }),
+  }
+  return {
+    repository, title: `Take ${tool} ${version}`, waits, text: [...text, ...images.map(({ name, digest }) => `- ${name}: ${digest}`)],
+    files: async main => {
+      const { files } = await pave.ours.main(repository), found: Record<string, string> = {}
+      for (const [path, old] of files) {
+        if (!/\.(ya?ml|json)$/.test(path) || withImages(old, images) === old) continue
+        const now = await main(path)
+        if (now !== undefined) found[path] = withImages(now, images)
+      }
+      return found
+    },
+  }
+}
+
+export const userSteps = (pave: Pave): Record<string, Handler> => ({
+  'take-version': async job => {
+    const turn = await bring(pave.github, job, changeOf(pave, job.row.person, job.input))
+    if ('done' in turn) job.say('pave', 'merged', turn.done)
+    return turn
+  },
+})
