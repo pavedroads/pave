@@ -47,6 +47,9 @@ test('A release and the way back, killed after each change: one request, one tag
   assert.equal(repo.releases[0]!.body.match(/^Went back: /gm)!.length, 1)
   const { number } = w.github.repo('deployments').pulls.find(pull => pull.title === 'Release refunds v1.1.0 to production')!
   assert.deepEqual(w.github.repo('deployments').issues.find(issue => issue.number === number)!.comments.map(comment => comment.body.split('\n')[0]), ['**refunds v1.1.0 is live**', '**refunds went back to v1.0.0**'], 'the team hears each thing once')
+  const shown = () => repo.deployments.filter(one => one.environment === 'production').map(one => `${one.description} ${one.statuses[0]?.state}`)
+  await w.until('GitHub shows what runs', () => shown()[0] === 'v1.0.0 success', undefined, 25)
+  assert.deepEqual(shown(), ['v1.0.0 success', 'v1.1.0 failure', 'v1.0.0 inactive'], 'the page of refunds shows each version once, and the one that runs on top')
   killed.push(...onTheWay)
   assert.ok(killed.length >= 20 && killed.some(change => change.startsWith('PATCH pave-release-refunds-production')), `killed ${killed.length} times: ${killed.join(', ')}`)
 })

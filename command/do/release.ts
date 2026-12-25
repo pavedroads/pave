@@ -12,6 +12,14 @@ type Releases = { next?: { version: string, says: string, record?: string, yes?:
 
 export async function promote(input: Input): Promise<Output> {
   const app = appName(input.args.app, 'pave release promote refunds')
+  if (input.flags['few-calls'] !== undefined) {
+    const reason = await need(input, 'reason', 'Why? Such as: a quiet Sunday')
+    return asked(input, `/v1/apps/${app}/go-on`, { reason }, {
+      again: `pave release status ${app}`,
+      now: said => said.asked?.length ? [`${listed(said.asked)} ${said.asked.length > 1 ? 'are' : 'is'} asked.`] : [],
+      done: () => [`${bold(app)} goes on with the calls it got. See how far it is: pave release status ${app}`],
+    })
+  }
   return asked(input, '/v1/releases', { app, ...(input.flags.reason ? { reason: input.flags.reason } : {}) }, {
     again: `pave release status ${app}`,
     now: (said: Accepted) => said.changes?.length ? [said.changes.join(', '), ...(said.asked?.length ? [`${listed(said.asked)} ${said.asked.length > 1 ? 'are' : 'is'} asked.`] : [])] : [],
@@ -32,6 +40,7 @@ export async function status(input: Input): Promise<Output> {
     lines: [
       ...(now ? [`${now.version} ${now.word === 'Latest' ? 'has every call' : `gets ${now.share} of 100 calls`}, since ${day(now.live)}`] : [`No customer has ${app} yet.`]),
       ...(next ? [`${next.version}: ${next.says}`] : []),
+      ...(next && /waits for calls|fewer than \d+ calls/.test(next.says) ? [`Too few call it? Another approver of your team can let it go on: pave release promote ${app} --few-calls`] : []),
       ...(next?.record ? [`Run record ${next.record}${next.yes ? `, decide at ${next.yes}` : ''}`, `Wait here: pave release status ${app} --wait`] : []),
     ],
     exit: next?.record ? 10 : 0,

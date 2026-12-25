@@ -203,6 +203,12 @@ export class StandInGitHub {
       hit[1]!.startsWith('heads/') ? this.move(repo, hit[1]!.slice(6), body.sha) : repo.refs.set(hit[1]!, body.sha)
       return ok({ ref: `refs/${hit[1]}`, object: { sha: body.sha } })
     }
+    if ((hit = on('/git/trees/(.+)')) && method === 'GET') { const commit = repo.commits.get(repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!); return commit ? ok({ sha: commit.sha, truncated: false, tree: [...commit.tree].map(([path, text]) => ({ path, mode: '100644', type: 'blob', sha: sha1(text) })) }) : no(404, 'Not Found') }
+    if (rest === '/dependabot/updates' && method === 'POST') {
+      if (!repo.commits.get(repo.refs.get('heads/main')!)?.tree.get('.github/dependabot.yml')?.includes(`package-ecosystem: ${body.package_ecosystem}`)) return no(422, "Dependabot version updates aren't configured for this repository.")
+      repo.events.push({ type: 'dependabot', payload: body, by })
+      return ok({ job_id: ++this.count, status: 'queued', package_ecosystem: body.package_ecosystem }, 201)
+    }
     if (rest === '/git/trees' && method === 'POST') {
       const base = repo.commits.get(body.base_tree)?.tree ?? repo.trees.get(body.base_tree)
       if (body.base_tree && !base) return no(404, 'Not Found')
@@ -360,7 +366,7 @@ const issueOf = (i: Issue) => ({ number: i.number, created_at: i.at, closed_at: 
 function rights(method: string, rest: string): string | undefined {
   if (/^\/pulls\/\d+\/merge$/.test(rest)) return 'contents'
   if (/^\/(check-runs|commits\/[^/]+\/check-runs)/.test(rest)) return 'checks'
-  if (/^\/(contents|git|releases|dispatches|commits|tarball)/.test(rest)) return 'contents'
+  if (/^\/(contents|git|releases|dispatches|commits|tarball|dependabot)/.test(rest)) return 'contents'
   if (rest.startsWith('/pulls')) return 'pull_requests'
   for (const right of ['issues', 'actions', 'attestations', 'deployments']) if (rest.startsWith(`/${right}`)) return right
 }
