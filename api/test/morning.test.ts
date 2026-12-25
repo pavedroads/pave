@@ -69,13 +69,13 @@ test('What is new in the next version, who wrote it and who read it, and no door
   // The yes is given on the approval page, so GitHub's own list of reviews stays empty.
   w.github.check('refunds', w.github.repo('refunds').refs.get('heads/more') ?? w.github.repo('refunds').refs.get('more')!, 'approval', 'neutral', APPROVAL.app, { output: { title: 'Rehearsal: Leila wrote it. Owen read the rest, Yuki read the line that opens api to partner/card-processor (reply).', summary: '' } })
   w.github.commit('refunds', { a: '1' }, `Send money back in two parts (#${pull.number})\n\nMore about it`)
-  const cell = cellOf({ app: readApp(file), environment: 'production', version: 'v1.0.0', image: image('a'), record: 'R-1', versions: { api: '3.1.0' } }), body = (letter: string, commit: string) => `The change\n\nImage: ${image(letter)}\nCommit: ${commit}\n`
+  const cell = cellOf({ app: readApp(file), environment: 'production', version: 'v1.0.0', image: image('a'), record: 'R-1', versions: { api: '3.1.0' } }), body = (letter: string, commit: string) => `The change (#1; Rehearsal: Leila wrote it. Owen read the rest, Yuki read the line that opens api to partner/card-processor (reply).)\n\nImage: ${image(letter)}\nCommit: ${commit}\n`
   w.github.commit('deployments', { 'apps/refunds/production.yaml': cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', 'production')
   const release = (id: number, version: string, letter: string, commit: string, draft: boolean) => ({ id, tag_name: version, name: version, body: `${body(letter, commit)}${draft ? '' : 'Run record: R-1\n'}`, draft, prerelease: false, target_commitish: 'main', published_at: draft ? null : '2026-12-20T10:00:00Z' })
   w.github.repo('refunds').releases.push(release(2, 'v1.1.0', 'b', w.github.main('refunds').sha, true) as any, release(1, 'v1.0.0', 'a', old, false) as any)
   const program = await w.start(), { next, versions } = await get(program, '/v1/apps/refunds/releases')
   assert.deepEqual(next.changes, [{ what: 'Send money back in two parts', wrote: 'Leila Haddad (rehearsal)', read: 'Owen Price (rehearsal), Yuki Tanaka (rehearsal)', change: `https://github.com/pavedroads/refunds/pull/${pull.number}` }])
-  assert.deepEqual([versions[0].version, versions[0].word, versions[0].read], ['v1.0.0', 'Latest', undefined])
+  assert.deepEqual([versions[0].version, versions[0].word, versions[0].what, versions[0].read], ['v1.0.0', 'Latest', 'The change', undefined], 'the title alone: who read it has a place of its own')
 
   const { sql } = program.pave.records, waits = 'a yes from Sofia Marques or Yuki Tanaka'
   // Who wrote it comes from the changes. The accounts in the run record count only when nobody knows a change.
