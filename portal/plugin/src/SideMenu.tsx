@@ -15,7 +15,8 @@ import TeamIcon from '@material-ui/icons/People'
 import SearchIcon from '@material-ui/icons/Search'
 import SettingsIcon from '@material-ui/icons/Settings'
 
-const theirs = ['page:home', 'page:catalog', 'page:platform-engineer-core/platform-overview']
+// OpenRiti's page Platform draws each part of each app at once, too small to read. Who calls whom stands on the map, so the menu goes without it. Its address: /platform-overview
+const theirs = ['page:home', 'page:catalog']
 
 // For whoever uses the keyboard. The menu is on each page, so its rule counts for each page, also for OpenRiti's own.
 const useStyles = makeStyles(theme => ({
@@ -27,7 +28,7 @@ const useStyles = makeStyles(theme => ({
   },
 }))
 
-/** The first stop of the Tab key: past the ten words of the menu, straight to the page. */
+/** The first stop of the Tab key: past the words of the menu, straight to the page. */
 function PastTheMenu() {
   const go = () => {
     const page = document.querySelector<HTMLElement>('article') ?? document.querySelector<HTMLElement>('main')
@@ -39,7 +40,7 @@ function PastTheMenu() {
 
 export function SideMenu({ navItems }: NavContentComponentProps) {
   const identity = useApi(identityApiRef)
-  const [home, catalog, platform] = theirs.map(id => navItems.take(id))
+  const [home, catalog] = theirs.map(id => navItems.take(id))
   const item = (page: typeof home) => page && <SidebarItem icon={() => page.icon} to={page.href} text={page.title} />
   const leave = async () => {
     await identity.signOut()
@@ -57,7 +58,6 @@ export function SideMenu({ navItems }: NavContentComponentProps) {
         <SidebarItem icon={MapIcon} to="/map" text="Map" />
         <SidebarItem icon={TeamIcon} to="/teams" text="Teams" />
         <SidebarItem icon={ImagesIcon} to="/images" text="Images" />
-        {item(platform)}
         <SidebarItem icon={CreateIcon} to="/create" text="Create" />
       </SidebarGroup>
       <SidebarSpace />
