@@ -28,6 +28,20 @@ test('Leila sets a key for staging', async t => {
   assert.ok(!everything.includes(value), 'the value is nowhere to be seen')
 })
 
+// refunds has the key of the card processor in two components. With only one of them set, the first signed answer got 401.
+test('Two components name the same key: after the first one Leila reads that the other one still needs it', async t => {
+  const { it, pave, write } = await platform(t)
+  letterbox(write, 'staging')
+  await pave('login')
+  const both = (places: object) => { it.says['GET /v1/secrets'] = () => ({ status: 200, body: { secrets: [{ component: 'api', name: 'CARD_PROCESSOR_KEY', places: {} }, { component: 'sender', name: 'CARD_PROCESSOR_KEY', places }] } }) }
+  both({ production: '2026-12-25T05:41:00Z' })
+  const ran = await pave('secret set refunds/CARD_PROCESSOR_KEY --env staging --component api --wait', { input: 'a made-up value\n' })
+  assert.equal(ran.exit, 0, ran.err)
+  assert.match(ran.out, /refunds\/api gets it at its next start\.\nsender names CARD_PROCESSOR_KEY too, and has no value for it in staging yet\. Is it the same key\? Then give it there as well:\n {2}pave secret set refunds\/CARD_PROCESSOR_KEY --env staging --component sender < key\.pem$/)
+  both({ staging: '2026-12-25T05:41:00Z' })
+  assert.match((await pave('secret set refunds/CARD_PROCESSOR_KEY --env staging --component api', { input: 'a made-up value\n' })).out, /sender names CARD_PROCESSOR_KEY too, and keeps the value that it has\. Is it the same key\?/)
+})
+
 test('A name app.yaml does not know', async t => {
   const { it, pave, write } = await platform(t)
   letterbox(write, 'staging')
