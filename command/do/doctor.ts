@@ -6,6 +6,7 @@ import { addressOf, github, isHere } from '../address.ts'
 import { appFolder, readApp, type App } from '../app-file.ts'
 import type { Output } from '../commands.ts'
 import { send, Silent } from '../http.ts'
+import { javaHome } from '../run/program.ts'
 import { bold, clock, columns, green, red, yellow } from '../say.ts'
 import { signedIn } from '../sign-in.ts'
 import { commit, version } from '../version.ts'
@@ -75,7 +76,7 @@ function theTools(): Finding[] {
   }
   if (has('pom.xml')) {
     const wanted = Number(/<(?:maven\.compiler\.release|java\.version)>(\d+)</.exec(text('pom.xml'))?.[1] ?? 25)
-    found.push(tool('Java', wanted, versionOf('java', '--version'), 'https://adoptium.net', 'this app'), tool('Maven', 3, versionOf('mvn', '--version'), 'https://maven.apache.org/download.cgi', 'this app'))
+    found.push(tool('Java', wanted, versionOf(javaHome('java'), '--version'), 'https://adoptium.net', 'this app'), tool('Maven', 3, versionOf('mvn', '--version'), 'https://maven.apache.org/download.cgi', 'this app'))
   }
   let app: App | undefined
   try { app = readApp(text('app.yaml')) } catch { /* pave app check names the line */ }

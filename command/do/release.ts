@@ -41,7 +41,7 @@ export async function status(input: Input): Promise<Output> {
 export async function list(input: Input): Promise<Output> {
   const app = appName(input.args.app, 'pave release list refunds')
   const said = await get<Releases>(`/v1/apps/${app}/releases`)
-  const rows = said.versions.map(v => [bold(v.version), v.word, day(v.live), v.what, dim(`${v.record}${v.back ? `, taken back by ${v.back.by}` : v.agreed ? `, ${v.agreed} said yes` : ''}`)])
+  const rows = said.versions.map(v => [bold(v.version), v.word, day(v.live), v.what, dim(`${v.record}${v.back ? `, went back ${day(v.back.at)}${v.back.incident ? `, ${v.back.incident}` : ''}` : v.agreed ? `, ${v.agreed} said yes` : ''}`)])
   return { body: said, lines: rows.length ? columns(rows) : [`No version of ${app} went to customers yet.`] }
 }
 
