@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { alarm } from './clock.ts'
 import { costLine, mayCreate, newApp } from './create.ts'
-import { readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
+import { numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
 import { whoSaysYes } from './halt.ts'
 import { mayStart, missed, target, whereBack } from './orders.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
@@ -33,9 +33,14 @@ function mine({ org, who }: Call, team: string, what: string, also: { onCall?: b
   const names = approversOf(org, team).map(firstName)
   throw notYou(`${what} belongs to ${called(team)}. An engineer or an approver of that team can do it${also.onCall ? ', or whoever is on call' : ''}`, { owner: team, ...(names.length ? { ask: list(names, 'or') } : {}) })
 }
-/** In production the second factor has to be fresh. */
-function fresh(call: Call): void {
-  if (Date.now() - call.signedInAt > 5 * 60_000) throw new No(401, 'This changes production. Show your second factor again, then it happens', '/no/sign-in-again/', { again: true })
+/** What changes production wants the second factor once more, after the ask: the first try with this key is noted, and the same ask counts with a younger sign-in. */
+async function again({ pave, who, key, request, signedInAt, plan }: Call): Promise<void> {
+  if (plan) return
+  const source = `asked:${who.name}:${key}`, [first] = await pave.records.sql<{ mark: string; at: Date }[]>`select mark, at from seen where source = ${source}`
+  if (first && first.mark !== request) throw new OtherAsk('This key was used for another ask. Take a new one')
+  if (first && signedInAt + 1000 > first.at.getTime()) return                                  // the sign-in counts whole seconds
+  if (!first) await pave.records.sql`insert into seen (source, mark, at) values (${source}, ${request}, ${new Date(Date.now())}) on conflict (source) do nothing`
+  throw new No(401, 'This changes production. Show your second factor once more, then it happens', '/no/sign-in-again/', { again: true })
 }
 
 type About = Omit<NewAsk, 'caller' | 'key' | 'person'> & {
@@ -59,10 +64,12 @@ async function answered(pave: Pave, record: string, { usually, yes, more, done, 
   await Promise.race([pave.steps.go(record), new Promise(later => setTimeout(later, 4_000).unref())])
   const row = (await pave.records.row(record))!, waits = await pave.steps.waitsFor(record)
   const page = yes && row.state === 'open' ? pave.yesPage(record) : pave.page(record)
-  if (row.state === 'refused' || row.state === 'failed') throw new No(422, String((await pave.records.entries(record)).at(-1)?.data.text ?? 'It did not work'), '/no/refused/', { record })
+  if (row.state === 'refused' || row.state === 'failed') throw new No(422, String((await pave.records.entries(record)).at(-1)?.data.text ?? 'It did not work'), pave.page(record), { record })
   if (waits?.failing) throw new No(503, `${waits.for}. It is not you`, '/no/our-turn/', { ...(done ? { done } : {}), ...(notYet ? { notYet } : {}), record })
   return { status: 202, body: { record, page, waitsFor: waits?.for ?? '', usually, ...(joined ? { message: row.state === 'open' ? `${record} goes on by itself.${waits?.for ? ` Waiting for ${waits.for}.` : ''} It is not you` : `${record} has its end: ${row.state}` } : {}), ...more } }
 }
+/** What somebody gives as the reason stands in the record, and nowhere else. */
+const why = (body: any): string | undefined => (body.reason === undefined ? undefined : sentence(body.reason, 'why'))
 const steps = (...names: string[]) => (input: Record<string, any> = {}): Plan => names.map(name => ({ name, input }))
 
 async function createApp(call: Call): Promise<Answer> {
@@ -72,7 +79,7 @@ async function createApp(call: Call): Promise<Answer> {
   if (open && sorted(open.data) !== sorted(app)) throw new No(409, `${app.name} is on its way already, with other answers: ${open.record}`, '/no/already-under-way/', { owner: called(open.person), record: open.record })
   const { pounds } = open ? { pounds: 0 } : await mayCreate(pave, org, app)
   return begin(call, {
-    ask: 'create', app: app.name, team, what: app, reason: app.purpose, steps: steps('owner-line', 'repository', 'first-files', 'first-version')(app), usually: '10 minutes', done: 'name, budget', notYet: 'the repository',
+    ask: 'create', app: app.name, team, what: app, reason: why(call.body) ?? app.purpose, steps: steps('owner-line', 'repository', 'first-files', 'first-version')(app), usually: '10 minutes', done: 'name, budget', notYet: 'the repository',
     would: [`repository pavedroads/${app.name}`, `owner ${team} (approvers: ${list(approversOf(org, team).map(firstName))})`, `starter code in ${app.language === 'node' ? 'Node' : 'Java'}, with one component ${app.type}`, `runs at http://${app.name}.development.${pave.settings.base}`, costLine(pounds)],
     more: { address: `http://${app.name}.development.${pave.settings.base}` },
   })
@@ -85,7 +92,7 @@ const orderCall = (what: 'pause' | 'resume' | 'start' | 'stop') => async (call: 
   const stops = what === 'pause' || what === 'stop', part: string | undefined = body.component === undefined ? undefined : String(body.component)
   mine(call, team, app, { onCall: true, security: stops || who.security })
   const { stand, cell } = await target(pave, app, environment, part), reason = body.reason === undefined && !stops ? undefined : sentence(body.reason, 'why')
-  if (environment === 'production') fresh(call)
+  if (environment === 'production') await again(call)
   const thing = part ? `${app}/${part}` : app, isJob = !!part && stand.wish.release.parts[part]?.kind === 'job'
   if (what === 'start' && isJob && !stand.wish.paused.includes(part!) && !stand.state?.paused.includes(part!)) {
     const last = stand.state?.runs[part!], extra = environment === 'production' && !await missed(pave, app, environment, part!, cell?.components[part!]?.schedule)
@@ -108,7 +115,7 @@ async function rollback(call: Call): Promise<Answer> {
   const { pave, org, body } = call, [app = ''] = call.params, team = teamOf(org, app)
   mine(call, team, app, { onCall: true })
   const reason = sentence(body.reason, 'why, such as INC-209'), { stand } = await target(pave, app, 'production'), { from, to } = await whereBack(pave, app, stand, body.version)
-  fresh(call)
+  await again(call)
   const input = { do: 'rollback', environment: 'production', from, to: { version: to.version, image: to.image, record: to.record } }
   return begin(call, {
     ask: 'rollback', app, team, reason, what: { from, to: to.version }, steps: steps('order', 'calls-back', 'git-back', 'pages')(input), usually: 'under 5 minutes', more: { from, to: to.version }, done: 'your ask is written down', notYet: 'the calls',
@@ -127,8 +134,8 @@ async function promote(call: Call): Promise<Answer> {
   }
   const one = await candidate(pave, org, app), waits = isPractice(app) ? 'the check of pave-approval' : whoSaysYes(org, team, who.name), plan = planOf(org, app, team, who.name, one)
   return begin(call, {
-    ask: 'release', app, team, what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: '53 minutes after the yes', would: plan,
-    steps: steps('freeze', 'production', 'publish', 'calls', 'latest')({ image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
+    ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: '53 minutes after the yes', would: plan,
+    steps: steps('look-once-more', 'freeze', 'production', 'publish', 'calls', 'latest')({ again: one.again, image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
     more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : [])], asked: approversOf(org, team).filter(name => name !== who.name).map(firstName) },
   })
 }
@@ -139,7 +146,7 @@ async function goOn(call: Call): Promise<Answer> {
   const { stand } = await target(pave, app, 'production')
   if (!['ten', 'fifty'].includes(stand.state?.step ?? '')) throw limit(`No release of ${app} waits for calls`, '/no/not-found/')
   const waits = whoSaysYes(org, team, who.name)
-  return begin(call, { ask: 'go-on', app, team, what: { version: stand.state!.next?.version }, steps: steps('yes', 'order', 'heard')({ do: 'go-on', environment: 'production', waits, kind: 'go-on' }), usually: 'as long as the yes takes', yes: true, would: [`${stand.state!.next?.version} goes on with few calls`, `needs ${waits}`] })
+  return begin(call, { ask: 'go-on', app, team, reason: why(call.body), what: { version: stand.state!.next?.version }, steps: steps('yes', 'order', 'heard')({ do: 'go-on', environment: 'production', waits, kind: 'go-on' }), usually: 'as long as the yes takes', yes: true, would: [`${stand.state!.next?.version} goes on with few calls`, `needs ${waits}`] })
 }
 
 async function retire(call: Call): Promise<Answer> {
@@ -147,16 +154,16 @@ async function retire(call: Call): Promise<Answer> {
   mine(call, team, app)
   const lost = await wouldBeLost(pave, app), callers = await stillCalled(pave, app), names = approversOf(org, team).filter(name => name !== who.name).map(firstName)
   if (callers.length) throw limit(`Not yet: ${list(callers)} still ${callers.length > 1 ? 'call' : 'calls'} it. Remove that line, then ask again. ${list(names, 'or')} has to agree. ${lost.filter(line => line.startsWith('the data')).map(line => line.replace(/^the data in \S+/, 'The data')).join('. ') || 'It keeps no data'}`, '/no/still-called/', { ask: list(callers) })
-  const practice = isPractice(app), waits = whoSaysYes(org, team, who.name)
-  return begin(call, { ask: 'retire', app, team, what: {}, steps: steps(...(practice ? [] : ['yes']), 'close', 'cells-out', 'retired-line')({ waits, kind: 'retire', text: lost.join('. ') }), usually: '10 minutes after the yes', yes: !practice, would: [...lost, ...(practice ? [] : [`needs ${waits}`])], more: { lost } })
+  const practice = isPractice(app), waits = practice ? 'the check of pave-approval' : whoSaysYes(org, team, who.name)
+  return begin(call, { ask: 'retire', app, team, reason: why(call.body), what: {}, steps: steps(...(practice ? [] : ['yes']), 'close', 'cells-out', 'retired-line')({ waits, kind: 'retire', text: lost.join('. ') }), usually: '10 minutes after the yes', yes: !practice, would: [...lost, ...(practice ? [] : [`needs ${waits}`])], more: { lost } })
 }
 
 async function move(call: Call): Promise<Answer> {
-  const { org } = call, [app = ''] = call.params, from = teamOf(org, app), to = nameOfTeam(org, call.body.to ?? call.body.team)
+  const { org } = call, [app = ''] = call.params, from = teamOf(org, app), to = nameOfTeam(org, call.body.team)
   mine(call, from, app)
   if (to === from) throw wrong(`${app} belongs to ${called(to)} already`)
   const waits = `a yes from an approver of ${called(from)} and one of ${called(to)}`
-  return begin(call, { ask: 'move', app, team: from, what: { from, to }, steps: steps('move')({ from, to, waits }), usually: 'as long as the two yeses take', yes: true, would: [`${app} goes from ${called(from)} to ${called(to)}`, 'rights, alarms and costs follow', `needs ${waits}`] })
+  return begin(call, { ask: 'move', app, team: from, reason: why(call.body), what: { from, to }, steps: steps('move')({ from, to, waits }), usually: 'as long as the two yeses take', yes: true, would: [`${app} goes from ${called(from)} to ${called(to)}`, 'rights, alarms and costs follow', `needs ${waits}`] })
 }
 
 async function partner(call: Call): Promise<Answer> {
@@ -165,24 +172,26 @@ async function partner(call: Call): Promise<Answer> {
   const there = (await pave.guardrails()).files.has(`partners/${ask.partner}.yaml`)
   if (!there && (!ask.purpose || !ask.addresses)) throw wrong(`${ask.partner} is new. Say what it does for us, and its address in each environment`, '/paths/connect-a-partner/')
   const waits = `a yes from Security and from ${whoSaysYes(org, team, call.who.name).replace('a yes from ', '')}`
-  return begin(call, { prefix: 'P', ask: 'partner', app: ask.app, team, what: ask, steps: steps('partner')({ ...ask, waits }), usually: '1 working day', yes: true, would: [`${ask.app} may call ${ask.partner} until ${ask.ends}`, `${list(ask.sends)} leaves us`, `needs ${waits}`] })
+  return begin(call, { prefix: 'P', ask: 'partner', app: ask.app, team, reason: why(call.body), what: ask, steps: steps('partner')({ ...ask, waits }), usually: '1 working day', yes: true, would: [`${ask.app} may call ${ask.partner} until ${ask.ends}`, `${list(ask.sends)} leaves us`, `needs ${waits}`] })
 }
 async function exception(call: Call): Promise<Answer> {
   const { org } = call, ask = readException(call.body), team = teamOf(org, ask.app), waits = 'a yes from Security'
   mine(call, team, ask.app)
-  return begin(call, { prefix: 'E', ask: 'exception', app: ask.app, team, what: ask, steps: steps('exception')({ ...ask, waits }), usually: '1 working day', yes: true, would: [`${ask.rule} waits for ${ask.app} until ${ask.ends}`, `needs ${waits}`] })
+  return begin(call, { prefix: 'E', ask: 'exception', app: ask.app, team, reason: ask.reason, what: ask, steps: steps('exception', ...(ask.rule === 'SEC-04' ? ['look-again'] : []))({ ...ask, waits }), usually: '1 working day', yes: true, would: [`${ask.rule} waits for ${ask.app} until ${ask.ends}`, `needs ${waits}`] })
 }
 async function team(call: Call): Promise<Answer> {
   const { org, who } = call, ask = readTeam(org, call.body, who.name), waits = 'a yes from Security', invented = !!org.people.get(who.name)?.invented
-  return begin(call, { ask: 'team', team: ask.name, what: ask, steps: steps('team')({ ...ask, waits, invented }), usually: '1 working day', yes: true, would: [`the team ${ask.name}, with ${list(Object.keys(ask.members).map(called))}`, `a wiki at team-${ask.name}`, `a budget of ${ask.budget}`, `needs ${waits}`] })
+  return begin(call, { ask: 'team', team: ask.name, reason: why(call.body), what: ask, steps: steps('team')({ ...ask, waits, invented }), usually: '1 working day', yes: true, would: [`the team ${ask.name}, with ${list(Object.keys(ask.members).map(called))}`, `a wiki at team-${ask.name}`, `a budget of ${ask.budget}`, `needs ${waits}`] })
 }
 async function people(call: Call): Promise<Answer> {
-  const { org, who } = call, team = nameOfTeam(org, call.params[0]), ask = readMember(org, team, call.body), self = ask.person === who.name
+  const { pave, org, who } = call, team = nameOfTeam(org, call.params[0]), ask = readMember(org, team, call.body), self = ask.person === who.name
   if (!(self && ask.away !== undefined && ask.role === undefined)) mine(call, team, called(team))
+  const number = ask.role && !ask.to ? await numberFor(pave, org, ask.person, who.name) : undefined
+  if (number) ask.number = number
   // As `teamFile` in guardrails/approval/table.ts has it: a new account and another role are for Security alone, everything else for the team.
-  const waits = self && ask.away !== undefined ? 'the check of pave-approval' : ask.role ? 'a yes from Security' : whoSaysYes(org, team, who.name)
-  const what = ask.leaves ? 'leaves' : ask.away ? `is away until ${ask.away} in` : ask.role ? `becomes ${ask.role} in` : 'is back in'
-  return begin(call, { ask: 'person', team, what: ask, steps: steps('person')({ ...ask, waits }), usually: 'as long as the yes takes', yes: true, would: [`${called(ask.person)} ${what} ${called(team)}`, `needs ${waits}`] })
+  const waits = self && ask.away !== undefined ? 'the check of pave-approval' : ask.to ? `a yes from an approver of ${called(team)} and one of ${called(ask.to)}` : ask.role ? 'a yes from Security' : whoSaysYes(org, team, who.name)
+  const what = ask.leaves ? 'leaves us, and' : ask.to ? `goes to ${called(ask.to)} from` : ask.away ? `is away until ${ask.away} in` : ask.role ? `becomes ${ask.role} in` : 'is back in'
+  return begin(call, { ask: 'person', team, reason: why(call.body), what: ask, steps: steps('person')({ ...ask, waits }), usually: 'as long as the yes takes', yes: true, would: [`${called(ask.person)} ${what} ${called(team)}`, ...(number ? [`the account ${ask.person} has the number ${number} at GitHub, and only this one can sign in`] : []), `needs ${waits}`] })
 }
 
 async function secret(call: Call): Promise<Answer> {
@@ -194,7 +203,7 @@ async function secret(call: Call): Promise<Answer> {
   const { sealed, ...open } = ask, what = { ...open, sealed: seal }
   const text = `${called(who.name)} sets ${ask.name} of ${app}/${ask.component} in ${ask.environment}. The number of the seal is ${numberOf(seal)}`
   return begin(call, {
-    ask: 'secret', app, team, what, steps: steps(...(live ? ['yes'] : []), 'letter')({ environment: ask.environment, waits, kind: 'secret', text }),
+    ask: 'secret', app, team, reason: why(call.body), what, steps: steps(...(live ? ['yes'] : []), 'letter')({ environment: ask.environment, waits, kind: 'secret', text }),
     // The sealed text never goes into the record. It lies in the box, and is gone once the letterbox took it.
     also: (sql, record) => sql`insert into letters ${sql({ record, environment: ask.environment, app, component: ask.component, name: ask.name, sealed, digest: seal })}`,
     usually: live ? 'as long as the yes takes' : '1 minute', yes: live, more: { seal: numberOf(seal) }, would: [`${thing} gets a new value in ${ask.environment}`, `the number of the seal is ${numberOf(seal)}`, ...(live ? [`needs ${waits}`] : [])],
@@ -230,8 +239,8 @@ async function orders({ pave, body }: Call): Promise<Answer> {
   if (typeof body.paper !== 'string' || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(body.paper)) throw wrong('A paper is one signed line')
   const id = createHash('sha256').update(body.paper).digest('hex').slice(0, 32)
   await pave.records.sql`insert into seen (source, mark, at) values (${`paper:${id}`}, ${body.paper}, ${new Date(Date.now())}) on conflict (source) do nothing`
-  const carried = await carry(pave).then(() => true, () => false)                               // the loop tries again
-  return { status: carried ? 200 : 202, body: { paper: id, carried } }
+  await carry(pave).catch(() => {})                                                              // the loop tries again
+  return { status: 202, body: { paper: id } }
 }
 
 async function yes(call: Call): Promise<Answer> {

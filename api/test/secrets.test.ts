@@ -20,7 +20,7 @@ const kept = async (w: World) => { const sql = postgres(w.parts.database, { max:
 test('Leila sets a key for staging: the letterbox gets it sealed, and nobody can read it again', async t => {
   const { w, program, set, box } = await scene(t), value = sealed(), said = await set('leila-haddad', { sealed: value })
   assert.deepEqual([said.status, said.body.waitsFor], [202, 'the letterbox in staging'], JSON.stringify(said.body))
-  assert.match(said.body.seal, /^[0-9a-f]{4}( [0-9a-f]{4}){3}$/)
+  assert.match(said.body.seal, /^[0-9a-f]{16}$/)
   assert.deepEqual(await box(), [{ record: said.body.record, app: 'refunds', component: 'api', name: 'CARD_PROCESSOR_KEY', sealed: value }])
   assert.deepEqual(await box('development'), [], 'another environment sees nothing')
   assert.equal((await w.call(program, 'letterbox-staging', 'POST', `/v1/letters/${said.body.record}`, { done: true })).status, 200)
@@ -34,9 +34,9 @@ test('Leila sets a key for staging: the letterbox gets it sealed, and nobody can
 test('A name app.yaml does not know, a value that is not sealed, somebody else, and nothing is kept', async t => {
   const { w, program, set } = await scene(t), says = async (who: string, body: object) => { const { status, body: { message } } = await set(who, body); return [status, message] }
   assert.deepEqual(await says('leila-haddad', { name: 'CARD_KEY' }), [400, 'refunds has no secret called CARD_KEY. Did you mean CARD_PROCESSOR_KEY?'])
-  assert.deepEqual(await says('leila-haddad', { component: 'sender' }), [400, 'CARD_PROCESSOR_KEY belongs to api, not to sender'])
+  assert.deepEqual(await says('leila-haddad', { component: 'sender' }), [400, 'CARD_PROCESSOR_KEY belongs to api, not to sender.'])
   assert.match(String((await says('leila-haddad', { value: 'hunter2', sealed: undefined }))[1]), /Never send the value/)
-  assert.match(String((await says('leila-haddad', { sealed: 'hunter2' }))[1]), /not a sealed value/)
+  assert.match(String((await says('leila-haddad', { sealed: 'hunter2' }))[1]), /no sealed value/)
   assert.equal((await says('ravi-shah', {}))[0], 403)
   assert.equal((await w.call(program, 'leila-haddad', 'GET', '/v1/letters')).status, 403)
   assert.equal((await kept(w)).includes('hunter2'), false)

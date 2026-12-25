@@ -21,6 +21,8 @@ export const GOLDEN: Record<string, string> = {
   'start/node/types/api/src/main.ts': "console.log('starter-app answers')\n", 'start/node/types/worker/src/main.ts': "console.log('starter-app works')\n",
 }
 export const GUARDRAILS: Record<string, string> = {
+  'rules/sec-01.yaml': 'apiVersion: pavedroads.dev/v1\nkind: Rule\nname: sec-01\nowner: security\nsays: Only images that carry our signature\n',
+  'rules/sec-04.yaml': 'apiVersion: pavedroads.dev/v1\nkind: Rule\nname: sec-04\nowner: security\nsays: No serious flaw past its limit\n',
   'build-versions.yaml': 'app: [v1.0.0]\ntool: [v1.0.0]\nrepository: [v1.0.0]\n', 'blocked.yaml': '[]\n',
   'partners/card-processor.yaml': "apiVersion: pavedroads.dev/v1\nkind: Partner\nname: card-processor\nowner: security\npurpose: Takes card payments, and sends money back\naddresses:\n  staging: [test.cards.example]\n  production: [api.cards.example]\nopenTo:\n  payments:\n    sends: [amount, token]\n    ends: 2027-12-24\n    record: P-3\n",
 }

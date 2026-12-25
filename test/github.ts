@@ -26,6 +26,8 @@ export class StandInGitHub {
   readonly apps = new Map<number, App>()
   readonly tokens = new Map<string, Given>()
   readonly asked: { method: string; path: string; status: number; app?: string }[] = []
+  /** Accounts and their numbers, as `GET /users/{name}` tells them. */
+  readonly accounts = new Map<string, number>([['a-real-account', 12345678]])
   url = ''
   /** 'off': nobody answers. 'broken': 502 to everything. 'limit': asked too often. */
   mood: 'well' | 'off' | 'broken' | 'limit' = 'well'
@@ -153,6 +155,8 @@ export class StandInGitHub {
 
     const given = this.tokens.get(word)
     if (word && (!given || given.until < Date.now())) return no(401, 'Bad credentials')
+    const login = /^\/users\/([^/]+)$/.exec(path)?.[1]?.toLowerCase()
+    if (login && ask.method === 'GET') return this.accounts.has(login) ? ok({ login, id: this.accounts.get(login), type: 'User' }) : no(404, 'Not Found')
     const [, name = '', rest = ''] = /^\/repos\/pavedroads\/([^/]+)(.*)$/.exec(path) ?? [], repo = this.repos.get(name)
     if (!repo || (given && given.repository !== name)) return no(404, 'Not Found')
     const method = ask.method!, may = (right: string, level = method === 'GET' ? 'read' : 'write') => method === 'GET' || given?.may[right] === 'write' || (level === 'read' && given?.may[right] === 'read')
@@ -170,7 +174,7 @@ export class StandInGitHub {
     let hit: RegExpExecArray | null
 
     if ((hit = on('/tarball/(.+)'))) { const commit = repo.commits.get(repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!); return commit ? ok(tar(`pavedroads-${name}-${commit.sha.slice(0, 7)}`, commit.tree)) : no(404, 'Not Found') }
-    if (rest === '' && method === 'GET') return ok({ id: repo.id, name, full_name: `pavedroads/${name}`, default_branch: 'main', private: false, fork: false })
+    if (rest === '' && method === 'GET') return ok({ id: repo.id, name, full_name: `pavedroads/${name}`, default_branch: 'main', private: false, fork: false, created_at: '2026-12-01T08:00:00Z' })
     if (rest === '/dispatches') { if (Object.keys(body.client_payload ?? {}).length > 10) return no(422, 'No more than 10 properties are allowed'); repo.events.push({ type: body.event_type, payload: body.client_payload ?? {}, by }); return ok(undefined, 204) }
 
     // Git
@@ -270,7 +274,9 @@ export class StandInGitHub {
     if ((hit = on('/releases/(\\d+)'))) {
       const release = repo.releases.find(r => r.id === Number(hit![1]))
       if (!release) return no(404, 'Not Found')
-      if (method === 'PATCH') { Object.assign(release, body); if (!release.draft && !release.published_at) { release.published_at = now(); if (!repo.refs.has(`tags/${release.tag_name}`)) repo.refs.set(`tags/${release.tag_name}`, repo.refs.get(`heads/${release.target_commitish}`) ?? release.target_commitish) } }
+      if (method === 'PATCH') {
+        if (release.draft && body.tag_name === undefined) release.tag_name = `untagged-${sha1(String(release.id)).slice(0, 20)}`          // seen at GitHub: a draft that is changed without its tag forgets it
+        Object.assign(release, body); if (!release.draft && !release.published_at) { release.published_at = now(); if (!repo.refs.has(`tags/${release.tag_name}`)) repo.refs.set(`tags/${release.tag_name}`, repo.refs.get(`heads/${release.target_commitish}`) ?? release.target_commitish) } }
       return ok(release)
     }
     if ((hit = on('/issues/(\\d+)/comments'))) {

@@ -10,6 +10,7 @@ import type { Take } from './news.ts'
 import { cellPath, type Pave } from './pave.ts'
 import { BUILD_RECORD, PARTS_LIST, READY, besideImage, workflow } from './proofs.ts'
 import { called } from './rights.ts'
+import { saidOf } from './porthos.ts'
 import { End, type Handler, type Job, type Turn } from './steps.ts'
 
 const MINUTE = 60_000
@@ -32,7 +33,7 @@ export async function versions(pave: Pave, app: string): Promise<Draft[]> {
   const all = await pave.github.with(app, { contents: 'write' }).all('/releases?per_page=100'), word = (body: string, name: string, form: string) => new RegExp(`^${name}: ${form}\\s*$`, 'm').exec(body)?.[1]
   return all.map(one => {
     const body = one.body ?? ''
-    return { id: one.id, version: one.tag_name, image: word(body, 'Image', '\\S+@(sha256:[0-9a-f]{64})'), commit: word(body, 'Commit', '([0-9a-f]{40})'), record: word(body, 'Run record', '([A-Z]+-\\d+)'), draft: one.draft, pre: one.prerelease, body, page: one.html_url, at: one.published_at ?? undefined }
+    return { id: one.id, version: /^untagged-/.test(one.tag_name) ? one.name : one.tag_name, image: word(body, 'Image', '\\S+@(sha256:[0-9a-f]{64})'), commit: word(body, 'Commit', '([0-9a-f]{40})'), record: word(body, 'Run record', '([A-Z]+-\\d+)'), draft: one.draft, pre: one.prerelease, body, page: one.html_url, at: one.published_at ?? undefined }
   })
 }
 
@@ -51,16 +52,26 @@ export async function registry<T>(ask: () => Promise<T>): Promise<T> {
   }
 }
 
-/** The yes from Porthos for this image, when there is one that still counts. */
-export async function readyOf(pave: Pave, app: string, image: string): Promise<{ until: string; exceptions: string[] } | undefined> {
-  const said = await pave.github.with('porthos', { attestations: 'read' }).get(`/attestations/${image}?per_page=30`), bundles = (said?.attestations ?? []).map((one: any) => one.bundle).filter(Boolean)
+export type Ready = { until: string; exceptions: string[] }
+const until = (bundle: any): string => { try { return (bundle.predicate ?? JSON.parse(Buffer.from(bundle.dsseEnvelope.payload, 'base64').toString()).predicate).until ?? '' } catch { return '' } }
+/** The yes from Porthos that lasts longest, also when it has ended. It looks at an image again and again, and only a yes with its own signature counts. */
+export async function lastReady(pave: Pave, app: string, image: string): Promise<Ready | undefined> {
+  const said = await pave.github.with('porthos', { attestations: 'read' }).get(`/attestations/${image}?per_page=100&predicate_type=${encodeURIComponent(READY)}`), bundles = (said?.attestations ?? []).map((one: any) => one.bundle).filter(Boolean)
   if (bundles.length === 0) return undefined
   const what = await registry(() => pave.registry.document(`pavedroads/${app}`, image))
-  try {
-    const { predicate } = await pave.proofs(what, bundles, { type: READY, signers: [workflow('porthos', 'look.yml', 'main')], repository: 'porthos', branch: 'main' })
-    return Date.parse(predicate.until) > Date.now() ? { until: predicate.until, exceptions: predicate.exceptions ?? [] } : undefined
-  } catch (error: any) { if (error.status === 422) return undefined; throw error }
+  for (const bundle of bundles.sort((a: any, b: any) => (until(a) < until(b) ? 1 : -1))) {
+    try {
+      const { predicate } = await pave.proofs(what, [bundle], { type: READY, signers: [workflow('porthos', 'look.yml', 'main')], repository: 'porthos', branch: 'main' })
+      return { until: predicate.until, exceptions: predicate.exceptions ?? [] }
+    } catch (error: any) { if (error.status !== 422) throw error }
+  }
 }
+/** The same, when it still counts. */
+export const readyOf = async (pave: Pave, app: string, image: string): Promise<Ready | undefined> => { const last = await lastReady(pave, app, image); return last && lasts(last.until) ? last : undefined }
+/** Does it count now, and for some hours more? */
+export const lasts = (end: string | undefined, hours = 0): boolean => end !== undefined && Date.parse(end) > Date.now() + hours * 60 * MINUTE
+/** Porthos looks at this image. Asked twice it looks twice, and that changes nothing. */
+export const askPorthos = (pave: Pave, job: Job) => pave.github.with('porthos', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: job.row.app, image: job.input.image, record: job.record } })
 
 export function imageSteps(pave: Pave): Record<string, Handler> {
   /** Another image of this app came after this one. Pave never puts an older one over a newer one. */
@@ -103,7 +114,7 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
       job.say('pave-releases', 'healthy', { environment, version: job.results[environment].version, address: `http://${app}.${environment}.${pave.settings.base}` })
       return { done: { since: stand!.state!.since } }
     }
-    const why = runsHere(stand, image) ? `an answer from http://${app}.${environment}.${pave.settings.base}/health` : (await pave.maps.troubles())[`${app}/${environment}`] ?? stand?.says?.text ?? 'OpenRiti'
+    const why = runsHere(stand, image) ? `an answer from http://${app}.${environment}.${pave.settings.base}/health` : (await pave.maps.troubles())[cellPath(app, environment)] ?? stand?.says?.text ?? 'OpenRiti'
     const turn = late(job, 24 * 60, why, new End('failed', `${app} was not healthy in ${environment} for a day: ${why}`)), since = 'wait' in turn ? turn.keep.since : 0
     if (Date.now() - since > 10 * MINUTE && !job.kept?.told && 'wait' in turn) { job.say('pave', 'waits', { environment, for: why }); return { ...turn, keep: { since, told: true } } }
     return turn
@@ -114,7 +125,7 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
     const had = await readyOf(pave, job.row.app!, job.input.image)
     if (!had && !job.kept) { job.say('pave', 'asked-porthos', {}); return { wait: 0, for: 'Porthos', keep: { asked: true } } }     // written first, so the record knows it also when Pave dies now
     if (had) return { done: {} }
-    await pave.github.with('porthos', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: job.row.app, image: job.input.image, record: job.record } })
+    await askPorthos(pave, job)
     return { done: { at: new Date(Date.now()).toISOString() } }
   }
 
@@ -122,8 +133,11 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
     await older(job)
     const yes = await readyOf(pave, job.row.app!, job.input.image)
     if (yes) { job.say('porthos', 'ready', yes); return { done: yes } }
-    if (Date.now() - Date.parse(job.results.look.at ?? new Date(Date.now()).toISOString()) < 30 * MINUTE) return { wait: 15, for: 'Porthos' }
-    job.say('pave', 'waits', { for: 'Porthos does not answer. Two people may sign in its place, one of them from Security' })
+    // A no is an answer too, and so is "I could not look". The clocks of GitHub and ours may differ by a moment.
+    const asked = Date.parse(job.results.look.at ?? new Date(Date.now()).toISOString()), said = await saidOf(pave, job.row.app!, job.input.image, asked - MINUTE)
+    if (said?.answer === 'holds') { job.say('porthos', 'holds', {}); return { done: { holds: true } } }
+    if (said?.answer !== 'not-looked' && Date.now() - asked < 30 * MINUTE) return { wait: 15, for: 'Porthos' }
+    job.say('pave', 'waits', { for: `Porthos ${said ? 'could not look' : 'does not answer'}. Two people may sign in its place, one of them from Security` })
     return { done: { silent: true } }
   }
 

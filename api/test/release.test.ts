@@ -70,31 +70,52 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
 
 test('Pave refuses a promote and says what is missing: staging, 30 minutes, Porthos, a door, a release under way, somebody else', async t => {
   const { w, program, first } = await ready(t), ask = async (who = 'leila-haddad', app = 'refunds') => { const { status, body } = await w.call(program, who, 'POST', '/v1/releases', { app }); return [status, body.message] }
-  assert.deepEqual(await ask('ravi-shah'), [403, 'refunds belongs to Checkout. An engineer or an approver of that team can do it'])
-  assert.deepEqual(await ask('leila-haddad', 'payments'), [422, 'payments does not run in staging yet'])
+  assert.deepEqual(await ask('ravi-shah'), [403, 'refunds belongs to Checkout. An engineer or an approver of that team can do it.'])
+  assert.deepEqual(await ask('leila-haddad', 'payments'), [422, 'payments does not run in staging yet.'])
   assert.deepEqual(await ask('leila-haddad', 'refund'), [404, 'There is no app called refund. Did you mean refunds?'])
   w.kube.healthy('refunds', 'staging', 12)
-  assert.deepEqual(await ask(), [422, 'v1.0.0 is healthy in staging for 12 minutes. It needs 30'])
+  assert.deepEqual(await ask(), [422, 'v1.0.0 is healthy in staging for 12 minutes. It needs 30.'])
   w.kube.state('refunds', 'staging', { ill: new Date().toISOString() })
-  assert.deepEqual(await ask(), [422, 'v1.0.0 is not healthy in staging'])
+  assert.deepEqual(await ask(), [422, 'v1.0.0 is not healthy in staging.'])
   w.kube.healthy('refunds', 'staging', 31)
   const proofs = w.github.repo('porthos').proofs, looked = proofs.get(first.image)!
   proofs.delete(first.image)
-  assert.deepEqual(await ask(), [422, 'Porthos has not said ready for v1.0.0'])
+  assert.deepEqual(await ask(), [422, 'Porthos has not said ready for v1.0.0.'])
   proofs.set(first.image, looked)
   w.github.commit('guardrails', { 'blocked.yaml': `- ${first.image} # R-1\n` })
   assert.match(String((await ask())[1]), /is blocked/)
   w.github.commit('guardrails', { 'blocked.yaml': '[]\n' })
   const staging = w.github.file('deployments', 'apps/refunds/staging.yaml')!
   w.github.commit('deployments', { 'apps/refunds/staging.yaml': staging.replace('    settings:', '    calls: [partner/card-processor]\n    settings:') })
-  assert.deepEqual(await ask(), [422, 'Card Processor is not open to refunds'])
+  assert.deepEqual(await ask(), [422, 'Card Processor is not open to refunds.'])
   w.github.commit('deployments', { 'apps/refunds/staging.yaml': staging.replace('    settings:', '    calls: [ledger]\n    settings:') })
-  assert.deepEqual(await ask(), [422, 'refunds calls ledger, and ledger does not run in production'])
+  assert.deepEqual(await ask(), [422, 'refunds calls ledger, and ledger does not run in production.'])
   w.github.commit('deployments', { 'apps/refunds/staging.yaml': staging })
   assert.equal((await ask())[0], 202)
   assert.match(String((await ask('owen-price'))[1]), /^R-\d+ goes on by itself\. Waiting for a yes from Sofia or Yuki/, 'the same version: they join it')
   w.build('refunds', 'v1.0.1')
   assert.match(String((await ask('owen-price'))[1]), /^R-\d+ is on its way already\. The next release waits for it/)
+})
+
+test('A yes of Porthos that has ended: it looks once more, and the release goes on by itself', async t => {
+  const { w, program, first } = await ready(t), porthos = w.github.repo('porthos'), looks = () => porthos.events.filter(one => one.payload.image === first.image).length, old = porthos.proofs.get(first.image)!, hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
+  const until = (end: string) => ({ ...old[0] as any, predicate: { image: first.image, until: end, exceptions: [] } }), before = looks()
+  porthos.proofs.set(first.image, [until(hours(-1))])
+  const said = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
+  assert.deepEqual([said.status, said.body.waitsFor], [202, 'Porthos, which looks once more. Its last yes is too old'], JSON.stringify(said.body))
+  await w.until('it was asked', () => looks() === before + 1)
+  await new Promise(done => setTimeout(done, 200))
+  assert.equal(w.github.repo('deployments').pulls.some(pull => /production/.test(pull.title)), false, 'nobody is asked before Porthos looked')
+  porthos.proofs.set(first.image, [until(hours(-1)), until(hours(48))])
+  const pull = await w.until('the request', () => w.github.repo('deployments').pulls.find(one => /v1.0.0 to production/.test(one.title)))
+  assert.doesNotMatch(pull.body, /Porthos did not answer/)
+
+  // Nobody agrees for two days: it looks again, so that a late yes still counts.
+  porthos.proofs.set(first.image, [until(hours(-1))])
+  await program.pave.records.sql`update steps set result = jsonb_set(result, '{keep,end}', to_jsonb(${hours(-1)}::text)) where record = ${said.body.record} and name = 'production'`
+  await w.until('it was asked again', () => looks() === before + 2)
+  await new Promise(done => setTimeout(done, 300))
+  assert.equal(looks(), before + 2, 'once is enough')
 })
 
 test('Sofia says no: the request is closed, the number comes out of the draft, and Leila can ask again', async t => {
@@ -131,6 +152,22 @@ test('Worse than the old one: Git names the old version again, and the record sa
   assert.deepEqual([production(w).version, production(w).image, production(w).components.api.copies, production(w).components.api.settings.REFUND_WINDOW_DAYS], ['v1.0.0', first.image, 3, 90], 'copies stay, settings go back')
   assert.match((await program.pave.records.entries(record)).at(-1)!.data.text, /6 of 150/)
   assert.equal(page(w, 'v1.1.0').prerelease, true)
+  assert.match(page(w, 'v1.1.0').body, new RegExp(`\\nWent back: \\d\\d:\\d\\d, ${record}$`), 'the notes of the next version begin with it')
+})
+
+test('A build writes to the draft in the same second: Pave holds it again, and a draft of another image ends the ask', async t => {
+  const { w, program } = await ready(t), ask = async () => (await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body.record as string
+  const one = await ask()
+  page(w, 'v1.0.0').body = page(w, 'v1.0.0').body.replace(/\nRun record: .*/, '')
+  await w.until('it is held again', () => page(w, 'v1.0.0').body.endsWith(`\nRun record: ${one}`))
+  assert.deepEqual([page(w, 'v1.0.0').draft, page(w, 'v1.0.0').name], [true, 'v1.0.0'])
+  await say(w, program, 'no', one, 'sofia-marques')
+  await w.until('it ends', async () => (await program.pave.records.row(one))!.state === 'refused')
+  const two = await ask()
+  page(w, 'v1.0.0').body = `The change\n\nImage: ghcr.io/pavedroads/refunds@sha256:${'9'.repeat(64)}\nCommit: ${'9'.repeat(40)}`
+  await w.until('it ends', async () => (await program.pave.records.row(two))!.state === 'refused')
+  assert.equal(w.github.repo('deployments').pulls.at(-1)!.state, 'closed')
+  assert.equal((await program.pave.records.entries(two)).at(-1)!.data.text, 'A newer build came while you asked. Ask again once it runs in staging')
 })
 
 test('03:12: Chloe, on call, goes back alone, while GitHub and the approval machine are down', async t => {
@@ -141,8 +178,10 @@ test('03:12: Chloe, on call, goes back alone, while GitHub and the approval mach
   w.deploy(); w.kube.healthy('refunds', 'production')
   await w.until('Latest', async () => (await program.pave.records.row(record))!.state === 'done')
   assert.equal((await w.call(program, 'ravi-shah', 'POST', '/v1/apps/refunds/rollback', { reason: 'INC-209' })).status, 403)
-  const old = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/refunds/rollback', { reason: 'INC-209' }, { minutesAgo: 6 })
-  assert.deepEqual([old.status, old.body.again], [401, true], 'the second factor is too old')
+  const back0 = (key: string, minutesAgo: number, body: object = { reason: 'INC-209' }) => w.call(program, 'chloe-dubois', 'POST', '/v1/apps/refunds/rollback', body, { key, minutesAgo })
+  assert.equal((await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/refunds/rollback?plan=yes', { reason: 'INC-209' }, { minutesAgo: 6 })).status, 200, 'a plan changes nothing')
+  assert.deepEqual([(await back0('a-first-key', 0)).status, (await back0('a-first-key', 6)).body.again], [401, true], 'a second factor from before the ask is not enough')
+  assert.equal((await back0('a-first-key', 0, { reason: 'INC-210' })).status, 409, 'the same key, and another ask')
   w.github.mood = 'off'
   const back = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/refunds/rollback', { reason: 'INC-209' })
   assert.deepEqual([back.status, back.body.from, back.body.to], [202, 'v1.1.0', 'v1.0.0'], JSON.stringify(back.body))
@@ -153,6 +192,6 @@ test('03:12: Chloe, on call, goes back alone, while GitHub and the approval mach
   await w.until('it ends', async () => (await program.pave.records.row(back.body.record))!.state === 'done', () => w.approve())
   assert.deepEqual([production(w).version, production(w).image], ['v1.0.0', first.image])
   assert.deepEqual([page(w, 'v1.0.0').make_latest, page(w, 'v1.1.0').prerelease], ['true', true])
-  assert.match(page(w, 'v1.1.0').body, new RegExp(`Went back to v1\\.0\\.0: .*${back.body.record}`))
+  assert.match(page(w, 'v1.1.0').body, new RegExp(`\\nWent back: \\d\\d:\\d\\d, ${back.body.record}$`))
   assert.doesNotMatch([...w.github.repos.values()].flatMap(repo => [...repo.commits.values()].map(c => c.message).concat(repo.pulls.map(p => p.body))).join('\n'), /INC-209/, 'the reason stays in the record')
 })

@@ -2,5 +2,5 @@
 # path                         source                                     commit   SHA-256
 api/registry.ts                workflows/lock/registry.ts                 d6fe9ce  90cb720e2364433cb3fac8f14a3588e906ad6f24e555fc5c8136724373d2cd00
 api/test/fake-registry.ts      workflows/lock/test/fake-registry.ts       d6fe9ce  9fb7cbdbb51d20dff122b1478b2d7610f395aa58fa97fbd8f408371a2267876d
-api/org.ts                     clusters/sign-in/people/org.ts             -        bd8e35ad394e0b7afa44e0b00ac53cc954b6a94d46792d65fb77b9a6337f20ca
-api/trusted_root.json          clusters/rules/trust/trusted_root.json     -        6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66
+api/org.ts                     clusters/sign-in/people/org.ts             e8ea470  9893b5ef7112ed0e3c8d75229113ff65c79e6a7f380196bbca74434b1ce4ffee
+api/trusted_root.json          clusters/rules/trust/trusted_root.json     bf1a149  6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66

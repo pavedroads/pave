@@ -17,9 +17,9 @@ export function afterEachChange(w: World, life: Life): string[] {
   }
   return killed
 }
-/** Asks until there is an answer, always with the same key, as the command does. */
+/** Asks until there is an answer, always with the same key, as the command does. On a slow machine the program is killed many times before it even listens, so whoever asks has patience. */
 export async function ask(w: World, life: Life, who: string, path: string, body: object): Promise<any> {
-  for (const key = randomUUID(), end = Date.now() + 15_000; ;) {
+  for (const key = randomUUID(), end = Date.now() + 60_000; ;) {
     const said = await w.call(life, who, 'POST', path, body, { key }).catch(error => { if (Date.now() > end) throw error })
     if (said && said.status !== 503) return said
     await new Promise(done => setTimeout(done, 40))
