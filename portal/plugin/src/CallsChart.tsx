@@ -3,7 +3,7 @@ import type { KeyboardEvent, PointerEvent } from 'react'
 import Typography from '@material-ui/core/Typography'
 import { makeStyles } from '@material-ui/core/styles'
 import type { Point, Time } from './answers'
-import { clock, count, noNewer, some } from './words'
+import { clock, count, hours, noNewer, some } from './words'
 
 const useStyles = makeStyles(theme => ({
   box: { position: 'relative', outlineOffset: 4 },
@@ -84,9 +84,10 @@ export function CallsChart({ calls, asOf }: {
                 <text className={classes.label} x={left - 8} y={y(n) + 4} textAnchor="end">{count(n)}</text>
               </g>
             ))}
-            {points.map((p, n) => (/^(00|06|12|18):00$/.test(clock(p.at)) && x(n) > left + 16 && x(n) < width - 24
-              ? <text key={p.at} className={classes.label} x={x(n)} y={high - 4} textAnchor="middle">{clock(p.at)}</text>
-              : null))}
+            {hours(points).map(({ n, says: time }) => {
+              const edge = n === 0 ? 'start' : n === last ? 'end' : undefined
+              return edge || (x(n) > left + 16 && x(n) < width - 24) ? <text key={n} className={classes.label} x={x(n)} y={high - 4} textAnchor={edge ?? 'middle'}>{time}</text> : null
+            })}
             <path className={classes.area} d={`${line}L${x(last)},${y(0)}L${x(0)},${y(0)}Z`} />
             <path className={classes.line} d={line} />
             {points.map((p, n) => (p.failed ? <circle key={p.at} className={classes.failed} cx={x(n)} cy={y(0)} r={4} /> : null))}

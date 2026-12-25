@@ -73,7 +73,7 @@ export type App = {
   partners: { name: Name; calls?: number; failed?: number; cost?: Pounds }[]
   links: { board?: string; wiki?: string; runbook?: string; code?: string }
   /** What is under way, for example a database that is being made. */
-  open?: { waitsFor: string; since?: Time; usually?: string; record: string }[]
+  open?: { ask?: string; waitsFor: string; since?: Time; usually?: string; record: string }[]
   /** Set when this person may not read the logs. The Logs tab then shows this sentence and nothing else. */
   logs?: { no: string }
 }
