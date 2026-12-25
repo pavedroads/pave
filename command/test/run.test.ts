@@ -2,11 +2,15 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createPublicKey, verify } from 'node:crypto'
 import { readFileSync, symlinkSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { readable } from '../do/run.ts'
+import { front } from '../run/front.ts'
 import { callers, fits } from '../run/ways.ts'
 import { platform } from './help.ts'
+import { starter } from './starter.ts'
 
 const docker = spawnSync('docker', ['version'], { stdio: 'ignore' }).status === 0
 const dockerfile = 'FROM ghcr.io/pavedroads/images/node-26:2026.12.25@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661\nCOPY build/app /app/\nENTRYPOINT ["/nodejs/bin/node", "/app/main.js"]\n'
@@ -19,6 +23,14 @@ createServer(async (q, a) => {
   if (q.url === '/health') return a.end()
   a.end(JSON.stringify({ part: process.argv[2], key: env.CARD_PROCESSOR_KEY, days: env.REFUND_WINDOW_DAYS, keys: env.CALLER_KEYS, hold: await ask(PAYMENTS_URL + '/holds/17?x=1'), card: await ask(CARD_PROCESSOR_URL + '/charges', { method: 'POST' }), pass: q.headers.authorization }))
 }).listen(PORT)`
+const quiet = (...args: string[]) => spawnSync('docker', args, { stdio: 'ignore' }).status === 0
+/** Docker takes a moment to let go of what a container had. */
+async function forget(app: string, ...stores: string[]) {
+  for (const container of stores.map(store => `pave-${app}-${store}`)) for (let tries = 0; tries < 20 && quiet('volume', 'inspect', container); tries++) {
+    quiet('rm', '--force', container)
+    if (!quiet('volume', 'rm', container)) await new Promise(done => setTimeout(done, 250))
+  }
+}
 const asked = async (address: string, headers = {}) => (await fetch(address, { headers })).json() as Promise<any>
 
 test('Every call goes to a stand-in, every secret is made up, and whoever may call has a pass for this run', async t => {
@@ -42,6 +54,7 @@ test('Every call goes to a stand-in, every secret is made up, and whoever may ca
   assert.ok(verify('RSA-SHA256', Buffer.from(`${head}.${body}`), createPublicKey({ key: JSON.parse(got.keys).keys[0], format: 'jwk' }), Buffer.from(seal, 'base64url')), 'the keys that the app got fit the pass')
   assert.deepEqual(said.aud, ['shows'])
   assert.match(said['kubernetes.io'].namespace, /^dp-pavedroads-merchant-app-development-[0-9a-f]{8}$/)
+  assert.equal(said['kubernetes.io'].serviceaccount.name, 'merchant-app.api')
   assert.equal(await run.stop(), 0)
 
   const next = await until('app run', /Stop it with/)
@@ -52,7 +65,7 @@ test('Every call goes to a stand-in, every secret is made up, and whoever may ca
 
 test('Yuki tries refunds', { skip: !docker && 'needs Docker', timeout: 60_000 }, async t => {
   const { pave, until, write, folder } = await platform(t), name = `pave-try-${process.pid}`
-  t.after(() => spawnSync('docker', ['volume', 'rm', '--force', `pave-${name}-db`], { stdio: 'ignore' }))
+  t.after(() => forget(name, 'db'))
   write('app.yaml', file(name, '    uses: [db]\nresources:\n  db: {type: database, keep: 1 day}\n'))
   write('Dockerfile', dockerfile)
   write('build/app/package.json', '{"type":"module"}')
@@ -90,6 +103,28 @@ test('An app that stops by itself says why', async t => {
   assert.equal(ran.exit, 3)
   assert.match(ran.out, /api REFUND_WINDOW_DAYS is missing/)
   assert.equal(ran.err, 'api stopped by itself.\nIts last lines above say why.')
+})
+
+test('Two apps that start at the same moment keep their own addresses', async t => {
+  const says = (word: string) => createServer((_ask, answer) => answer.end(word))
+  // Another program has the first port, on the one localhost that Node does not ask first.
+  const taken = says('somebody else'), from = await new Promise<number>(done => taken.listen(0, '::1', () => done((taken.address() as AddressInfo).port)))
+  const fronts = await Promise.all([front(from), front(from)]), apps = fronts.map((_, k) => says(`app ${k}`))
+  t.after(() => { for (const it of [taken, ...apps]) it.close(); for (const it of fronts) it.close() })
+  await Promise.all(apps.map((app, k) => new Promise<void>(done => app.listen(fronts[k].behind, '127.0.0.1', done))))
+  assert.equal(new Set([from, ...fronts.map(it => it.port)]).size, 3)
+  for (const [k, { port }] of fronts.entries()) assert.equal(await (await fetch(`http://localhost:${port}/`)).text(), `app ${k}`)
+})
+
+test('A worker of our starter code finds its place in the topic', { skip: !docker && 'needs Docker', timeout: 60_000 }, async t => {
+  const make = await starter()
+  if (!make) return t.skip('golden-paths does not answer')
+  const { until, write } = await platform(t), name = `pave-try-w${process.pid}`
+  for (const [path, text] of make({ name, owner: 'checkout', purpose: 'Counts meals', tier: 'low', data: 'internal', type: 'worker', language: 'node' })) write(path, text)
+  t.after(() => forget(name, 'db', 'asked'))
+  const run = await until('app run', /Stop it with/)
+  assert.match(run.said(), /running worker\n/)
+  assert.equal(await run.stop(), 0)
 })
 
 test('Small things of the run', () => {

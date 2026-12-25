@@ -35,7 +35,9 @@ exec postgres -c listen_addresses='*' -c unix_socket_directories= -c shared_buff
   topic: {
     port: 4222, data: '/data', url: (at, word) => `nats://app:${word}@${at}`,
     args: ['--entrypoint', 'sh', 'IMAGE', '-c', `set -eu
-printf 'jetstream {store_dir: "/data"}\nauthorization {user: app, password: "%s"}\n' "$WORD" > /tmp/nats.conf
+{ printf 'jetstream {store_dir: "/data"}\nauthorization {users: [\n'
+  for user in app $USERS; do printf '{user: "%s", password: "%s"}\n' "$user" "$WORD"; done
+  echo ']}'; } > /tmp/nats.conf
 exec nats-server --config /tmp/nats.conf`],
   },
   files: {
@@ -77,7 +79,7 @@ export async function start(app: App, name: string, say: (line: string) => void)
     'run', '--detach', '--rm', '--name', container, '--label', `dev.pavedroads.app=${app.name}`, '--label', `dev.pavedroads.pid=${process.pid}`,
     // SIGINT tells PostgreSQL not to wait for whoever is still connected.
     '--stop-signal', 'SIGINT', '--memory', '512m', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-    '--publish', `127.0.0.1::${how.port}`, '--volume', `${volume}:${how.data}`, '--env', 'WORD',
+    '--publish', `127.0.0.1::${how.port}`, '--volume', `${volume}:${how.data}`, '--env', 'WORD', '--env', `USERS=${users(app, name).join(' ')}`,
     ...how.args.map(arg => arg === 'IMAGE' ? image : arg),
   ], { encoding: 'utf8', env: { ...process.env, WORD: word } })
   if (ran.status !== 0) throw yours(`Docker could not start ${name}: ${ran.stderr.trim().split('\n').at(-1)}`)
@@ -102,10 +104,19 @@ async function ready(store: Store, at: string): Promise<void> {
   throw yours(`${store.name} did not start within 30 seconds.`, 'Is this laptop very busy? Try again, or begin with new data: pave app run --fresh')
 }
 
+/** As in our clusters, each component has a login of its own for a topic, and the place of a worker in the topic is called like its login. */
+const users = (app: App, topic: string) => Object.entries(app.components).filter(([, c]) => c.uses?.includes(topic)).map(([name]) => `${app.name}-${name}`)
+export function addressFor(store: Store | undefined, login: string): string | undefined {
+  if (store?.type !== 'topic') return store?.url
+  const url = new URL(store.url)
+  url.username = login
+  return url.href
+}
+
 /** The same stream as in our clusters, and a place in it for each worker. Making them again changes nothing. */
 async function places(app: App, topic: Store): Promise<void> {
   await stream(topic.url, topic.name)
-  for (const [name, component] of Object.entries(app.components)) if (component.type === 'worker' && component.uses?.includes(topic.name)) await consumer(topic.url, topic.name, name)
+  for (const [name, component] of Object.entries(app.components)) if (component.type === 'worker' && component.uses?.includes(topic.name)) await consumer(topic.url, topic.name, `${app.name}-${name}`)
 }
 
 /** The data for trying things out, put in once, after the app has made its tables. The database itself remembers that it has them. */

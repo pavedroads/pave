@@ -2,12 +2,12 @@
 import { randomBytes } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { request } from 'node:http'
-import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { appHere, type App, type Component } from '../app-file.ts'
 import type { Input, Output } from '../commands.ts'
 import { yours } from '../ends.ts'
 import { home, writeAlone } from '../kept.ts'
+import { front, type Front } from '../run/front.ts'
 import { build, dockerfileOf, start, startCommand, type Running } from '../run/program.ts'
 import * as stores from '../run/stores.ts'
 import { callers, cluster, play } from '../run/ways.ts'
@@ -29,18 +29,18 @@ export async function run({ flags, say }: Input): Promise<Output> {
     const kept = await theStores(app, chosen, !!flags.fresh, say, ends)
     const ways = await theWays(folder, chosen, say, ends)
     const { keys, pass } = cluster()
-    const running: Running[] = []
-    ends.push(() => Promise.all(running.map(it => it.stop())))
+    const running: Running[] = [], fronts: Front[] = []
+    ends.push(async () => { await Promise.all(running.map(it => it.stop())); for (const it of fronts) it.close() })
     let waiting = flags.component ? [] : kept
     for (const [name, component] of chosen) {
-      const port = await freePort(8080 + running.length)
+      const { port, behind } = fronts[fronts.push(await front(8080 + running.length)) - 1]
       const it = start(folder, name, [...command, name], {
-        PORT: String(port), ...addresses(component, kept, ways), ...component.settings, ...component.environments?.development?.settings, ...madeUp(component),
+        PORT: String(behind), ...addresses(app.name, name, component, kept, ways), ...component.settings, ...component.environments?.development?.settings, ...madeUp(component),
         ...(callers(component.openTo).length ? { CALLER_KEYS: keys } : {}),
       }, line => say(`${dim(name)} ${readable(line)}`))
       running.push(it)
       if (component.type === 'job') continue
-      if (!await well(port, it, () => over)) break
+      if (!await well(behind, it, () => over)) break
       say(`${green('running')} ${name} ${answers(component) ? bold(`http://localhost:${port}`) : ''}`.trim())
       readyCalls(app, component, port, pass, say, ends)
       for (const store of waiting) if (stores.testData(folder, store)) say(dim(`test data from tables/test-data.sql is in ${store.name}`))
@@ -104,21 +104,13 @@ function readyCalls(app: App, component: Component, port: number, pass: (caller:
 }
 
 const capitals = (name: string) => name.replaceAll('-', '_').toUpperCase()
-const addresses = (component: Component, kept: stores.Store[], ways: Map<string, string>) => Object.fromEntries([
-  ...(component.uses ?? []).map(name => [name, kept.find(store => store.name === name)?.url]),
+const addresses = (app: string, part: string, component: Component, kept: stores.Store[], ways: Map<string, string>) => Object.fromEntries([
+  ...(component.uses ?? []).map(name => [name, stores.addressFor(kept.find(store => store.name === name), `${app}-${part}`)]),
   ...(component.calls ?? []).map(name => [name.replace(/^partner\//, ''), ways.get(name)]),
 ].filter(([, url]) => url).map(([name, url]) => [`${capitals(name!)}_URL`, url!]))
 
 /** No key of ours is on a laptop. The word says so to whoever finds it in a log. */
 const madeUp = (component: Component) => Object.fromEntries((component.secrets ?? []).map(name => [name, `made-up-${randomBytes(12).toString('hex')}`]))
-
-/** The first free port from this one on, so that the address is the same each day. */
-function freePort(from: number): Promise<number> {
-  return new Promise(done => {
-    const server = createServer().once('error', () => done(freePort(from + 1)))
-    server.listen(from, '127.0.0.1', () => server.close(() => done(from)))
-  })
-}
 
 /** Asks /health until the app says it is well, as our clusters do. */
 async function well(port: number, it: Running, over: () => boolean): Promise<boolean> {
@@ -130,12 +122,12 @@ async function well(port: number, it: Running, over: () => boolean): Promise<boo
   throw yours(`${it.name} did not answer at /health within a minute.`, 'Its lines above say why. Our clusters ask the same address before anybody is sent to a new version.')
 }
 
-/** The lines of our starter code are JSON. A person reads: call, method GET, route /refunds/:id, status 200, ms 3 */
+/** The lines of our starter code are JSON. A person reads: call, method GET, route /refunds/:id, status 200, ms 3. The port is the one behind ours, so nobody needs it. */
 export function readable(line: string): string {
   let said: Record<string, unknown>
   try { said = JSON.parse(line) } catch { return line }
   if (typeof said?.event !== 'string') return line
-  const { event, level, time: _time, component: _component, trace: _trace, span: _span, ...rest } = said
+  const { event, level, time: _time, component: _component, trace: _trace, span: _span, port: _port, ...rest } = said
   const text = [event, ...Object.entries(rest).map(([name, value]) => `${name} ${value}`)].join(', ')
   return level === 'error' ? red(text) : text
 }
