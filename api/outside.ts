@@ -58,6 +58,17 @@ export async function sendOutside(pave: Pave, bucket: Bucket): Promise<number> {
   return rows.length
 }
 
+/** After a loss the database comes back a few minutes younger than the copy outside. A number that the copy knows is never given a second time: two asks under one number, and nobody could trust the first one any more. */
+export async function pastTheCopy(pave: Pave, bucket: Bucket): Promise<void> {
+  const { sql } = pave.records, highest = new Map<string, number>()
+  for await (const name of bucket.names()) { const [, letters = '', n] = /^([A-Z]+)-(\d+)\//.exec(name) ?? []; if (n) highest.set(letters, Math.max(highest.get(letters) ?? 0, Number(n))) }
+  for (const [letters, n] of highest) {
+    // Pave may take the next number, and set none. So it takes those that are gone, one after the other.
+    const taken = await sql`select nextval(format('%I', s.sequencename)::regclass) from pg_sequences s, generate_series(coalesce(s.last_value, s.start_value - 1) + 1, ${n}::bigint) where s.schemaname = 'public' and s.sequencename = ${`seq_${letters.toLowerCase()}`}`
+    if (taken.length > 0) pave.log({ level: 'warn', text: `The copy outside knows ${letters}-${n}, and our records do not. ${taken.length} numbers are left out, so that none is given twice` })
+  }
+}
+
 /** Compares every line outside with ours, both worked out afresh: a digest that stands next to a changed line proves nothing. One sentence for each record that is wrong. */
 export async function compare(pave: Pave, bucket: Bucket): Promise<string[]> {
   const { sql } = pave.records, wrong: string[] = [], theirs = new Map<string, number>(), seen = new Set<string>()
