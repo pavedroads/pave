@@ -24,10 +24,23 @@ test('One person from Security blocks an image, and two take the block away: one
   assert.doesNotMatch(`${pull.title} ${pull.body}`, /amara|card numbers/i, 'the public text names nobody and gives no reason')
   const row = (await program.pave.records.row(one.body.record))!
   assert.deepEqual([row.ask, row.person, row.reason, row.app], ['block', 'amara-nwosu', 'It sends card numbers away', 'refunds'])
-  const back = await order({ ...said, order: 'block again' })
+  const over = { ...said, order: 'block again', people: ['tom-okafor', 'daniel-cho'] }, back = await order(over)
   assert.notEqual(back.body.record, one.body.record)
+  assert.equal((await order(over)).body.record, back.body.record)
   assert.equal(await ended(back.body.record), 'done')
   assert.doesNotMatch(w.github.file('guardrails', 'blocked.yaml')!, /bbbb/)
+  assert.match(w.github.repo('guardrails').pulls.at(-1)!.body, /Decided on the approval page, by two people\. Who and why stands in the run record\./)
+  const end = (await program.pave.records.row(back.body.record))!, entries = await program.pave.records.entries(back.body.record)
+  assert.deepEqual([end.person, end.reason, entries.filter(entry => entry.what === 'agreed').map(entry => entry.who)], ['tom-okafor', 'It was stopped because: It sends card numbers away', ['daniel-cho']], 'who took it away, and not who blocked it')
+})
+
+test('While there is one real person, one takes a block away, and nothing says that there were two', async t => {
+  const { w, program, order, ended } = await scene(t), said = { about: `sha256:${'d'.repeat(64)}`, by: 'amara-nwosu', reason: 'A trial', n: 13, app: 'refunds' }
+  await ended((await order({ ...said, order: 'block' })).body.record)
+  const { body } = await order({ ...said, order: 'block again', people: ['amara-nwosu'] })
+  assert.equal(await ended(body.record), 'done')
+  assert.match(w.github.repo('guardrails').pulls.at(-1)!.body, /Decided on the approval page\. Who and why/)
+  assert.deepEqual((await program.pave.records.entries(body.record)).filter(entry => entry.what === 'agreed'), [])
 })
 
 test('Security puts somebody out: their lines, their number, and the people they play leave org with one request', async t => {
