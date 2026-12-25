@@ -2,7 +2,7 @@
 import { firstState, freeze, placeOf } from '../cells.ts'
 import type { Cell, Shared, State } from '../cells.ts'
 
-const kinds = { 'answers 3.1.0': 'ClusterComponentType', 'worker 2.0.4': 'ClusterComponentType', 'job 1.3.0': 'ClusterComponentType', 'custom 1.0.2': 'ClusterComponentType', 'database 1.6.2': 'ClusterResourceType', 'topic 1.2.0': 'ClusterResourceType', 'files 1.1.0': 'ClusterResourceType', 'app 1.0.0': 'ClusterProjectType', 'inside 1.0.0': 'ClusterEndpointType', 'public 1.0.0': 'ClusterEndpointType', 'staff 1.0.0': 'ClusterEndpointType', 'partner-callback 1.0.0': 'ClusterEndpointType' }
+const kinds = { 'answers 3.1.0': 'ClusterComponentType', 'worker 2.0.4': 'ClusterComponentType', 'job 1.3.0': 'ClusterComponentType', 'custom 1.0.2': 'ClusterComponentType', 'database 1.6.2': 'ClusterResourceType', 'topic 1.2.0': 'ClusterResourceType', 'files 1.1.0': 'ClusterResourceType', 'app 1.1.0': 'ClusterProjectType', 'inside 1.0.0': 'ClusterEndpointType', 'public 1.0.0': 'ClusterEndpointType', 'staff 1.0.0': 'ClusterEndpointType', 'partner-callback 1.0.0': 'ClusterEndpointType' }
 export const shared: Shared = {
   registry: 'store.example/pavedroads', keys: { nonprod: 'keys of nonprod', production: 'keys of production' }, partners: { 'card-processor': ['staging', 'production'] },
   types: Object.fromEntries(Object.entries(kinds).map(([key, kind]) => [key, { apiVersion: 'openriti.dev/v1alpha1', kind, metadata: { name: `paved-${key.split(' ')[0]}` }, spec: { made: key } }]))

@@ -86,7 +86,7 @@ export function firstState(now: string): State {
 
 const SPACE = 'pavedroads'
 const API = 'openriti.dev/v1alpha1'
-const DOORS = { app: '1.0.0', inside: '1.0.0', public: '1.0.0', staff: '1.0.0', 'partner-callback': '1.0.0' }
+const DOORS = { app: '1.1.0', inside: '1.0.0', public: '1.0.0', staff: '1.0.0', 'partner-callback': '1.0.0' }
 const STEM: Record<string, string> = { api: 'answers', web: 'answers', worker: 'worker', job: 'job', custom: 'custom' }
 const WORKLOAD: Record<string, string> = { answers: 'deployment', worker: 'deployment', custom: 'deployment', job: 'cronjob' }
 const PORT: Record<string, number> = { database: 5432, topic: 4222, files: 8333 }
