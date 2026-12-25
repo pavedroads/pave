@@ -26,7 +26,10 @@ export async function candidate(pave: Pave, org: Org, app: string): Promise<Cand
   const [staging, live] = [await pave.cell(app, 'staging', true), await pave.cell(app, 'production', true)]
   if (!staging) throw no(`${app} does not run in staging yet`)
   if (live?.image === staging.image) throw no(`${app} ${staging.version} is in production already. Merge a change first`)
-  const { image } = staging, stand = await pave.maps.read(app, 'staging'), minutes = healthyFor(stand, image)
+  const { image } = staging, drafts = (await versions(pave, app)).filter(one => one.draft), draft = drafts.find(one => one.image === image)
+  // The build of a newer change took the draft. So nobody waits for the minutes of a version that can't go on.
+  if (!draft && drafts.length) throw no(`${staging.version} in staging is not the newest build any more. The next one is on its way there, and takes its place`, '/no/not-healthy-yet/', { fix: `See how far it is: pave app status ${app}` })
+  const stand = await pave.maps.read(app, 'staging'), minutes = healthyFor(stand, image)
   if (minutes < 30) throw no(minutes === 0 ? `${staging.version} is not healthy in staging` : `${staging.version} is healthy in staging for ${Math.floor(minutes)} minutes. It needs 30`, '/no/not-healthy-yet/', { fix: minutes === 0 ? `pave app status ${app}` : `Ask again in ${Math.ceil(30 - minutes)} minutes` })
   if ((await pave.guardrails(true)).blocked.has(image)) throw no(`The image of ${staging.version} is blocked. Security says why`, '/rules/sec-01/', { ask: 'security' })
 
@@ -42,7 +45,6 @@ export async function candidate(pave: Pave, org: Org, app: string): Promise<Cand
   if (!last && !silent) throw no(`Porthos has not said ready for ${staging.version}`, '/no/nobody-looked-at-it/', { fix: 'Wait for its look, about 5 minutes', ask: 'security' })
 
   await doors(pave, app, staging, no)
-  const draft = (await versions(pave, app)).find(one => one.draft && one.image === image)
   if (!draft) throw no(`No draft names the image of ${staging.version}. Run the build of main again`)
   const { commit, build } = made.input, file = await pave.appFile(app, commit)
   if (!file) throw no('There is no app.yaml at this commit')

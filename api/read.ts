@@ -76,8 +76,10 @@ const parts = (stand: Stand | undefined, environment: string): object[] => {
 /** The open asks of an app: "Accepted 1 min 20 s ago, not ready. Waiting for: the database." */
 async function openAsks(pave: Pave, app: string): Promise<object[]> {
   const rows = await pave.records.sql<Row[]>`select * from records where app = ${app} and state = 'open' and ask <> 'alarm' order by asked_at desc limit 20`
-  return Promise.all(rows.map(async row => { const waits = await pave.steps.waitsFor(row.record); return { record: row.record, ask: row.ask, waitsFor: waits?.for ?? '', since: row.asked_at.toISOString(), usually: USUALLY[row.ask] ?? '', page: pave.page(row.record) } }))
+  return Promise.all(rows.map(async row => { const waits = await pave.steps.waitsFor(row.record); return { record: row.record, ask: row.ask, waitsFor: waits?.for ?? '', since: row.asked_at.toISOString(), usually: await usually(pave, row), page: pave.page(row.record) } }))
 }
+/** What the person was told when they asked. The first version of an app goes live faster than a later one. */
+const usually = async (pave: Pave, row: Row): Promise<string> => (await pave.records.known({ record: row.record }))?.answer?.usually ?? USUALLY[row.ask] ?? ''
 const USUALLY: Record<string, string> = { create: '10 minutes', image: '10 minutes', release: '53 minutes after the yes', rollback: 'under 5 minutes', pause: '1 minute', resume: '1 minute', partner: '1 working day', exception: '1 working day', secret: '1 minute', access: 'as long as the yes takes', alarm: 'as long as the trouble lasts', version: '10 minutes, and then as long as the yes takes' }
 
 /** Asked for, and its line in `org` is not on main yet: in its first minutes an app is known by its open ask. */
@@ -229,7 +231,7 @@ async function record({ pave, org, who, params }: Call): Promise<Answer> {
   if (!row || !read) throw notThere(`There is no record ${params[0]}`)
   if (!mayRead(org, who, row, read.entries)) throw notYou(`${row.record} is for ${called(row.team ?? 'security')}, for Security, and for whoever stands in it`)
   const waits = row.state === 'open' ? await pave.steps.waitsFor(row.record) : undefined, address = read.entries.findLast((entry: Entry) => entry.data.address)?.data.address
-  return { body: { ...read, page: pave.page(row.record), says: sentenceOf({ ...row, input: read.entries[0].data }), ...(waits ? { waitsFor: waits.for, since: row.asked_at.toISOString(), usually: USUALLY[row.ask] ?? '', ...(await asksForYes(pave, row.record, read.entries) ? { yes: pave.yesPage(row.record) } : {}) } : {}), ...(address ? { address } : {}) } }
+  return { body: { ...read, page: pave.page(row.record), says: sentenceOf({ ...row, input: read.entries[0].data }), ...(waits ? { waitsFor: waits.for, since: row.asked_at.toISOString(), usually: await usually(pave, row), ...(await asksForYes(pave, row.record, read.entries) ? { yes: pave.yesPage(row.record) } : {}) } : {}), ...(address ? { address } : {}) } }
 }
 
 export const reading: Route[] = [
