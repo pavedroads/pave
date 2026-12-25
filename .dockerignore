@@ -1,0 +1,9 @@
+# Only what the programs in the cluster need goes into the image.
+*
+!main.ts
+!package.json
+!package-lock.json
+!api
+!cells
+!releases
+**/test
