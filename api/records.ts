@@ -1,6 +1,7 @@
 // Every ask gets a number and a record before anything happens. An entry in it is never changed: each one carries the digest of the one before.
 import { createHash } from 'node:crypto'
 import postgres from 'postgres'
+import { saysOf } from './says.ts'
 
 export type Prefix = 'R' | 'P' | 'E' | 'INC'
 export type RecordState = 'open' | 'done' | 'refused' | 'taken-back' | 'failed' | 'gone-back'
@@ -70,7 +71,8 @@ export class Records {
     if (steps.length > 0) await sql`insert into steps ${sql(steps.map(({ name, input = {} }, i) => ({ record, n: after + i + 1, name, input: sql.json(input) })))}`
   }
 
-  private async add(sql: Inside, record: string, who: string, what: string, data: Record<string, any> = {}): Promise<Entry> {
+  private async add(sql: Inside, record: string, who: string, what: string, given: Record<string, any> = {}): Promise<Entry> {
+    const says = saysOf(what, given, who), data = says === undefined ? given : { ...given, says }
     await sql`select 1 from records where record = ${record} for update`
     const [last] = await sql<{ n: number; digest: string }[]>`select n, digest from entries where record = ${record} order by n desc limit 1`
     const entry = { n: (last?.n ?? 0) + 1, at: new Date(Date.now()).toISOString(), who, what, data: JSON.parse(JSON.stringify(data)), before: last?.digest ?? null }
