@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { platform } from './help.ts'
+import { step } from '../follow.ts'
 
 test('Leila asks', async t => {
   const { it, pave } = await platform(t)
@@ -103,4 +104,9 @@ test('02:12 on Tuesday', async t => {
   assert.equal((await pave('release list refunds')).out, 'v1.2.0  Pre-release  14 September 2027  Faster  R-1088, went back 14 September 2027, INC-209')
   it.says['GET /v1/agents'] = () => ({ status: 200, body: { agents: [{ name: 'upkeep', team: 'platform', purpose: 'Keeps images current', level: 3 }, { name: 'triage', team: 'checkout', purpose: 'Sorts issues', level: 2, paused: 'R-1120' }, { name: 'walker', team: 'platform', purpose: 'Reads pages', level: 0, counts: false, why: 'nobody tested it yet' }] } })
   assert.equal((await pave('agent list')).out, 'upkeep  platform  Keeps images current  level 3\ntriage  checkout  Sorts issues          paused, R-1120\nwalker  platform  Reads pages           nobody tested it yet')
+})
+
+test('An end says why, also in the words that Pave writes down itself', () => {
+  assert.equal(step({ n: 2, at: '2026-12-25T03:37:26Z', who: 'pave', what: 'refused', data: { text: 'Somebody closed pull request 13 in org' } }), 'refused: Somebody closed pull request 13 in org')
+  assert.equal(step({ n: 2, at: '2026-12-25T03:37:26Z', who: 'pave', what: 'refused', data: { says: 'Sofia said no' } }), 'Sofia said no')
 })

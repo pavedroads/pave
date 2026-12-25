@@ -30,7 +30,7 @@ const endOf: Partial<Record<RunRecord['state'], Exit>> = { refused: 6, 'taken-ba
 export const facts = (record: RunRecord): RunRecord => ({ ...Object.assign({}, ...record.entries.map(entry => entry.data)), ...record })
 
 /** What Pave wrote about one step, as a line. */
-export const step = (entry: RunRecord['entries'][number]): string => entry.data?.says ?? entry.what
+export const step = (entry: RunRecord['entries'][number]): string => entry.data?.says ?? (entry.data?.text ? `${entry.what}: ${entry.data.text}` : entry.what)
 
 /** Prints each new step with its time, until the ask has ended. */
 export async function follow(accepted: Accepted, say: (line: string) => void): Promise<RunRecord> {

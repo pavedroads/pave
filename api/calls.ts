@@ -179,7 +179,8 @@ async function team(call: Call): Promise<Answer> {
 async function people(call: Call): Promise<Answer> {
   const { org, who } = call, team = nameOfTeam(org, call.params[0]), ask = readMember(org, team, call.body), self = ask.person === who.name
   if (!(self && ask.away !== undefined && ask.role === undefined)) mine(call, team, called(team))
-  const waits = self && ask.away !== undefined ? 'the check of pave-approval' : `${whoSaysYes(org, team, who.name)}, and one from Security for a right that grows`
+  // As `teamFile` in guardrails/approval/table.ts has it: a new account and another role are for Security alone, everything else for the team.
+  const waits = self && ask.away !== undefined ? 'the check of pave-approval' : ask.role ? 'a yes from Security' : whoSaysYes(org, team, who.name)
   const what = ask.leaves ? 'leaves' : ask.away ? `is away until ${ask.away} in` : ask.role ? `becomes ${ask.role} in` : 'is back in'
   return begin(call, { ask: 'person', team, what: ask, steps: steps('person')({ ...ask, waits }), usually: 'as long as the yes takes', yes: true, would: [`${called(ask.person)} ${what} ${called(team)}`, `needs ${waits}`] })
 }

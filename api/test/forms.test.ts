@@ -45,6 +45,13 @@ test('A rule waits for one app, for 30 days at most', async t => {
   assert.deepEqual([(await w.call(program, 'ravi-shah', 'POST', '/v1/exceptions', { ...ask, ends: day(31) })).status, (await w.call(program, 'leila-haddad', 'POST', '/v1/exceptions', ask)).status], [422, 403])
 })
 
+test('A bigger right waits for Security alone, and nobody else reads that it waits for them', async t => {
+  const w = await world(t), program = await w.start(), waits = async (who: string) => (await w.call(program, who, 'GET', '/v1/waiting')).body.waits.map((one: any) => one.record)
+  const said = await w.call(program, 'leila-haddad', 'POST', '/v1/teams/checkout/people', { person: 'owen-price', role: 'approver' })
+  assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Security'], JSON.stringify(said.body))
+  assert.deepEqual([await waits('sofia-marques'), await waits('amara-nwosu')], [[], ['R-1001']])
+})
+
 test('A new team, somebody who joins, is away, changes the role, and leaves', async t => {
   const { w, program, ended } = await scene(t), made = await w.call(program, 'leila-haddad', 'POST', '/v1/teams', { name: 'merchants', purpose: 'Helps businesses to start', buddy: 'checkout', budget: '300', members: { 'ines-costa': 'engineer' } })
   assert.equal(made.status, 202, JSON.stringify(made.body))
