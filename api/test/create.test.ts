@@ -36,6 +36,13 @@ test('refunds starts: one line in org, one commit of starter code, and it runs i
   assert.equal(image.person, 'leila-haddad', 'behind the first commit of Pave stands whoever asked')
 })
 
+test('A worker answers no calls: its plan promises no address, and neither does the answer', async t => {
+  const w = await world(t), program = await w.start(), ask = (more: string) => w.call(program, 'leila-haddad', 'POST', `/v1/apps${more}`, { ...refunds, name: 'sender', type: 'worker' })
+  assert.equal((await ask('?plan=yes')).body.would[3], 'runs in development. It has no address, because it answers no calls')
+  const { status, body } = await ask('')
+  assert.deepEqual([status, body.address], [202, undefined])
+})
+
 test('A job opens no door, so nobody is sent to an address where nobody answers', async t => {
   const w = await world(t), program = await w.start(), said = await w.call(program, 'leila-haddad', 'POST', '/v1/apps?plan=yes', { ...refunds, name: 'nightly', type: 'job' })
   assert.match(said.body.would.join('\n'), /runs twice for each new version/)

@@ -1,7 +1,7 @@
 // What runs where, on the front of each app's repository: GitHub's own list of deployments, with one entry for each version that comes to a place.
 // What is true comes from the release controller and from our open asks. Each look compares that with what GitHub was told last, and tells only the difference.
 // So a look that was cut off, or comes an hour late, tells nothing twice and leaves nothing out.
-import { hostsOf, placeOf, type Release, type State } from '../cells/cells.ts'
+import type { Release, State } from '../cells/cells.ts'
 import type { Repository } from './github.ts'
 import type { Stand } from './maps.ts'
 import { PLACES, type Pave } from './pave.ts'
@@ -11,8 +11,8 @@ type Word = 'pending' | 'in_progress' | 'success' | 'failure' | 'inactive'
 export type Line = { key: string; version: string; image: string; record: string; word: Word; text: string }
 /** An open release: which image, which ask, whether somebody still has to say yes. */
 export type Asked = { record: string; version: string; image: string; waits?: string }
-/** What GitHub knows. `n` counts the entries of one place, `id` is GitHub's number for this one, 0 until we have it. */
-type Told = Line & { id: number; n: number }
+/** What GitHub knows. `n` counts the entries of one place, `id` is GitHub's number for this one, 0 until we have it. `opens` is the address behind GitHub's button, '' when there is none. Not there: nobody wrote down yet what GitHub was told. */
+type Told = Line & { id: number; n: number; opens?: string }
 type Mark = { n: number; lines: Told[] }
 
 const WAY: Record<string, string> = {
@@ -86,12 +86,12 @@ export class Where {
   }
 
   private async place(app: string, environment: string, now: Line[], mark: Mark): Promise<void> {
-    const { pave } = this, repo = pave.github.with(app, { deployments: 'write' })
+    const { pave } = this, repo = pave.github.with(app, { deployments: 'write' }), cell = await pave.cell(app, environment), [opens = ''] = cell ? pave.opensAt(cell) : []
     const keep = () => pave.records.sql`insert into seen (source, mark, at) values (${`where:${app}/${environment}`}, ${JSON.stringify(mark)}, ${new Date(Date.now())}) on conflict (source) do update set mark = excluded.mark, at = excluded.at`
     const say = async (told: Told, word: Word, text: string): Promise<void> => {
-      if (told.word === word && told.text === text) return
-      await this.status(repo, app, environment, told, word, text)
-      Object.assign(told, { word, text }); await keep()
+      if (told.word === word && told.text === text && told.opens === opens) return
+      await this.status(repo, told, word, text, opens)
+      Object.assign(told, { word, text, opens }); await keep()
     }
     const drop = async (old: Told, word: Word, text: string): Promise<void> => { await say(old, word, text); mark.lines = mark.lines.filter(one => one !== old); await keep() }
     const name = async (told: Told, commit: string | undefined): Promise<void> => { told.id = await this.entry(repo, environment, told, commit); await keep() }
@@ -122,11 +122,10 @@ export class Where {
     return (there ?? await repo.post('/deployments', { ref: commit, environment, description: version, auto_merge: false, required_contexts: [], production_environment: environment === 'production', payload: { version, record, n } })).id
   }
 
-  private async status(repo: Repository, app: string, environment: string, { id, record }: Told, word: Word, text: string): Promise<void> {
+  private async status(repo: Repository, { id, record }: Told, word: Word, text: string, opens: string): Promise<void> {
     const [said] = await repo.get(`/deployments/${id}/statuses?per_page=1`) as any[] ?? []
-    if (said?.state === word && said.description === text) return
-    const cell = await this.pave.cell(app, environment), host = cell && hostsOf(cell, placeOf(cell))[0]
-    await repo.post(`/deployments/${id}/statuses`, { state: word, description: text.slice(0, 140), auto_inactive: false, log_url: this.pave.page(record), ...(host ? { environment_url: `http://${host}.${environment}.${this.pave.settings.base}` } : {}) })
+    if (said?.state === word && said.description === text && (said.environment_url ?? '') === opens) return
+    await repo.post(`/deployments/${id}/statuses`, { state: word, description: text.slice(0, 140), auto_inactive: false, log_url: this.pave.page(record), ...(opens ? { environment_url: opens } : {}) })
   }
 
   /** The commit that this image was built from. Whoever brought it to staging wrote it down. */

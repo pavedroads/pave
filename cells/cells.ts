@@ -22,6 +22,8 @@ export type Cell = {
   resources?: Record<string, Store>
   paused?: string
 }
+/** What decides where an app answers. */
+export type Opens = Pick<Cell, 'app' | 'environment' | 'components'>
 export type Thing = { apiVersion: string; kind: string; metadata: { name: string; namespace?: string; [key: string]: any }; spec?: any; data?: any; status?: any }
 
 /** What is the same for every app: the types of golden-paths, the partners of guardrails, and where images and copies are. */
@@ -114,7 +116,7 @@ export function seconds(text: string): number {
  * because the team and Pave have to look at it (`look`). Not when the company's sign-in has to stand before it.
  */
 export type Place = { project: string; callsFrom: string[]; callsTo: string; production: boolean; front?: string; look?: boolean; staff?: boolean }
-export function placeOf(cell: Cell, pullRequest?: number): Place {
+export function placeOf(cell: Opens, pullRequest?: number): Place {
   const front = ['web', 'api'].find(name => cell.components[name]), production = cell.environment === 'production'
   if (cell.environment === 'preview') return { project: `${cell.app}-pr-${pullRequest}`, callsFrom: ['preview'], callsTo: 'development', production, front }
   const callsFrom = cell.environment === 'development' ? ['development', 'preview'] : [cell.environment]
@@ -299,6 +301,23 @@ function doorsOf(name: string, part: Part, place: Place): Door[] {
 /** The addresses at which an app answers. Two apps must never have the same one. */
 export const hostsOf = (cell: Cell, place: Place): string[] =>
   [...new Set(Object.entries(cell.components).flatMap(([name, part]) => doorsOf(name, part, place)).flatMap(door => door.rest.parameters?.host ?? []))]
+
+/**
+ * Where a person can open this app here, the best address first, each as it stands in front of our own: desk-payouts.staff.production.
+ * First what its file opens to everybody, then what it opens to our own people, and last the front, which answers before production so that the team can look at it.
+ * Empty: it has no page here. The doors for agents, for a partner and for other apps are for programs.
+ */
+export function pagesOf(cell: Opens, place: Place): string[] {
+  const everybody: string[] = [], ours: string[] = [], look: string[] = []
+  const parts = Object.entries(cell.components).sort(([a], [b]) => Number(b === place.front) - Number(a === place.front))
+  for (const [name, part] of parts) for (const { type, rest } of doorsOf(name, part, place)) {
+    const host = rest.parameters?.host
+    if (type === 'staff') ours.push(`${host}.staff.${place.callsTo}`)
+    else if (type === 'public' && 'public' in doors(part)) everybody.push(`${host}.${place.callsTo}`)
+    else if (type === 'public' && place.look && name === place.front) look.push(`${host}.${place.callsTo}`)
+  }
+  return [...everybody, ...ours, ...look]
+}
 
 /** The same cell with only these components and resources, or without them. */
 export const only = (cell: Cell, keep: (name: string) => boolean): Cell => {

@@ -1,7 +1,7 @@
 // The commands about an app that ask Pave.
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { addressOf, appAddress, github } from '../address.ts'
+import { addressOf, github } from '../address.ts'
 import { appName } from '../app-file.ts'
 import type { Input, Output } from '../commands.ts'
 import { End, no, yours } from '../ends.ts'
@@ -107,6 +107,7 @@ export type Status = {
   cost?: { total?: number, lines?: { what: string, pounds: number }[] }
   lastChange?: { version?: string, at?: string, asked?: string, record?: string }
   parts?: { name: string, copied?: { at?: string, waitsFor?: string } }[]
+  addresses?: Record<string, string[]>
   open?: Waits[]
 }
 export async function status(input: Input): Promise<Output> {
@@ -166,9 +167,19 @@ export async function logs({ args, flags }: Input): Promise<Output> {
   return { body: said, lines: rows.length ? [...columns(rows), dim(said.hidden ?? 'names and accounts are hidden')] : ['No lines in this time. Look further back: --since 1d'] }
 }
 
+/** With a place: the app itself. Only Pave knows where it opens there, so the command asks and never makes up an address. */
 export async function open(input: Input): Promise<Output> {
-  const { args, flags } = input, name = appName(args.app, 'pave app open refunds')
-  return show(flags.env ? appAddress(name, flags.env) : `${addressOf('portal')}/apps/${name}`, input)
+  const { args, flags: { env } } = input, name = appName(args.app, 'pave app open refunds'), page = `${addressOf('portal')}/apps/${name}`
+  if (!env) return show(page, input)
+  const { addresses } = await get<Status>(`/v1/apps/${name}`), here = addresses?.[env]
+  if (!addresses) {
+    const message = `This Pave can't say yet where ${name} opens in ${env}. Here is its page in the portal.`
+    input.say(message)
+    return { ...show(page, input), body: { message, address: page } }
+  }
+  if (!here) throw yours(`${name} does not run in ${env} yet.`, `See how far it is: pave app status ${name}`, no('not-found'))
+  if (!here.length) throw yours(`${name} has no page of its own in ${env}: its app.yaml opens nothing to people.`, `See how it is: pave app status ${name}. Its page in the portal: pave app open ${name}`)
+  return { ...show(here[0], input), body: { address: here[0], addresses: here }, lines: here }
 }
 
 /** Opens a page here. A script and a computer without a browser get its address. */

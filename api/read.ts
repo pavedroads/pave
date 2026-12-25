@@ -124,7 +124,7 @@ async function app(call: Call): Promise<Answer> {
     cost: bill ? { total: bill.total, estimated: true, lines: bill.lines } : { waitsFor: 'the first version' },
     lastChange: last ? await changeOf(pave, last) : { waitsFor: 'the first release' },
     porthos: await porthosOn(pave, app),
-    partners: [...new Set(Object.values(cell?.components ?? {}).flatMap(part => part.calls ?? []))].filter(to => to.startsWith('partner/')).map(to => ({ name: to })),
+    partners: [...new Set(Object.values(cell?.components ?? {}).flatMap(part => part.calls ?? []))].filter(to => to.startsWith('partner/')).map(to => ({ name: to })), addresses: await addressesOf(pave, app),
     links: { code: `https://github.com/pavedroads/${app}`, wiki: `https://github.com/pavedroads/team-${team}/wiki`, runbook: `https://github.com/pavedroads/${app}/blob/main/docs/when-it-fails.md` }, open: await openAsks(pave, app),
     ...(mayReadLogs(call, team) ? {} : { logs: { no: notForYou(call, app, team) } }),
   } }
@@ -142,6 +142,8 @@ async function logs(call: Call): Promise<Answer> {
   return { body: { lines: await linesOf(pave.lines, cell, { environment, component: ask('component'), since: ask('since'), text }), hidden: HIDDEN } }
 }
 const standsOf = async (pave: Pave, app: string): Promise<Map<string, Stand>> => new Map((await Promise.all(PLACES.map(async place => [place, await pave.maps.read(app, place)] as const))).filter((one): one is [typeof one[0], Stand] => one[1] !== undefined))
+/** Where a person can open the app, in each environment that has a version of it. An empty list: it has no page there. */
+const addressesOf = async (pave: Pave, app: string): Promise<Record<string, string[]>> => Object.fromEntries((await Promise.all([...PLACES].reverse().map(async place => { const cell = await pave.cell(app, place); return cell ? [[place, pave.opensAt(cell)] as const] : [] }))).flat())
 async function cellOf(pave: Pave, app: string): Promise<Cell | undefined> { for (const place of [...PLACES].reverse()) { const cell = await pave.cell(app, place); if (cell) return cell } return undefined }
 
 /** Who asked, who agreed, and what is to be said about that. */
