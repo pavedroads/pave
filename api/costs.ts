@@ -30,9 +30,9 @@ export function costOf(cell: Pick<Cell, 'components' | 'resources' | 'tier'>): B
   return { total: Math.round([...sums.values()].reduce((a, b) => a + b, shared)), estimated: true, lines, parts: parts.map(({ name, what, pounds }) => ({ name, what, pounds: Math.round(pounds) })) }
 }
 
-/** What a new app will cost once it is in production, before anything is made. */
-export const costOfNew = (type: string, tier: AppFile['tier']): number =>
-  costOf({ tier, components: { [type]: { type, ...(type === 'job' ? {} : { copies: 2 }), size: 'small' } } }).total
+/** What a new app will cost once it is in production, before anything is made: its component, and what its starter code keeps. */
+export const costOfNew = (type: string, tier: AppFile['tier'], keeps: AppFile['resources'] = {}): number =>
+  costOf({ tier, components: { [type]: { type, ...(type === 'job' ? {} : { copies: 2 }), size: 'small' } }, resources: keeps as Cell['resources'] }).total
 
 /** What the apps of a team cost, with those that only run in development yet. */
 export async function teamCost(pave: Pave, org: Org, team: string): Promise<{ total: number; apps: Map<string, number> }> {

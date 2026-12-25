@@ -37,6 +37,7 @@ export function CostTab() {
               {answer.places.length
                 ? answer.places.map(p => <Line key={p.environment} name={p.environment}><b>{pounds(p.pounds)}</b></Line>)
                 : <Quiet>Waits for its first day</Quiet>}
+              {answer.places.length > 1 && 'total' in answer.bill && answer.bill.total === answer.places[0]!.pounds && <Note>The figure above and the budget of the team count only {answer.places[0]!.environment}.</Note>}
             </Card>
             <Card title="Budget of the team" wide={4}>
               <Figures card={answer.budget} asOf={answer.asOf}>
