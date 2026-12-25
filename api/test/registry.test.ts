@@ -6,13 +6,12 @@ import { test } from 'node:test'
 import { registry as ask } from '../image.ts'
 import { Registry } from '../registry.ts'
 
-test('A question to the store has ten seconds', async t => {
+test('The store of images takes the call and never answers', async t => {
   const silent = createServer(() => {}).listen(0, '127.0.0.1')
   await new Promise(done => silent.once('listening', done))
   t.after(() => { silent.closeAllConnections(); silent.close() })
   const store = new Registry(`http://127.0.0.1:${(silent.address() as AddressInfo).port}`), began = Date.now()
-  assert.equal(store.patience, 10)
-  store.patience = 0.2
-  await assert.rejects(ask(() => store.document('pavedroads/refunds', 'v1.0.0')), { message: "GitHub's store for images does not answer" })
+  await assert.rejects(ask(() => store.document('pavedroads/refunds', 'v1.0.0'), 0.2), { message: "GitHub's store for images does not answer", status: 503 })
   assert.ok(Date.now() - began < 5000)
+  assert.equal(await ask(async () => 'here'), 'here')
 })

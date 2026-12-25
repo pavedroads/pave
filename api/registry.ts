@@ -10,7 +10,6 @@ const DOCKER_LIST = "application/vnd.docker.distribution.manifest.list.v2+json";
 const DOCKER_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json";
 const ACCEPT = [INDEX, MANIFEST, DOCKER_LIST, DOCKER_MANIFEST].join(", ");
 const LARGEST_DOCUMENT = 4 * 1024 * 1024;
-const LARGE = 600;                 // seconds for a layer
 
 export type Descriptor = {
   mediaType: string; digest: string; size: number; urls?: string[]; artifactType?: string;
@@ -27,8 +26,6 @@ export class Registry {
   readonly url: string;
   readonly login: Login | undefined;
   readonly tokens = new Map<string, string>();
-  /** Seconds for a question, as at GitHub: whoever waits hears that nobody answers. Only what is large, a layer, has longer. */
-  patience = 10;
 
   constructor(url: string, login?: Login) {
     const { protocol, hostname } = new URL(url);
@@ -37,14 +34,14 @@ export class Registry {
     this.login = login;
   }
 
-  async ask(repo: string, path: string, init: RequestInit = {}, rights = "pull", seconds = this.patience): Promise<Response> {
+  async ask(repo: string, path: string, init: RequestInit = {}, rights = "pull"): Promise<Response> {
     const key = `${repo} ${rights}`;
     for (let again = false; ; again = true) {
       const headers = new Headers(init.headers);
       headers.set("user-agent", "pavedroads");
       const known = this.tokens.get(key);
       if (known) headers.set("authorization", known);
-      const answer = await fetch(path.startsWith("http") ? path : `${this.url}/v2/${repo}/${path}`, { ...init, headers, signal: AbortSignal.timeout(seconds * 1000) });
+      const answer = await fetch(path.startsWith("http") ? path : `${this.url}/v2/${repo}/${path}`, { ...init, headers, signal: AbortSignal.timeout(600_000) });
       if (answer.status !== 401 || again || init.body instanceof ReadableStream) return answer;
       await answer.arrayBuffer();
       this.tokens.set(key, await this.signIn(repo, rights, answer.headers.get("www-authenticate") ?? ""));
@@ -62,7 +59,7 @@ export class Registry {
     if (realm.host !== (here === "registry-1.docker.io" ? "auth.docker.io" : here)) throw new Error(`${this.url} sends us to ${realm.host} for a token`);
     realm.searchParams.set("service", field("service") ?? "");
     realm.searchParams.set("scope", `repository:${repo}:${rights}`);
-    const answer = await fetch(realm, { headers: { "user-agent": "pavedroads", ...(basic ? { authorization: basic } : {}) }, signal: AbortSignal.timeout(this.patience * 1000) });
+    const answer = await fetch(realm, { headers: { "user-agent": "pavedroads", ...(basic ? { authorization: basic } : {}) }, signal: AbortSignal.timeout(30_000) });
     if (!answer.ok) throw new Error(`no token for ${repo}: ${answer.status}`);
     const body = await answer.json() as { token?: string; access_token?: string };
     return "Bearer " + (body.token ?? body.access_token);
@@ -81,7 +78,7 @@ export class Registry {
 
   /** A small blob, such as a config or a bundle, read whole and hashed. */
   async blob(repo: string, digest: string): Promise<Buffer> {
-    const answer = await this.ask(repo, `blobs/${digest}`, {}, "pull", LARGE);
+    const answer = await this.ask(repo, `blobs/${digest}`);
     if (!answer.ok) throw new Missing(`${repo}@${digest}: the registry answers ${answer.status}`, answer.status);
     const bytes = await small(answer, 32 * 1024 * 1024);
     if (sha256(bytes) !== digest) throw new Error(`${repo}@${digest}: the registry sent something else`);
@@ -127,7 +124,7 @@ export class Registry {
     if (start.status !== 202) throw new Error(`${repo}: no upload, ${await why(start)}`);
     const to = new URL(start.headers.get("location") ?? "", this.url);
     to.searchParams.set("digest", digest);
-    const answer = await this.ask(repo, to.href, { method: "PUT", body: await body(), headers: { "content-type": "application/octet-stream", "content-length": String(size) }, duplex: "half" } as RequestInit, "pull,push", LARGE);
+    const answer = await this.ask(repo, to.href, { method: "PUT", body: await body(), headers: { "content-type": "application/octet-stream", "content-length": String(size) }, duplex: "half" } as RequestInit, "pull,push");
     if (answer.status !== 201) throw new Error(`${repo}@${digest}: not stored, ${await why(answer)}`);
   }
 

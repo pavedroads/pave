@@ -166,7 +166,7 @@ test('GitHub is silent: whoever only looks hears that, and whoever asks for some
   await ask('GET', '/v1/me')
   w.github.mood = 'off'
   const { status, body } = await ask('POST', '/v1/apps', { name: 'reports', team: 'checkout', type: 'job', purpose: 'A trial of a silent hour', tier: 'low', data: 'internal' })
-  if (status === 503 && !body.record) assert.match(body.message, /does not answer\. It is not you\. Nothing is written down yet, so ask again in some minutes\.$/)
+  if (status === 503 && !body.record) assert.match(body.message, /does not answer\. It is not you\. Nothing is written down yet, so ask again in a minute\.$/)
   else assert.ok(body.record, JSON.stringify(body))
   const looked = await ask('GET', '/v1/apps/refunds/releases')
   if (looked.status === 503) assert.match(looked.body.message, /It is not you\.$/)

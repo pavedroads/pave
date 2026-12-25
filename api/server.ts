@@ -88,5 +88,5 @@ function no(pave: Pave, error: any, asked = false): Answer {
   if (error?.status === 401) return { status: 401, body: { message: dot(error.message), page: page('/no/sign-in-again/') } }
   const silent = error instanceof Silent || error?.status === 503
   pave.log({ level: silent ? 'warn' : 'error', text: String(silent ? error.message : error?.stack ?? error) })
-  return { status: 503, body: { message: silent ? `${error.message.replace(/\.? It is not you\.?$/, '')}. It is not you.${asked ? ' Nothing is written down yet, so ask again in some minutes.' : ''}` : 'Something of ours does not work. It is not you.', page: page('/no/our-turn/') } }
+  return { status: 503, body: { message: silent ? `${error.message.replace(/\.? It is not you\.?$/, '')}. It is not you.${asked ? ' Nothing is written down yet, so ask again in a minute.' : ''}` : 'Something of ours does not work. It is not you.', page: page('/no/our-turn/') } }
 }
