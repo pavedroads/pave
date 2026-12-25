@@ -350,6 +350,14 @@ test('Healthy time goes on while doors or copies change, and starts again after 
   ok(world.state.since > since)
 })
 
+test('OpenRiti says nothing about staging for a while: what was healthy still is', () => {
+  const world = new World(release('v1')).run(1, elsewhere), since = world.state.since
+  world.facts = { mainReady: false, engine: false }; world.run(20, elsewhere)
+  deepEqual([world.state.step, world.state.since], ['healthy', since])
+  world.facts = { mainReady: false }; world.run(2, elsewhere)                  // it answers again, and the program is down
+  equal(world.state.step, 'checking')
+})
+
 test('One failed call is not worse, and slow is worse only beside the old one and the promise', () => {
   const facts = (old: Count, fresh: Count) => ({ calls: { api: { old, fresh, goal: 0.5 } } }) as unknown as Facts
   equal(worse(facts(count(1350), count(20, 1)), {}), null)
