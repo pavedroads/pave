@@ -1,7 +1,7 @@
 // What runs in one place, for every page that says it: which version has how many of 100 calls, how each one is, what starts beside it, and what was taken back.
 // The page of an app, `pave app status`, the page of a team and the tab Releases all ask here, so none of them can say something else.
 import type { Release, State } from '../cells/cells.ts'
-import { returns } from '../releases/releases.ts'
+import { changing, returns } from '../releases/releases.ts'
 import type { Stand } from './maps.ts'
 import { list } from './rights.ts'
 
@@ -14,7 +14,7 @@ export type Runs = { version: string; share?: number; healthy?: boolean; since?:
 export const NOBODY_KNOWS = 'the platform cluster, which does not answer'
 
 const MINUTE = 60_000, age = (at: string): number => Date.now() - Date.parse(at)
-const clock = (at: number): string => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
+export const clock = (at: number): string => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
 
 /**
  * How the version is that the release controller watches in this step. `ill` says since when it is not up, and every step begins with it.
@@ -68,6 +68,14 @@ export function runsNow({ environment, state, wish, says }: Stand, copies?: Map<
     }
   })()
   return paused.length ? [{ ...lines[0]!, waitsFor: `somebody to let ${list(paused)} go on` }, ...lines.slice(1)] : lines
+}
+
+/** What the next step brings, and when: ten good minutes with 10 of 100 calls, ten with 50, and half an hour with all. Its last two steps take only as long as its programs need. While it is not up nobody knows when, and a moment that is over is not named: then the version waits for something else. */
+export function whatComes(state: State): string | undefined {
+  const { step, since, ill } = state, after = (minutes: number): string | undefined => { const at = Date.parse(since) + minutes * MINUTE; return !ill && at > Date.now() ? clock(at) : undefined }
+  if (step === 'all') { const end = after(30); return end && `It is Latest soon after ${end}` }
+  const at = ['ten', 'fifty'].includes(step) ? after(10) : undefined
+  return at && `${step === 'ten' && changing(state).length > 0 ? '50 of 100' : 'Every call'} from ${at} on`
 }
 
 /** The same for one line in a list of apps: the version with most of the calls, and in a sentence what is beside it. */

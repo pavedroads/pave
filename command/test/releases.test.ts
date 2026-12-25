@@ -24,6 +24,16 @@ test('A quiet Sunday', async t => {
   assert.deepEqual([it.asked.at(-1)!.path, it.asked.at(-1)!.body], ['/v1/apps/refunds/go-on', { reason: 'A quiet Sunday' }])
 })
 
+test('A release on its way: who has the calls, how both versions do, when it goes on, and nothing twice', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  const one = (version: string, word: string, share: number) => ({ version, word, what: 'A change', wrote: 'Leila Haddad', asked: 'Leila Haddad', live: '2026-12-25T05:52:00Z', share, record: 'R-1077' }), says = 'v1.2.0 gets 10 of 100 calls since 05:53. It failed 0 of 46 calls, and v1.1.0 0 of 404. 50 of 100 from 06:03 on, if it stays like this'
+  it.says['GET /v1/apps/refunds/releases'] = () => ({ status: 200, body: { next: { version: 'v1.2.0', says, record: 'R-1077' }, versions: [one('v1.2.0', 'Pre-release', 10), one('v1.1.0', 'Latest', 90)] } })
+  assert.deepEqual((await pave('release status refunds')).out.split('\n').slice(0, 3), ['v1.1.0 gets 90 of 100 calls', says, 'Run record R-1077'])
+  it.says['GET /v1/apps/refunds/releases'] = () => ({ status: 200, body: { next: { version: 'v1.2.0', says: 'v1.2.0 gets every call since 06:13. It is Latest soon after 06:43, if it stays like this', record: 'R-1077' }, versions: [one('v1.2.0', 'Pre-release', 100), one('v1.1.0', 'Latest', 0)] } })
+  assert.deepEqual((await pave('release status refunds')).out.split('\n').slice(0, 2), ['v1.2.0 gets every call since 06:13. It is Latest soon after 06:43, if it stays like this', 'Run record R-1077'])
+})
+
 test('How far is the next version of one of our own tools?', async t => {
   const { it, pave } = await platform(t)
   await pave('login')
@@ -201,7 +211,7 @@ test('While a first version is closed, no customer has it, and only one sentence
   const { it, pave } = await platform(t), says = 'v1.0.0 runs. It stays closed for ten minutes, until 05:10, and then it gets every call'
   await pave('login')
   it.says['GET /v1/apps/refunds/releases'] = () => ({ status: 200, body: { next: { version: 'v1.0.0', says, record: 'R-1068' }, versions: [{ version: 'v1.0.0', word: 'Pre-release', what: 'The first version', wrote: '', asked: 'Marta Nowak', live: '2026-12-25T04:58:30Z', share: 0, record: 'R-1068' }] } })
-  assert.deepEqual((await pave('release status refunds')).out.split('\n').slice(0, 3), ['No customer has refunds yet.', `v1.0.0: ${says}`, 'Run record R-1068'])
+  assert.deepEqual((await pave('release status refunds')).out.split('\n').slice(0, 3), ['No customer has refunds yet.', says, 'Run record R-1068'])
 })
 
 test('Why an app is here: each part begins with its name, and what never went to customers says so', async t => {
