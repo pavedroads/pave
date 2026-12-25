@@ -4,6 +4,7 @@ import type { Pave } from './pave.ts'
 import type { Entry } from './records.ts'
 import { called, list, approversOf, firstName, type Org } from './rights.ts'
 import { End, type Handler, type Job, type Turn } from './steps.ts'
+import { refused } from './tell.ts'
 
 /** Somebody said no, took it back, or says it was not them. */
 const ENDS: Record<string, { state: 'refused' | 'taken-back'; text: (who: string) => string }> = {
@@ -22,7 +23,7 @@ export const agreed = async (pave: Pave, record: string): Promise<Entry | undefi
 /** A pull request that somebody may say no to. After a no it is closed, `undo` runs, and the ask ends. */
 export async function request(pave: Pave, job: Job, change: Change, undo?: () => Promise<unknown>): Promise<Turn> {
   const no = await halted(pave, job.record)
-  if (no) { await close(pave.github, job.record, change.repository); await undo?.(); throw no }
+  if (no) { await close(pave.github, job.record, change.repository); await undo?.(); await refused(pave, job, no, change); throw no }
   return bring(pave.github, job, change)
 }
 

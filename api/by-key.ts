@@ -17,8 +17,8 @@ export async function afterTheKey(pave: Pave, all: Stand[]): Promise<void> {
     const ask = { app, team, person, reason: REASON, caller: 'by-hand', key: `${app} ${key}` }, from = wish.release.version
     const undo = { do: 'rollback', environment, from, to: { version: main.version, image: main.image } }
     const { record } = await pave.records.begin(back
-      ? { ...ask, ask: 'rollback', what: { from, to: main.version, key }, steps: [{ name: 'git-back', input: undo }, { name: 'pages', input: undo }] }
-      : { ...ask, ask: 'pause', what: { environment, key }, steps: [{ name: 'paused-line', input: { do: 'pause', environment } }] })
+      ? { ...ask, ask: 'rollback', what: { from, to: main.version, key }, steps: ['tell', 'git-back', 'pages'].map(name => ({ name, input: undo })) }
+      : { ...ask, ask: 'pause', what: { environment, key }, steps: ['tell', 'paused-line'].map(name => ({ name, input: { do: 'pause', environment } })) })
     void pave.steps.go(record)
   }
 }
