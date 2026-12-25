@@ -1,4 +1,4 @@
-// The repository `agents` in short: one card, what it is told, and the result of its tests.
+// The repository `platform-agents` in short: one card, what it is told, and the result of its tests.
 export const card = (name = 'upkeep', more: Record<string, string> = {}): string => {
   const lines: Record<string, string> = {
     owner: 'platform', purpose: 'Keeps packages and images current', lead: 'tom-fischer', ends: '2099-03-31', model: '{name: stand-in-1, partner: model-maker, instructions: v1}',

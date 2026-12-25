@@ -77,7 +77,7 @@ test('A check on our own change is red: written anew when main moved, three time
 test('GitHub did not answer the check itself: the same change comes again, three times at most, and the status says that nothing is wrong with it', async t => {
   const { world, github, repo, job, line, approve, said } = await scene(t), turn = () => bring(github, job('R-1001'), line('refunds')) as Promise<any>, name = 'repository / check'
   world.rule = { ...world.rule!, also: [name] }
-  const end = { title: '', message: 'Process completed with exit code 2.' }, silent = { title: 'Could not be checked', message: 'our kinds of file: We could not read pavedroads/practice-letters: GitHub answered 503. It is not you. Try again in a minute. This is not your mistake. Start the run again.' }
+  const end = { title: '', message: 'Process completed with exit code 2.' }, silent = { title: 'Could not be checked', message: 'our kinds of file: We could not read pavedroads/product-api-practice-letters: GitHub answered 503. It is not you. Try again in a minute. This is not your mistake. Start the run again.' }
   const says = (conclusion: string, ...annotations: { title: string; message: string }[]) => world.check('org', world.headOf(repo, repo.pulls.at(-1)!), name, conclusion, undefined, { annotations })
   const once = 'GitHub, which did not answer the check "repository / check". Nothing is wrong with the change. Pave asks once more in a minute'
   await turn(); says('failure', end, silent)
