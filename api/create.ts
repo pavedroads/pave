@@ -7,6 +7,7 @@ import { late } from './image.ts'
 import { limit, No, wrong } from './no.ts'
 import type { Pave } from './pave.ts'
 import { called, type Org } from './rights.ts'
+import { sentence } from './forms.ts'
 import { End, type Handler } from './steps.ts'
 import { reservedIn } from './words.ts'
 
@@ -20,9 +21,10 @@ export function newApp(body: any): NewApp {
   }
   checkName(name)
   one('The type', type, TYPES); one('The language', language, LANGUAGES); one('The tier', tier, TIERS); one('The data', data, DATA)
-  if (typeof purpose !== 'string' || purpose.trim().length < 5 || purpose.length > 100 || /[\n\r]/.test(purpose)) throw wrong('Say in one sentence why the app exists')
+  if (type === 'web' && language === 'java') throw wrong('There are no pages (web) in Java. Take Node for them')
+  const why = sentence(purpose, 'why the app exists', 100)
   if (typeof team !== 'string') throw wrong('Say which team it belongs to')
-  return { name, team, type, language, purpose: purpose.trim(), tier, data }
+  return { name, team, type, language, purpose: why, tier, data }
 }
 export function checkName(name: unknown): asserts name is string {
   if (typeof name !== 'string' || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name)) throw wrong('A name has small letters, digits and single hyphens, and begins with a letter', '/no/name-does-not-fit/')
@@ -104,10 +106,12 @@ const modeOf = (path: string, text: string): string => (text.startsWith('#!') ? 
 export function starter(files: Map<string, string>, app: NewApp): Map<string, string> {
   const top = `start/${app.language}/`, kind = `${top}types/${app.type}/`, taken = new Map<string, string>()
   for (const from of [top, kind]) for (const [path, text] of files) {
-    if (!path.startsWith(from) || (from === top && path.startsWith(`${top}types/`)) || /(^|\/)(node_modules|build|target)\//.test(path.slice(from.length))) continue
+    if (!path.startsWith(from) || (from === top && /^(types|node_modules|build|target)\//.test(path.slice(from.length)))) continue
     taken.set(path.slice(from.length), text)
   }
   if (!taken.has('app.yaml')) throw new Error(`golden-paths has no start/${app.language} with an app.yaml for ${app.type}`)
-  const words: [RegExp, string][] = [[/starter-app/g, app.name], [/starter-team/g, app.team], [/starter-tier/g, app.tier], [/starter-data/g, app.data], [/starter-type/g, app.type], [/Purpose of the app/g, app.purpose]]
-  return new Map([...taken].map(([path, text]) => [path, words.reduce((all, [word, answer]) => all.replace(word, () => answer), text)]))
+  // As in `start/make.js` of golden-paths: all words at once, and in YAML a sentence with a colon, a quote or a # stands in quotes.
+  const words: Record<string, string> = { 'starter-app': app.name, 'starter-team': app.team, 'starter-tier': app.tier, 'starter-data': app.data, 'starter-type': app.type, 'Purpose of the app': app.purpose }
+  const quoted = /^[A-Za-z][\w ,.;()/'’-]*$/.test(app.purpose) ? app.purpose : JSON.stringify(app.purpose), form = new RegExp(Object.keys(words).join('|'), 'g')
+  return new Map([...taken].map(([path, text]) => [path, text.replace(form, word => (word === 'Purpose of the app' && path.endsWith('.yaml') ? quoted : words[word]!))]))
 }

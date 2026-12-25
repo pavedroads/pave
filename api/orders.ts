@@ -10,7 +10,7 @@ import { late, versions } from './image.ts'
 import type { Stand } from './maps.ts'
 import { limit, notThere, notYou, wrong } from './no.ts'
 import { cellPath, type Pave } from './pave.ts'
-import { goBack } from './release.ts'
+import { goBack, wentBack } from './release.ts'
 import { called } from './rights.ts'
 import { End, type Handler, type Job } from './steps.ts'
 
@@ -85,10 +85,9 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
   }
   /** The older version is Latest again, and the page of the newer one says when. The reason stays in the record. */
   const pages: Handler = async job => {
-    const app = job.row.app!, { from, to } = job.input, all = await versions(pave, app), older = all.find(one => one.version === to.version && !one.draft), newer = all.find(one => one.version === from && !one.draft), repo = pave.github.with(app, { contents: 'write' })
-    if (older) await repo.patch(`/releases/${older.id}`, { prerelease: false, make_latest: 'true' })
-    const said = `Went back to ${to.version}: ${pave.page(job.record)}`
-    if (newer && !newer.body.includes(said)) await repo.patch(`/releases/${newer.id}`, { prerelease: true, make_latest: 'false', body: `${newer.body}\n\n${said}` })
+    const app = job.row.app!, { from, to } = job.input, older = (await versions(pave, app)).find(one => one.version === to.version && !one.draft)
+    if (older) await pave.github.with(app, { contents: 'write' }).patch(`/releases/${older.id}`, { prerelease: false, make_latest: 'true' })
+    await wentBack(pave, app, from, job.record)
     job.say('pave', 'latest', { version: to.version })
     return { done: {} }
   }

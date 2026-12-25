@@ -1,7 +1,7 @@
 // To every customer: Pave checks, freezes the draft, asks for the yes with a pull request, puts the tag on what was agreed, and watches the calls move.
 import { parse } from 'yaml'
 import type { Cell } from '../cells/cells.ts'
-import { bring, type Change } from './changes.ts'
+import { bring, type Change, close } from './changes.ts'
 import { cellOf, cellText, differences } from './cell.ts'
 import { costOf } from './costs.ts'
 import { Refused } from './github.ts'
@@ -74,16 +74,20 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
   const github = (app: string) => pave.github.with(app, { contents: 'write' })
   const draftOf = async (job: Job) => (await versions(pave, job.row.app!)).find(one => one.id === job.input.draft)
 
+  /** GitHub forgets the number of a draft that is changed without it, so everything is sent each time. */
+  const write = (job: Job, draft: Draft, body: string) => github(job.row.app!).patch(`/releases/${draft.id}`, { tag_name: job.input.version, name: job.input.version, target_commitish: job.input.commit, draft: true, body })
+  const newer = 'A newer build came while you asked. Ask again once it runs in staging'
   /** The number of the ask in the draft freezes it: the build leaves it alone and begins the next one. */
-  const freeze: Handler = async job => {
+  const hold = async (job: Job): Promise<boolean> => {
     const draft = await draftOf(job)
-    if (!draft || draft.image !== job.input.image) throw new End('refused', 'A newer build came while you asked. Ask again once it runs in staging')
-    if (draft.record !== job.record) await github(job.row.app!).patch(`/releases/${draft.id}`, { body: `${bare(draft.body)}\nRun record: ${job.record}` })
-    return { done: {} }
+    if (!draft?.draft || draft.image !== job.input.image) return false
+    if (draft.record !== job.record) await write(job, draft, `${bare(draft.body)}\nRun record: ${job.record}`)
+    return true
   }
+  const freeze: Handler = async job => { if (!await hold(job)) throw new End('refused', newer); return { done: {} } }
   const unfreeze = async (job: Job): Promise<void> => {
     const draft = await draftOf(job)
-    if (draft?.draft && draft.record === job.record) await github(job.row.app!).patch(`/releases/${draft.id}`, { body: bare(draft.body) })
+    if (draft?.draft && draft.record === job.record) await write(job, draft, bare(draft.body))
   }
 
   const production: Handler = async job => {
@@ -105,8 +109,11 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
         return `Asked by ${called(job.row.person)}. ${yes ? `Read and approved by ${called(yes.who)}${yes.data.note ? ` (${yes.data.note})` : ''}. ` : ''}Image ${image}. Run record ${job.record}.`
       },
     }, () => unfreeze(job))
-    if ('done' in turn) job.say('pave', 'agreed-and-merged', { version, ...turn.done })
-    return turn
+    if ('done' in turn) { job.say('pave', 'agreed-and-merged', { version, ...turn.done }); return turn }
+    // A build may have written to the draft in the same second as we did. So the second and the third look make sure that it is still held.
+    const looks = (job.kept?.looks ?? 0) + 1
+    if ((looks === 2 || looks === 3) && !await hold(job)) { await close(pave.github, job.record, 'deployments'); throw new End('refused', newer) }
+    return { ...turn, keep: { ...turn.keep, looks } }
   }
 
   /** The tag stands on the commit that was built and agreed to, whatever the draft says by now. */
@@ -118,7 +125,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
       if (there !== commit) throw new End('failed', `The tag ${version} stands on another commit. Security has to look`, { tag: there, commit })
     }
     const draft = await draftOf(job)
-    if (draft?.draft) await repo.patch(`/releases/${draft.id}`, { tag_name: version, target_commitish: commit, draft: false, prerelease: true, make_latest: 'false' })
+    if (draft?.draft) await repo.patch(`/releases/${draft.id}`, { tag_name: version, name: version, target_commitish: commit, draft: false, prerelease: true, make_latest: 'false' })
     job.say('pave', 'published', { version, commit })
     return { done: { page: draft?.page } }
   }
@@ -134,6 +141,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
       if (byHand) throw new End('gone-back', `${called(app)} went back to ${state.main.version}`, { record: byHand.record, to: state.main.version })
       const turn = await bring(pave.github, job, await goBack(pave, app, state.main, [`${version} did worse than ${state.main.version}, so every call went back by itself.`]))
       if ('wait' in turn) return { ...turn, keep: { ...kept, now } }
+      await wentBack(pave, app, version, job.record)
       throw new End('gone-back', stand?.says?.text ?? `${version} did worse than ${state.main.version}`, { to: state.main.version }, 'pave-releases')
     }
     return { wait: 5, for: stand?.says?.text ?? 'OpenRiti', keep: { ...kept, now } }
@@ -147,6 +155,13 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     return { done: {} }
   }
   return { freeze, production, publish, calls, latest }
+}
+/** One line on the page of a version that went back, and it is no longer Latest. The notes of the next one begin with it. The reason stays in the record. */
+export async function wentBack(pave: Pave, app: string, version: string, record: string): Promise<void> {
+  const page = (await versions(pave, app)).find(one => one.version === version && !one.draft)
+  if (!page || page.body.includes(`, ${record}`)) return
+  const at = new Date(Date.now()).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
+  await pave.github.with(app, { contents: 'write' }).patch(`/releases/${page.id}`, { prerelease: true, make_latest: 'false', body: `${page.body.trimEnd()}\nWent back: ${at}, ${record}` })
 }
 const bare = (body: string): string => body.replace(/\n*^Run record: .*$/gm, '').trimEnd()
 

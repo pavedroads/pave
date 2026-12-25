@@ -32,7 +32,7 @@ export async function versions(pave: Pave, app: string): Promise<Draft[]> {
   const all = await pave.github.with(app, { contents: 'write' }).all('/releases?per_page=100'), word = (body: string, name: string, form: string) => new RegExp(`^${name}: ${form}\\s*$`, 'm').exec(body)?.[1]
   return all.map(one => {
     const body = one.body ?? ''
-    return { id: one.id, version: one.tag_name, image: word(body, 'Image', '\\S+@(sha256:[0-9a-f]{64})'), commit: word(body, 'Commit', '([0-9a-f]{40})'), record: word(body, 'Run record', '([A-Z]+-\\d+)'), draft: one.draft, pre: one.prerelease, body, page: one.html_url, at: one.published_at ?? undefined }
+    return { id: one.id, version: /^untagged-/.test(one.tag_name) ? one.name : one.tag_name, image: word(body, 'Image', '\\S+@(sha256:[0-9a-f]{64})'), commit: word(body, 'Commit', '([0-9a-f]{40})'), record: word(body, 'Run record', '([A-Z]+-\\d+)'), draft: one.draft, pre: one.prerelease, body, page: one.html_url, at: one.published_at ?? undefined }
   })
 }
 

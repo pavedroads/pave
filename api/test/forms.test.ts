@@ -23,9 +23,9 @@ const fits = (w: World, repository: string, path: string) => { const said = chec
 
 test('refunds wants the card processor: one line in guardrails, with what leaves us and until when', async t => {
   const { w, program, ended } = await scene(t), said = await w.call(program, 'leila-haddad', 'POST', '/v1/partners', { partner: 'card-processor', app: 'refunds', sends: ['amount', 'token'] })
-  assert.deepEqual([said.status, said.body.record, said.body.waitsFor], [202, 'P-1', 'a yes from Security and from Sofia or Yuki'], JSON.stringify(said.body))
-  assert.equal(await ended('P-1'), 'done')
-  assert.deepEqual(parse(w.github.file('guardrails', 'partners/card-processor.yaml')!).openTo, { payments: { sends: ['amount', 'token'], ends: '2027-12-24', record: 'P-3' }, refunds: { sends: ['amount', 'token'], ends: day(364), record: 'P-1' } })
+  assert.deepEqual([said.status, said.body.record, said.body.waitsFor], [202, 'P-101', 'a yes from Security and from Sofia or Yuki'], JSON.stringify(said.body))
+  assert.equal(await ended('P-101'), 'done')
+  assert.deepEqual(parse(w.github.file('guardrails', 'partners/card-processor.yaml')!).openTo, { payments: { sends: ['amount', 'token'], ends: '2027-12-24', record: 'P-3' }, refunds: { sends: ['amount', 'token'], ends: day(364), record: 'P-101' } })
   fits(w, 'guardrails', 'partners/card-processor.yaml')
   const bank = { partner: 'bank', app: 'payouts', sends: ['account', 'amount'], ends: day(100) }
   assert.match((await w.call(program, 'ravi-shah', 'POST', '/v1/partners', bank)).body.message, /^bank is new\. Say what it does for us/)

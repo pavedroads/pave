@@ -10,7 +10,7 @@ import { orderId } from './orders.ts'
 import { PLACES, cellPath, type Pave } from './pave.ts'
 import { called, list, type Org } from './rights.ts'
 import { End, type Handler, type Job } from './steps.ts'
-import { private_ } from './words.ts'
+import { calls, private_ } from './words.ts'
 
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, PERSON = /^[a-z0-9]+(-[a-z0-9]+)*$/, HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/, DAY = /^\d{4}-\d{2}-\d{2}$/
 export const dayIn = (days: number): string => new Date(Date.now() + days * 24 * 3600_000).toISOString().slice(0, 10)
@@ -20,6 +20,7 @@ export function sentence(value: unknown, what: string, most = 200): string {
   if (value.length > most || /[\n\r]/.test(value)) throw wrong(`Say ${what} in one line, with at most ${most} letters`)
   const found = private_(value)
   if (found) throw wrong(`This looks like ${found}. It was written nowhere. Say it without`, '/no/looks-like-a-secret/')
+  if (calls(value)) throw wrong('Write the name without @. GitHub would call that person')
   return value.trim()
 }
 const named = (value: unknown, what: string, form = NAME): string => { if (typeof value !== 'string' || !form.test(value) || value.length > 39) throw wrong(`${what} is a name with small letters, digits and hyphens`); return value }

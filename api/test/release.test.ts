@@ -131,6 +131,22 @@ test('Worse than the old one: Git names the old version again, and the record sa
   assert.deepEqual([production(w).version, production(w).image, production(w).components.api.copies, production(w).components.api.settings.REFUND_WINDOW_DAYS], ['v1.0.0', first.image, 3, 90], 'copies stay, settings go back')
   assert.match((await program.pave.records.entries(record)).at(-1)!.data.text, /6 of 150/)
   assert.equal(page(w, 'v1.1.0').prerelease, true)
+  assert.match(page(w, 'v1.1.0').body, new RegExp(`\\nWent back: \\d\\d:\\d\\d, ${record}$`), 'the notes of the next version begin with it')
+})
+
+test('A build writes to the draft in the same second: Pave holds it again, and a draft of another image ends the ask', async t => {
+  const { w, program } = await ready(t), ask = async () => (await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body.record as string
+  const one = await ask()
+  page(w, 'v1.0.0').body = page(w, 'v1.0.0').body.replace(/\nRun record: .*/, '')
+  await w.until('it is held again', () => page(w, 'v1.0.0').body.endsWith(`\nRun record: ${one}`))
+  assert.deepEqual([page(w, 'v1.0.0').draft, page(w, 'v1.0.0').name], [true, 'v1.0.0'])
+  await say(w, program, 'no', one, 'sofia-marques')
+  await w.until('it ends', async () => (await program.pave.records.row(one))!.state === 'refused')
+  const two = await ask()
+  page(w, 'v1.0.0').body = `The change\n\nImage: ghcr.io/pavedroads/refunds@sha256:${'9'.repeat(64)}\nCommit: ${'9'.repeat(40)}`
+  await w.until('it ends', async () => (await program.pave.records.row(two))!.state === 'refused')
+  assert.equal(w.github.repo('deployments').pulls.at(-1)!.state, 'closed')
+  assert.equal((await program.pave.records.entries(two)).at(-1)!.data.text, 'A newer build came while you asked. Ask again once it runs in staging')
 })
 
 test('03:12: Chloe, on call, goes back alone, while GitHub and the approval machine are down', async t => {
@@ -153,6 +169,6 @@ test('03:12: Chloe, on call, goes back alone, while GitHub and the approval mach
   await w.until('it ends', async () => (await program.pave.records.row(back.body.record))!.state === 'done', () => w.approve())
   assert.deepEqual([production(w).version, production(w).image], ['v1.0.0', first.image])
   assert.deepEqual([page(w, 'v1.0.0').make_latest, page(w, 'v1.1.0').prerelease], ['true', true])
-  assert.match(page(w, 'v1.1.0').body, new RegExp(`Went back to v1\\.0\\.0: .*${back.body.record}`))
+  assert.match(page(w, 'v1.1.0').body, new RegExp(`\\nWent back: \\d\\d:\\d\\d, ${back.body.record}$`))
   assert.doesNotMatch([...w.github.repos.values()].flatMap(repo => [...repo.commits.values()].map(c => c.message).concat(repo.pulls.map(p => p.body))).join('\n'), /INC-209/, 'the reason stays in the record')
 })

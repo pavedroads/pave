@@ -44,7 +44,7 @@ test('A release and the way back, killed after each change: one request, one tag
   assert.deepEqual(titles(w, 'deployments').filter(title => /production/.test(title)), ['Release refunds v1.0.0 to production', 'Release refunds v1.1.0 to production', 'Go back to refunds v1.0.0 in production'])
   assert.deepEqual([...repo.refs.keys()].filter(ref => ref.startsWith('tags/')), ['tags/v1.0.0', 'tags/v1.1.0'])
   assert.deepEqual(repo.releases.map(page => [page.tag_name, page.draft, page.prerelease]), [['v1.1.0', false, true], ['v1.0.0', false, false]])
-  assert.equal(repo.releases[0]!.body.match(/Went back to v1\.0\.0/g)!.length, 1)
+  assert.equal(repo.releases[0]!.body.match(/^Went back: /gm)!.length, 1)
   killed.push(...onTheWay)
   assert.ok(killed.length >= 20 && killed.some(change => change.startsWith('PATCH pave-release-refunds-production')), `killed ${killed.length} times: ${killed.join(', ')}`)
 })

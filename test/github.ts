@@ -270,7 +270,9 @@ export class StandInGitHub {
     if ((hit = on('/releases/(\\d+)'))) {
       const release = repo.releases.find(r => r.id === Number(hit![1]))
       if (!release) return no(404, 'Not Found')
-      if (method === 'PATCH') { Object.assign(release, body); if (!release.draft && !release.published_at) { release.published_at = now(); if (!repo.refs.has(`tags/${release.tag_name}`)) repo.refs.set(`tags/${release.tag_name}`, repo.refs.get(`heads/${release.target_commitish}`) ?? release.target_commitish) } }
+      if (method === 'PATCH') {
+        if (release.draft && body.tag_name === undefined) release.tag_name = `untagged-${sha1(String(release.id)).slice(0, 20)}`          // seen at GitHub: a draft that is changed without its tag forgets it
+        Object.assign(release, body); if (!release.draft && !release.published_at) { release.published_at = now(); if (!repo.refs.has(`tags/${release.tag_name}`)) repo.refs.set(`tags/${release.tag_name}`, repo.refs.get(`heads/${release.target_commitish}`) ?? release.target_commitish) } }
       return ok(release)
     }
     if ((hit = on('/issues/(\\d+)/comments'))) {

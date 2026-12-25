@@ -20,6 +20,9 @@ const SECRETS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\bgh[pousr]_[A-Za-z0-9]{20,}/, /\bgithub_pat_\w{20,}/, /\bAKIA[0-9A-Z]{16}\b/, /\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]+/, /\b(?:sk|pk|rk)_(?:live|test)_\w{8,}/i, /\bhv[sb]\.[\w-]{20,}/, /\bxox[abpr]-[\w-]{10,}/,
   /\b(?:password|passwd|secret|token|api[_-]?key)\s*[:=]\s*\S{6,}/i, /\b(?=[A-Za-z0-9+/_-]*\d)(?=[A-Za-z0-9+/_-]*[a-z])(?=[A-Za-z0-9+/_-]*[A-Z])[A-Za-z0-9+/_-]{32,}={0,2}\b/,
 ]
+/** GitHub calls everybody whose name follows an @, and what somebody types here can end in a request or a page there. */
+export const calls = (text: string): boolean => /(^|[^\w.])@[a-z0-9]/i.test(text)
+
 /** Does this text hold a secret, a card number or somebody's address? Then it is not written down at all. */
 export function private_(text: string): 'a secret' | 'a card number' | 'data of a customer' | undefined {
   if (SECRETS.some(form => form.test(text))) return 'a secret'

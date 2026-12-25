@@ -9,6 +9,8 @@ create sequence if not exists seq_r start 1001;
 create sequence if not exists seq_p;
 create sequence if not exists seq_e;
 create sequence if not exists seq_inc;
+-- Partners stood in `guardrails` before Pave ran, with numbers up to P-18. Pave never gives one of those again.
+select setval('seq_p', 100) from pg_sequences where schemaname = 'public' and sequencename = 'seq_p' and coalesce(last_value, 0) < 100;
 
 create table if not exists records (
   record text primary key check (record ~ '^(R|P|E|INC)-[1-9][0-9]*$'),
