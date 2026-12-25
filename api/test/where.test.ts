@@ -22,9 +22,9 @@ async function scene(t: TestContext) {
       if (!images.has(version)) {
         const image = `sha256:${String(images.size + 1).repeat(64)}`, commit = w.github.commit('refunds', { 'version.txt': version }) ?? w.github.main('refunds').sha
         images.set(version, image)
-        await pave.records.begin({ ask: 'image', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { image }, caller: 'test', key: version, steps: [{ name: 'proofs', input: { image, commit: w.github.main('refunds').sha || commit, build: 'v1.0.0' } }] })
+        await pave.records.begin({ ask: 'image', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { image }, caller: 'test', key: version, steps: [{ name: 'proofs', input: { image, commit: w.github.main('refunds').sha || commit, build: 'v1.3.0' } }] })
       }
-      w.github.commit('deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cellOf({ app: readApp(appFile()), environment, version, image: images.get(version)!, record: `R-${version.slice(1).replaceAll('.', '')}`, versions: parse(VERSIONS)['v1.0.0'] })) })
+      w.github.commit('platform-deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cellOf({ app: readApp(appFile()), environment, version, image: images.get(version)!, record: `R-${version.slice(1).replaceAll('.', '')}`, versions: parse(VERSIONS)['v1.3.0'] })) })
       w.deploy()
     },
     /** Somebody asked for a release, and it stands at this step. */
@@ -113,8 +113,8 @@ test('Every answer of GitHub is lost, and Pave starts anew each time: no entry a
 test('A version that somebody brought in by hand has no build that Pave knows: GitHub gets no entry with an invented commit, and another app is not held up', async t => {
   const { w, look, names, pave } = await scene(t)
   await names('development', 'v1.0.0')
-  const cell = cellText(cellOf({ app: readApp(appFile('payments')), environment: 'development', version: 'v9.9.9', image: `sha256:${'9'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.0.0'] }))
-  w.github.addRepo('payments', { 'app.yaml': appFile('payments') }); w.github.commit('deployments', { 'apps/payments/development.yaml': cell, 'apps/practice-app/development.yaml': cell.replaceAll('payments', 'practice-app') }); w.deploy()
+  const cell = cellText(cellOf({ app: readApp(appFile('payments')), environment: 'development', version: 'v9.9.9', image: `sha256:${'9'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] }))
+  w.github.addRepo('payments', { 'app.yaml': appFile('payments') }); w.github.commit('platform-deployments', { 'apps/payments/development.yaml': cell, 'apps/practice-app/development.yaml': cell.replaceAll('payments', 'practice-app') }); w.deploy()
   await look()
   assert.deepEqual([w.github.repo('payments').deployments, shown(w, 'development')], [[], ['v1.0.0 success: Healthy']])
   assert.equal((await pave.records.sql`select 1 from seen where source like 'where:pra%'`).length, 0, 'an app without a repository is none of ours')

@@ -14,7 +14,7 @@ Paved Roads is an invented payments firm on a real platform. Everything here is 
 | Folder | What | Where it runs |
 |---|---|---|
 | `api/` | Pave's API: asks, records, GitHub, the clock | cluster `platform` |
-| `cells/` | the cell maker: turns the files of [`deployments`](https://github.com/pavedroads/deployments) into objects of OpenRiti | cluster `platform` |
+| `cells/` | the cell maker: turns the files of [`platform-deployments`](https://github.com/pavedroads/platform-deployments) into objects of OpenRiti | cluster `platform` |
 | `releases/` | the release controller: moves the calls to a new version, and back | cluster `platform` |
 | `tables/` | makes the tables of the database before the API starts, as its administrator | cluster `platform` |
 | `command/` | the command `pave` | your laptop |
@@ -23,11 +23,11 @@ Paved Roads is an invented payments firm on a real platform. Everything here is 
 | `test/` | stand-ins for GitHub and the others, for the tests of every folder | nowhere |
 | `openspec/` | what Pave promises, and why it is built like this | |
 
-An app has one name, `refunds`, and a repository with its type in front, `app-api-refunds`. [`api/apps.ts`](api/apps.ts) reads from `org/repositories.yaml` which one belongs to which, and what it was called before. Every other line asks there.
+An app has one name, `refunds`, and a repository with `product-` and its type in front, `product-api-refunds`. [`api/apps.ts`](api/apps.ts) reads from `org/repositories.yaml` which one belongs to which. Every other line asks there.
 
 `api`, `cells`, `releases` and `tables` share one image. `main.ts` starts the one that its only argument names. Each of them begins in its own `main.ts`.
 
-`npm run build` puts what the image holds into `build/`, and the command for Linux, Mac and Windows into `release/`. The Dockerfile only copies, because the [shared build](https://github.com/pavedroads/workflows/blob/main/docs/lock.md) signs no other. `node build.ts images` leaves the command out and takes a second:
+`npm run build` puts what the image holds into `build/`, and the command for Linux, Mac and Windows into `release/`. The Dockerfile only copies, because the [shared build](https://github.com/pavedroads/platform-workflows/blob/main/docs/lock.md) signs no other. `node build.ts images` leaves the command out and takes a second:
 
 ```
 node build.ts images && docker build -t pave . && docker run --rm pave cells
@@ -69,7 +69,7 @@ Every call goes back by itself when the new version does worse than the old one,
 
 One person can go back at any time, without a yes, without GitHub and without figures. They get the version before, also when the platform changed something about today's version in between.
 
-When Pave itself is off, the emergency key in [`clusters`](https://github.com/pavedroads/clusters/tree/main/by-hand) goes back inside the cell. Pave hears of it as soon as it runs again, keeps what the person did, and writes it into Git.
+When Pave itself is off, the emergency key in [`platform-clusters`](https://github.com/pavedroads/platform-clusters/tree/main/by-hand) goes back inside the cell. Pave hears of it as soon as it runs again, keeps what the person did, and writes it into Git.
 
 The rules stand in [`releases/releases.ts`](releases/releases.ts), and every one of them has a test.
 
@@ -83,7 +83,7 @@ What `freeze` in `cells/cells.ts` writes is the content of a release. When you c
 
 ## How it is released
 
-Only Pave makes a version, from `main`, after a yes. The image `ghcr.io/pavedroads/pave` is built and signed by the shared build in [`workflows`](https://github.com/pavedroads/workflows), and `clusters` names it by its digest.
+Only Pave makes a version, from `main`, after a yes. The image `ghcr.io/pavedroads/pave` is built and signed by the shared build in [`platform-workflows`](https://github.com/pavedroads/platform-workflows), and `platform-clusters` names it by its digest.
 
 ## Where the rest is written
 

@@ -17,7 +17,7 @@ const pair = generateKeyPairSync('x25519'), PRIVATE = 'somebody-else was in chec
 const seen = (key = pair.publicKey) => ({ 'pave-request': { 'pave-request.json': JSON.stringify({ apiVersion: 'pavedroads.dev/v1', kind: 'Request', ask: 'news', sealed: lock(JSON.stringify({ from: 'people.yml', at: '2026-12-28T02:00:09.000Z', details: [PRIVATE] }), key, 'org/news') }) } })
 async function scene(t: TestContext) {
   const w = await world(t), { pave } = w.pave(), news = new News(pave, { news: takeNews(pave, pair.privateKey) })
-  w.github.addRepo('clusters')
+  w.github.addRepo('platform-clusters')
   return { w, pave, look: async () => { await news.one('org', await pave.org()); await Promise.all(pave.steps.busy.values()) }, cards: () => w.github.repo('org').issues }
 }
 

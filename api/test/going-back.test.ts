@@ -10,7 +10,7 @@ import { VERSIONS, appFile } from './company.ts'
 import { world } from './world.ts'
 
 const good = { all: 1350, bad: 2, slow: 0.1 }, fine = { all: 250, bad: 0, slow: 0.1 }, worse = { all: 150, bad: 6, slow: 0.1 }
-const cell = (version: string, digit: number) => cellText(cellOf({ app: readApp(appFile()), environment: 'production', version, image: `sha256:${String(digit).repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.0.0'] }))
+const cell = (version: string, digit: number) => cellText(cellOf({ app: readApp(appFile()), environment: 'production', version, image: `sha256:${String(digit).repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] }))
 
 /** refunds in production: all but the last of these versions came out well, and the last one is on its way. */
 async function scene(t: TestContext, ...versions: string[]) {
@@ -28,8 +28,8 @@ async function scene(t: TestContext, ...versions: string[]) {
   }
   const until = (step: string) => { for (let i = 0; i < 5000; i++) if (look().step === step) return; throw new Error(`never ${step}`) }
   const [first, ...later] = versions
-  w.github.commit('deployments', { 'apps/refunds/production.yaml': cell(first!, 1) }); w.deploy(); w.kube.healthy('refunds', 'production')
-  later.forEach((version, n) => { w.github.commit('deployments', { 'apps/refunds/production.yaml': cell(version, n + 2) }); w.deploy(); until('starting'); if (n < later.length - 1) until('latest') })
+  w.github.commit('platform-deployments', { 'apps/refunds/production.yaml': cell(first!, 1) }); w.deploy(); w.kube.healthy('refunds', 'production')
+  later.forEach((version, n) => { w.github.commit('platform-deployments', { 'apps/refunds/production.yaml': cell(version, n + 2) }); w.deploy(); until('starting'); if (n < later.length - 1) until('latest') })
   const program = await w.start(), call = async (who: string, what: string, body: object = {}) => { const { status, body: said } = await w.call(program, who, 'POST', `/v1/apps/refunds/${what}`, { reason: 'INC-209', ...body }); return { status, ...said } }
   return { w, program, call, look, until, data, back: (who: string) => call(who, 'rollback'), state: () => data().state as State }
 }

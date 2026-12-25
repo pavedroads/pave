@@ -31,10 +31,10 @@ const NOT_YET = ['/v1/messages/{message}/again', '/v1/messages/{message}/drop']
 async function scene(t: TestContext) {
   const w = await world(t), file = appFile('refunds', 'checkout', '    settings: {REFUND_WINDOW_DAYS: 90}\n    secrets: [CARD_PROCESSOR_KEY]\n  tidy:\n    type: job\n    schedule: "0 3 * * *"\n')
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('agents', AGENTS)
+  w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-agents', AGENTS)
   for (const environment of ['staging', 'production']) {
     const cell = cellOf({ app: readApp(file), environment, version: 'v1.0.0', image: `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, record: 'R-1', versions: { api: '3.1.0', job: '1.3.0' } } as any)
-    w.github.commit('deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', environment)
+    w.github.commit('platform-deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', environment)
   }
   const program = await w.start(), look = (await w.call(program, 'leila-haddad', 'POST', '/v1/access', { app: 'refunds', environment: 'staging', reason: 'Refunds are stuck' })).body.record
   return { w, program, look }

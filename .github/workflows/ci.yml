@@ -1,4 +1,4 @@
-# Everything that happens to a change of Pave stands in the shared build: github.com/pavedroads/workflows/blob/main/docs/tool.md
+# Everything that happens to a change of Pave stands in the shared build: github.com/pavedroads/platform-workflows/blob/main/docs/tool.md
 name: ci
 on:
   pull_request:
@@ -8,7 +8,7 @@ on:
 permissions: {}
 jobs:
   tool:
-    uses: pavedroads/workflows/.github/workflows/tool.yml@v1.1.0
+    uses: pavedroads/platform-workflows/.github/workflows/tool.yml@v1.3.0
     permissions:
       contents: write        # the draft release
       packages: write        # the image

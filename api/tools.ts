@@ -1,7 +1,7 @@
 // Pave brings out the versions of our own tools too: somebody of the team asks, our shared build signs, Pave compares all of it by itself, one approver agrees, and exactly that draft becomes the version.
 // Nobody can try a tool on ten of a hundred calls first, because others install it. So the yes comes last here: it is for these bytes, and nothing is built after it.
 import { createHash } from 'node:crypto'
-import { tools } from '@pavedroads/specs/words'
+import { buildHome, tools } from '@pavedroads/specs/words'
 import { parse } from 'yaml'
 import { alarm } from './clock.ts'
 import { Refused, Silent } from './github.ts'
@@ -33,13 +33,13 @@ const free = (body: string): string => body.replace(/\n*^Run record: .*$/gm, '')
 export const wordsOf = (body: string): string[] => body.split(/^(?:## Is it ours\?|Image: |Commit: )/m)[0]!.split('\n').filter(line => /^(- | {2}> )/.test(line)).map(line => line.replace(/^(- | {2}> )/, '').slice(0, 300)).slice(0, 60)
 const topOf = async (pave: Pave, tool: string): Promise<string> => (await pave.github.with(tool, { contents: 'read' }).get('/git/ref/heads/main'))?.object.sha
 
-/** What `pave release promote workflows` asks for. Says what is missing before anything is asked. */
+/** What `pave release promote platform-workflows` asks for. Says what is missing before anything is asked. */
 export async function newVersion(pave: Pave, org: Org, tool: string, person: string) {
   const team = org.owned.get(tool)!.team, no = (message: string, fix: string) => limit(message, '/no/not-ready-yet/', { fix, owner: team })
   const [open] = await pave.records.sql<{ record: string; person: string }[]>`select record, person from records where ask = 'version' and app = ${tool} and state = 'open'`
   if (open) throw new No(409, `${open.record} is on its way already. The next version waits for it`, '/no/already-under-way/', { owner: called(open.person), record: open.record })
   const all = await versions(pave, tool), out = newest(all), top = await topOf(pave, tool), draft = all.find(one => one.draft && one.commit === top && !one.record)
-  if (!out) throw no(`${tool} has no version yet. A person makes the first one by hand`, 'docs/tool.md in workflows says how')
+  if (!out) throw no(`${tool} has no version yet. A person makes the first one by hand`, 'docs/tool.md in platform-workflows says how')
   if (out.commit === top) throw no(`Nothing is new in ${tool} since ${out.version}`, 'Merge a change first')
   if (!draft) throw no(`The newest change in ${tool} has no draft yet`, 'Wait for the build of main, about 3 minutes, and ask again')
   const { version, body } = draft, changes = wordsOf(body), waits = whoSaysYes(org, team, person), input: Wanted = { version, commit: top, draft: draft.id, since: out.version, changes }
@@ -101,7 +101,7 @@ export async function whatStands(pave: Pave, tool: string, record: string, { ver
   const images = [...draft.body.matchAll(/^Image: ghcr\.io\/pavedroads\/([a-z0-9-]+)@(sha256:[0-9a-f]{64})\s*$/gm)].map(([, name, digest]) => ({ name: name!, digest: digest! })), assets: { id: number; name: string }[] = (await repo.get(`/releases/${id}`))?.assets ?? [], files: Thing[] = []
   for (const [what, have, want] of [['images', images, wanted.images], ['files', assets, wanted.files]] as const) if (names(have) !== names(want.map(name => ({ name })))) throw no(`The draft ${version} has other ${what} than tool.yaml: ${names(have)}, not ${names(want.map(name => ({ name })))}`)
 
-  const by = { signers: [workflow('workflows', 'tool.yml', said.build)], repository: tool, branch: 'main' }
+  const by = { signers: [workflow(buildHome(said.build), 'tool.yml', said.build)], repository: tool, branch: 'main' }
   const signed = async (name: string, look: () => Promise<{ commit: string }>) => {
     try { if ((await look()).commit !== commit) throw no(`${name} was built from another commit than ${version}`) } catch (error: any) { throw error instanceof End || error.status !== 422 ? error : no(`${name} misses a signature that counts. ${error.message}`) }
   }
@@ -188,7 +188,7 @@ export function toolSteps(pave: Pave): Record<string, Handler> {
     }
     if (open.length === 0) { if (images.length > 0 && job.name === 'looked-at') job.say('porthos', 'ready', { images: images.map(one => one.name) }); return { done: {} } }
     if (!asked) { job.say('pave', 'asked-porthos', {}); return { wait: 0, for: 'Porthos', keep: { asked: Date.now() } } }
-    if (!sent) for (const { name, digest } of open) await pave.github.with('porthos', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: name, image: digest, record: job.record } })
+    if (!sent) for (const { name, digest } of open) await pave.github.with('security-porthos', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: name, image: digest, record: job.record } })
     const turn = late(job, 40, 'Porthos', no('Porthos gave no answer within 40 minutes. Ask again later'), 15)
     return 'wait' in turn ? { ...turn, keep: { ...turn.keep, sent: true } } : turn
   }

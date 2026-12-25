@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { read } from '../read.ts'
 
-const file = 'deployments/apps/refunds/production.yaml'
+const file = 'platform-deployments/apps/refunds/production.yaml'
 // The example of the contract itself.
 const good = readFileSync(fileURLToPath(import.meta.resolve(`@pavedroads/specs/company/${file}`)), 'utf8')
 const changed = (from: string, to: string) => { if (!good.includes(from)) throw new Error(`the example has no "${from}"`); return good.replace(from, to) }
@@ -27,6 +27,6 @@ test('A line "paused" names the run record that stopped it', () => {
 })
 
 test('A file in the wrong folder is refused', () => {
-  throws(() => read('deployments/apps/payouts/production.yaml', good), /this file lies in the folder of payouts/)
-  throws(() => read('deployments/apps/refunds/staging.yaml', good), /this file is called staging/)
+  throws(() => read('platform-deployments/apps/payouts/production.yaml', good), /this file lies in the folder of payouts/)
+  throws(() => read('platform-deployments/apps/refunds/staging.yaml', good), /this file is called staging/)
 })

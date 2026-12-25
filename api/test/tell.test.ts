@@ -20,26 +20,26 @@ function merged(w: World, app: string, files: Record<string, string>, title: str
 /** v1.0.0 runs in production, and v1.1.0 with a third copy is ready in staging. A real person plays one of the approvers. `said`: what our check said about the change. `more`: what else is new in v1.1.0. */
 async function scene(t: TestContext, app: string, team: string, plays: string, said = '', more: (w: World) => void = () => {}) {
   const w = await world(t), old = appFile(app, team), org = (file: string) => w.github.file('org', file)!
-  const live = cellText(cellOf({ app: readApp(old), environment: 'production', version: 'v1.0.0', image: `sha256:${'1'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.0.0'] }))
+  const live = cellText(cellOf({ app: readApp(old), environment: 'production', version: 'v1.0.0', image: `sha256:${'1'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] }))
   w.github.commit('org', { 'repositories.yaml': org('repositories.yaml').replace(new RegExp(`^${app}: .*\\n`, 'm'), '') + `${app}: ${team}\n`, [`teams/${team}.yaml`]: org(`teams/${team}.yaml`).replace(`${plays}: approver`, `${plays}: {role: approver, playedBy: a-real-account}`) })
   w.github.addRepo(app, { 'app.yaml': old }).releases.push({ id: 1, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Commit: ${w.github.main(app).sha}`, draft: false, prerelease: false, target_commitish: 'main', published_at: '2026-12-21T10:00:00Z' })
-  w.github.commit('deployments', { [`apps/${app}/production.yaml`]: live })
+  w.github.commit('platform-deployments', { [`apps/${app}/production.yaml`]: live })
   w.newName(app)
   w.deploy(); w.kube.healthy(app, 'production', 60)
   merged(w, app, { 'app.yaml': old.replace('    settings:', '    environments: {production: {copies: 3}}\n    settings:') }, 'A third copy', said)
   more(w)
-  const program = await w.start(), next = w.build(app, 'v1.1.0'), row = async (record: string) => (await program.pave.records.row(record))!, pulls = () => w.github.repo('deployments').pulls
+  const program = await w.start(), next = w.build(app, 'v1.1.0'), row = async (record: string) => (await program.pave.records.row(record))!, pulls = () => w.github.repo('platform-deployments').pulls
   await w.until('v1.1.0 is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(title => /production/.test(title)); w.deploy(); w.porthos() })
   w.kube.healthy(app, 'staging', 31)
   return {
     w, program, next,
     /** What stands under the pull request with this title. */
-    said: (title: string): string[] => { const { number } = pulls().find(pull => pull.title === title)!; return w.github.repo('deployments').issues.find(issue => issue.number === number)!.comments.map(comment => comment.body) },
+    said: (title: string): string[] => { const { number } = pulls().find(pull => pull.title === title)!; return w.github.repo('platform-deployments').issues.find(issue => issue.number === number)!.comments.map(comment => comment.body) },
     told: async (record: string) => (await program.pave.records.entries(record)).filter(entry => entry.what === 'told' || entry.what === 'not-told'),
     page: () => w.github.repo(app).releases.find(one => one.tag_name === 'v1.1.0')!,
     ask: async (who: string) => { const { status, body } = await w.call(program, who, 'POST', '/v1/releases', { app }); assert.equal(status, 202, JSON.stringify(body)); await w.until('the request', () => pulls().at(-1)!.title === `Release ${app} v1.1.0 to production`); return body.record as string },
     answer: (record: string, answer: 'yes' | 'no', by: string, more = {}) => { if (answer === 'yes') w.approve(); return w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record, answer, by, ...more }) },
-    under: async () => { await w.until('Git names v1.1.0', () => parse(w.github.file('deployments', `apps/${app}/production.yaml`)!).version === 'v1.1.0'); w.deploy() },
+    under: async () => { await w.until('Git names v1.1.0', () => parse(w.github.file('platform-deployments', `apps/${app}/production.yaml`)!).version === 'v1.1.0'); w.deploy() },
     ends: (record: string, state = 'done') => w.until(`${record} is ${state}`, async () => (await row(record)).state === state, () => w.approve()),
   }
 }
@@ -65,7 +65,7 @@ test('v1.1.0 comes back at night: Chloe takes refunds back at 03:12, and whoever
   // GitHub works slowly on this night: Git does not name the old version yet, and everybody has heard already.
   w.kube.state('refunds', 'production', state => ({ step: 'returned', share: 100, next: state.healthy[1], held: true, asked: w.kube.order('refunds', 'production').id }))
   await w.until('they hear it', async () => (await s.told(record))[0])
-  assert.equal(parse(w.github.file('deployments', 'apps/refunds/production.yaml')!).version, 'v1.1.0', 'Git comes after them')
+  assert.equal(parse(w.github.file('platform-deployments', 'apps/refunds/production.yaml')!).version, 'v1.1.0', 'Git comes after them')
   const comments = s.said('Release refunds v1.1.0 to production')
   assert.equal(comments.length, 2)
   assert.match(comments[1]!, /^\*\*refunds went back to v1\.0\.0\*\*\n\n- What: Chloe Dubois took it back at \d\d:\d\d\. Every call goes to v1\.0\.0 again\n- Why: the reason stands in the run record, not here\n- Runs now: v1\.0\.0 in production\n- To do: look at what v1\.1\.0 changed/)
@@ -73,9 +73,9 @@ test('v1.1.0 comes back at night: Chloe takes refunds back at 03:12, and whoever
   await s.ends(record)
   assert.match(s.page().body, new RegExp(`^Every customer has v1\\.0\\.0 again\\. Why, and what to do: ${LINK(record)}\nWent back: \\d\\d:\\d\\d, ${record}$`, 'm'), 'the build reads the second line, and writes it into the next notes')
   assert.equal(s.page().prerelease, true)
-  const [told] = await s.told(record), [request, page] = told!.data.where, { number } = w.github.repo('deployments').pulls.find(pull => pull.title === 'Release refunds v1.1.0 to production')!
-  assert.deepEqual([told!.data.says, request, told!.data.who], ['Checkout was told', `https://github.com/pavedroads/deployments/pull/${number}`, ['leila-haddad', 'a-real-account', 'owen-price', 'sofia-marques', 'chloe-dubois']])
-  assert.equal(page, 'https://github.com/pavedroads/app-api-refunds/releases/tag/v1.1.0')
+  const [told] = await s.told(record), [request, page] = told!.data.where, { number } = w.github.repo('platform-deployments').pulls.find(pull => pull.title === 'Release refunds v1.1.0 to production')!
+  assert.deepEqual([told!.data.says, request, told!.data.who], ['Checkout was told', `https://github.com/pavedroads/platform-deployments/pull/${number}`, ['leila-haddad', 'a-real-account', 'owen-price', 'sofia-marques', 'chloe-dubois']])
+  assert.equal(page, 'https://github.com/pavedroads/product-api-refunds/releases/tag/v1.1.0')
   assert.doesNotMatch(JSON.stringify([...w.github.repos.values()].map(repo => [repo.issues, repo.releases, repo.pulls])), /INC-209/, 'strangers can read all of this')
 })
 
@@ -100,7 +100,7 @@ test('Two of us each read what the other wrote, and Owen read both: a record nev
 
 test('GitHub does not say who read a change: nobody is named as its reader, and the release goes on all the same', async t => {
   const { w, program, ask } = await scene(t, 'refunds', 'checkout', 'sofia-marques', 'Rehearsal: Leila wrote it, Owen read it.')
-  w.github.refuses = { method: 'GET', path: /^\/repos\/pavedroads\/app-api-refunds\/commits\/\w+\/check-runs/ }
+  w.github.refuses = { method: 'GET', path: /^\/repos\/pavedroads\/product-api-refunds\/commits\/\w+\/check-runs/ }
   const { wrote, read } = (await program.pave.records.read(await ask('leila-haddad')))!
   assert.deepEqual([wrote, read], [[{ person: 'a-real-account' }], []])
 })
@@ -191,14 +191,14 @@ test('Pave is off at 03:12, and Chloe goes back with the emergency key: the team
 test('GitHub does not let Pave comment: nobody claims that they were told, and going back goes on', async t => {
   const s = await scene(t, 'refunds', 'checkout', 'sofia-marques'), { w } = s, record = await s.ask('leila-haddad')
   await s.answer(record, 'yes', 'sofia-marques'); await s.under()
-  w.github.refuses = { method: 'POST', path: /^\/repos\/pavedroads\/deployments\/issues\/\d+\/comments$/ }
+  w.github.refuses = { method: 'POST', path: /^\/repos\/pavedroads\/platform-deployments\/issues\/\d+\/comments$/ }
   w.github.repo('refunds').releases = []
   w.kube.state('refunds', 'production', { step: 'back', share: 0, held: true }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
   await s.ends(record, 'gone-back')
-  assert.equal(parse(w.github.file('deployments', 'apps/refunds/production.yaml')!).version, 'v1.0.0')
+  assert.equal(parse(w.github.file('platform-deployments', 'apps/refunds/production.yaml')!).version, 'v1.0.0')
   const [not, ...more] = await s.told(record)
   assert.deepEqual([not!.what, more.length], ['not-told', 0])
-  assert.match(not!.data.says, /^Nobody was told: The pull request in deployments: .*Resource not accessible by integration/)
+  assert.match(not!.data.says, /^Nobody was told: The pull request in platform-deployments: .*Resource not accessible by integration/)
 })
 
 test('An invented person never gets an at sign, a real one gets it once, and only with a place in the team', () => {

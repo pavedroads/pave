@@ -21,7 +21,7 @@ export const workflow = (repository: string, file: string, at: string): string =
 export type Wanted = {
   type: string                    // which statement
   signers: string[]               // the workflows that count, from `workflow(…)`
-  repository?: string             // whose run it was: app-api-refunds
+  repository?: string             // whose run it was: product-api-refunds
   number?: string                 // GitHub's number of that repository. Somebody else can take a name that is free again, and never a number
   branch?: string                 // of which branch: main, or refs/pull/41/merge
 }

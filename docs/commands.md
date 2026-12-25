@@ -24,7 +24,7 @@ Every command knows `--json`, for scripts: it prints the answer as it came and a
 
 ### pave app create
 
-A new app, running in development in about ten minutes. It asks what you leave out, shows the plan and waits for your yes. Its repository, and the folder that you get here, have the type in front of the name, such as app-api-refunds. Everywhere else the app is called as you say. For engineers and approvers.
+A new app, running in development in about ten minutes. It asks what you leave out, shows the plan and waits for your yes. Its repository, and the folder that you get here, have product- and the type in front of the name, such as product-api-refunds. Everywhere else the app is called as you say. For engineers and approvers.
 
 ```sh
 pave app create refunds --type api
@@ -209,7 +209,7 @@ pave app retire fees
 
 ### pave release promote
 
-Put it live, or ask for it. It freezes the image and all that will change in production, then tells the people who may say yes. A new version gets more calls only after 200 of them went well. When an app has so few that this takes too long, another approver of your team can let it go on. For engineers and approvers.
+Put it live, or ask for it. It freezes the image and all that will change in production, then tells the people who may say yes. A new version gets more calls only after 200 of them went well. When an app has so few that this takes too long, another approver of your team can let it go on. A tool of ours goes by the name of its repository, such as platform-pave. For engineers and approvers.
 
 ```sh
 pave release promote refunds

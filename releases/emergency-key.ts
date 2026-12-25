@@ -1,4 +1,4 @@
-// The emergency key (`by-hand` in clusters) puts an app back inside its cell, also while Pave is off. It tells everybody what it did at /v1/uses.
+// The emergency key (`by-hand` in platform-clusters) puts an app back inside its cell, also while Pave is off. It tells everybody what it did at /v1/uses.
 // The release controller reads that and takes it over. Otherwise the next thing that OpenRiti writes would bring the bad version back.
 import type { State } from '../cells/cells.ts'
 import type { Ask } from './releases.ts'

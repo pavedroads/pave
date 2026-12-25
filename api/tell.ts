@@ -15,7 +15,7 @@ export type Word = {
   more?: string[]
   also?: string[]                                  // who hears it besides those who asked, wrote, read and agreed
   pull: { record: string; title: { test: (title: string) => boolean } }          // the pull request that was opened for this record
-  repository?: string                              // where that is: `deployments`, unless said
+  repository?: string                              // where that is: `platform-deployments`, unless said
   page?: { version: string; line: string }         // the version whose page says it too. A draft never does: its text becomes the notes of a version
   data?: Record<string, unknown>                   // what else the record keeps
   part?: string                                    // a word of its own, when the same record tells something later too
@@ -47,7 +47,7 @@ export async function tell(pave: Pave, job: Job, about: () => Promise<Word>): Pr
     pave.log({ level: 'error', record: job.record, text: `${what}: ${error?.stack ?? error}` }); not.push(`${what}: ${error?.message ?? error}`)
   }
   try {
-    const word = await about(), { app, team } = job.row, org = await pave.org(), repository = word.repository ?? 'deployments', address = pave.page(job.record), mark = `<!-- ${job.record}${word.part ? ` ${word.part}` : ''} -->`
+    const word = await about(), { app, team } = job.row, org = await pave.org(), repository = word.repository ?? 'platform-deployments', address = pave.page(job.record), mark = `<!-- ${job.record}${word.part ? ` ${word.part}` : ''} -->`
     const read = await Promise.all([...new Set([word.pull.record, job.record])].map(record => pave.records.read(record)))
     const who = [...new Set([...read.flatMap(one => (one ? [one.asked, ...one.wrote, ...one.read, ...one.agreed].map((person: any) => String(person.person)) : [])), ...(word.also ?? [])])].filter(name => org.people.has(name) || org.accounts.has(name))
     const text = [

@@ -14,7 +14,7 @@ const terminal = process.platform === 'linux' && spawnSync('script', ['--version
 
 test('Somebody who has never seen us follows docs/start.md word for word', { skip: !terminal && 'needs a terminal from `script`', timeout: 120_000 }, async t => {
   const make = await starter()
-  if (!make) return t.skip('golden-paths does not answer')
+  if (!make) return t.skip('platform-golden-paths does not answer')
   const it = new StandIn(), home = mkdtempSync(join(tmpdir(), 'pave-start-'))
   it.repositories = join(home, '.github')
   it.starter = make
@@ -56,5 +56,5 @@ test('Somebody who has never seen us follows docs/start.md word for word', { ski
     }
   }
   assert.ok(it.asked.some(a => a.path === '/v1/releases'), 'the page led to the release')
-  assert.deepEqual([existsSync(join(home, 'app-api-lunch', 'app.yaml')), existsSync(join(home, 'lunch'))], [true, false], 'the folder is called like the repository')
+  assert.deepEqual([existsSync(join(home, 'product-api-lunch', 'app.yaml')), existsSync(join(home, 'lunch'))], [true, false], 'the folder is called like the repository')
 })

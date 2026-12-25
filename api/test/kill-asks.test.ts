@@ -15,7 +15,7 @@ async function scene(t: TestContext) {
   const w = await world(t)
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}fees: settlement\n` })
   w.github.addRepo('fees', { 'app.yaml': FEES })
-  w.github.commit('deployments', { 'apps/fees/production.yaml': cellText(cellOf({ app: readApp(FEES), environment: 'production', version: 'v1.0.0', image: `sha256:${'1'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.0.0'] })) })
+  w.github.commit('platform-deployments', { 'apps/fees/production.yaml': cellText(cellOf({ app: readApp(FEES), environment: 'production', version: 'v1.0.0', image: `sha256:${'1'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] })) })
   w.deploy(); w.kube.healthy('fees', 'production', 60)
   const life = await w.lives(), { records } = w.pave().pave, killed = afterEachChange(w, life, /pulls$|merge$|^PATCH pave-release|dispatches$/)     // how a commit is made is killed in the other files
   /** What pave-approval, the release controller and the people do meanwhile. */
@@ -40,7 +40,7 @@ const file = (w: Awaited<ReturnType<typeof world>>, repository: string, path: st
 test('A partner, a team and somebody who changes the team, killed after each change: one request each', async t => {
   const { w, killed, goes } = await scene(t)
   const bank = await goes('ravi-shah', '/v1/partners', { partner: 'bank', app: 'fees', reason: 'Send the money at night', sends: ['account', 'amount'], ends: day(100), purpose: 'Pays businesses out', addresses: { staging: ['test.bank.example'], production: ['api.bank.example'] } }, ['merged'])
-  assert.deepEqual([file(w, 'guardrails', 'partners/bank.yaml').openTo.fees.record, titles(w, 'guardrails').length], [bank, 1], titles(w, 'guardrails').join('\n'))
+  assert.deepEqual([file(w, 'security-guardrails', 'partners/bank.yaml').openTo.fees.record, titles(w, 'security-guardrails').length], [bank, 1], titles(w, 'security-guardrails').join('\n'))
 
   await goes('leila-haddad', '/v1/teams', { name: 'merchants', purpose: 'Helps businesses to start', buddy: 'checkout', members: { 'ines-costa': 'engineer' } }, ['merged'])
   await goes('sofia-marques', '/v1/teams/checkout/people', { person: 'owen-price', to: 'settlement', reason: 'He knows the bank' }, ['merged'])
@@ -51,7 +51,7 @@ test('A partner, a team and somebody who changes the team, killed after each cha
 })
 
 test('Pause, resume, a secret, a move and the end of an app, killed after each change: every order and every line once', async t => {
-  const { w, life, records, killed, goes } = await scene(t), cell = () => file(w, 'deployments', 'apps/fees/production.yaml')
+  const { w, life, records, killed, goes } = await scene(t), cell = () => file(w, 'platform-deployments', 'apps/fees/production.yaml')
   const stop = await goes('ravi-shah', '/v1/apps/fees/pause', { component: 'nightly', reason: 'The bank asks us to wait' }, ['ordered', 'done', 'not-told', 'stays-stopped'])     // no request brought fees here, so there is no page to tell it on
   assert.equal(cell().components.nightly.paused, stop)
   await goes('ravi-shah', '/v1/apps/fees/resume', { component: 'nightly' }, ['ordered', 'done', 'not-told', 'goes-on'])
@@ -73,7 +73,7 @@ test('Pause, resume, a secret, a move and the end of an app, killed after each c
   assert.deepEqual([file(w, 'org', 'repositories.yaml').fees, file(w, 'fees', 'app.yaml').owner], ['checkout', 'checkout'])
   await goes('leila-haddad', '/v1/apps/fees/retire', {}, ['agreed', 'closed', 'retired'], { by: 'sofia-marques' })
   assert.deepEqual([cell(), file(w, 'org', 'repositories.yaml').fees], [null, { team: 'checkout', retired: day(0) }])
-  const all = titles(w, 'deployments')
+  const all = titles(w, 'platform-deployments')
   assert.equal(new Set(all).size, all.length, all.join('\n'))
   assert.ok(killed.length >= 14, `killed ${killed.length} times: ${killed.join(', ')}`)
 })

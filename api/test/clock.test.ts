@@ -12,7 +12,7 @@ import { world } from './world.ts'
 const at = (text: string) => Date.parse(text)
 async function scene(t: TestContext, now: string) {
   const w = await world(t)
-  w.github.addRepo('agents'); w.github.addRepo('clusters')
+  w.github.addRepo('platform-agents'); w.github.addRepo('platform-clusters')
   t.mock.timers.enable({ apis: ['Date'], now: at(now) })
   const { pave } = w.pave(), hourly = TIMED.filter(one => one.repository === 'org'), events = (repository: string) => w.github.repo(repository).events.map(event => event.type)
   return { w, pave, hourly, events, go: (time: string) => t.mock.timers.setTime(at(time)) }
@@ -50,9 +50,9 @@ test("Pave was down at 14:00, and GitHub's timer began at 14:37: Pave starts the
 })
 
 test('Porthos hangs: at nine there is one message with a link, not one for each hour', async t => {
-  const { w, pave, go } = await scene(t, '2026-12-28T05:00:10Z'), look = TIMED.filter(one => one.name === 'porthos'), said = () => w.github.repo('clusters').issues
+  const { w, pave, go } = await scene(t, '2026-12-28T05:00:10Z'), look = TIMED.filter(one => one.name === 'porthos'), said = () => w.github.repo('platform-clusters').issues
   await turnClock(pave, [], look)
-  w.github.run('porthos', { path: '.github/workflows/look.yml', event: 'repository_dispatch', status: 'in_progress', conclusion: null })
+  w.github.run('security-porthos', { path: '.github/workflows/look.yml', event: 'repository_dispatch', status: 'in_progress', conclusion: null })
   for (const time of ['06:30', '07:30', '08:00', '08:30']) { go(`2026-12-28T${time}:00Z`); await turnClock(pave, [], look); await Promise.all(pave.steps.busy.values()) }
   assert.equal(said().length, 0, 'nobody is woken')
   for (const time of ['09:06', '10:06', '11:06']) { go(`2026-12-28T${time}:00Z`); await turnClock(pave, [], look); await pave.steps.look(); await Promise.all(pave.steps.busy.values()) }
@@ -65,7 +65,7 @@ test('Porthos hangs: at nine there is one message with a link, not one for each 
 })
 
 test('Pave starts a run, and GitHub makes none: ten minutes later it rings once, and it is over as soon as one begins', async t => {
-  const { w, pave, go } = await scene(t, '2026-12-28T09:00:10Z'), settings = TIMED.filter(one => one.name === 'settings'), issues = () => w.github.repo('clusters').issues
+  const { w, pave, go } = await scene(t, '2026-12-28T09:00:10Z'), settings = TIMED.filter(one => one.name === 'settings'), issues = () => w.github.repo('platform-clusters').issues
   const turn = async (time: string) => { go(`2026-12-28T${time}:00Z`); await turnClock(pave, [], settings); await pave.steps.look(); await Promise.all(pave.steps.busy.values()) }, run = (event: string) => w.github.run('org', { path: '.github/workflows/settings.yml', event })
   await turn('09:01'); run('pull_request'); await turn('09:09')
   assert.equal(issues().length, 0, 'it has its ten minutes')
@@ -83,7 +83,7 @@ test('A timed run with a wrong word in it rings too, and does not only stay away
   assert.equal(await pave.records.row('INC-1'), undefined)
   go('2026-12-28T09:12:00Z')
   await turnClock(pave, [], lost); await Promise.all(pave.steps.busy.values())
-  assert.deepEqual(w.github.repo('clusters').issues.map(one => one.title), ['The run lost of not-there did not begin'])
+  assert.deepEqual(w.github.repo('platform-clusters').issues.map(one => one.title), ['The run lost of not-there did not begin'])
   assert.ok(said.filter(line => line.timed === 'lost' && /422/.test(line.text)).length >= 2, 'the log says why each time')
 })
 
@@ -104,8 +104,8 @@ test("GitHub's own timer started nothing of ours in its first night. So Pave sta
 
 test('All is well again in the very moment in which an alarm opens its issue: that issue closes too', async t => {
   const w = await world(t), { pave } = w.pave(), { records } = pave
-  w.github.addRepo('clusters')
-  const write = records.together.bind(records), written = Promise.withResolvers<void>(), issues = () => w.github.repo('clusters').issues
+  w.github.addRepo('platform-clusters')
+  const write = records.together.bind(records), written = Promise.withResolvers<void>(), issues = () => w.github.repo('platform-clusters').issues
   records.together = async (...given) => { await written.promise; return write(...given) }           // GitHub has the issue, and we have not written down its number yet
   const record = await alarm(pave, 'The disk is full', 'platform', { soon: true })
   await w.until('the issue is there', () => issues().length)
@@ -116,9 +116,9 @@ test('All is well again in the very moment in which an alarm opens its issue: th
 })
 
 test('The answer with the number of the issue is lost, and all is well again before the next try: that issue closes too', async t => {
-  const w = await world(t), { pave } = w.pave(), issues = () => w.github.repo('clusters').issues
-  w.github.addRepo('clusters')
-  w.github.loses = { method: 'POST', path: /clusters\/issues$/ }
+  const w = await world(t), { pave } = w.pave(), issues = () => w.github.repo('platform-clusters').issues
+  w.github.addRepo('platform-clusters')
+  w.github.loses = { method: 'POST', path: /platform-clusters\/issues$/ }
   const record = await alarm(pave, 'The disk is full', 'platform', { soon: true })
   await pave.steps.busy.get(record)
   assert.deepEqual(issues().map(one => one.state), ['open'], 'GitHub has it, and we do not know its number')
@@ -139,11 +139,11 @@ test('It was never told to anybody, because nine in the morning has not come: th
   const record = await alarm(pave, 'The disk is full', 'platform')
   await pave.steps.busy.get(record)
   await fineAgain(pave, 'The disk is full')
-  assert.deepEqual([w.github.repo('clusters').issues, (await pave.records.row(record))!.state], [[], 'done'])
+  assert.deepEqual([w.github.repo('platform-clusters').issues, (await pave.records.row(record))!.state], [[], 'done'])
 })
 
 test('INC-1 waits for the morning, and INC-10 rang at night: at nine INC-1 is told too', async t => {
-  const { w, pave, go } = await scene(t, '2026-12-28T05:00:00Z'), told = () => w.github.repo('clusters').issues.map(one => one.title)
+  const { w, pave, go } = await scene(t, '2026-12-28T05:00:00Z'), told = () => w.github.repo('platform-clusters').issues.map(one => one.title)
   const first = await alarm(pave, 'The disk is nearly full', 'platform')
   for (let n = 2; n <= 10; n++) await alarm(pave, `Number ${n} can not wait`, 'platform', { soon: true })
   await Promise.all(pave.steps.busy.values())
@@ -186,7 +186,7 @@ test('Somebody deletes a record, or changes a line: that night Security hears, a
   assert.deepEqual((await compare(pave, bucket)).sort(), [`${one}, line 2: ours and the copy outside differ`, `${two} is missing. The copy outside still has it`])
   await nightly(pave, bucket)
   await Promise.all(pave.steps.busy.values())
-  assert.match(w.github.repo('clusters').issues[0]!.body, new RegExp(`Security has to look[^]*${two} is missing`))
+  assert.match(w.github.repo('platform-clusters').issues[0]!.body, new RegExp(`Security has to look[^]*${two} is missing`))
   store.over(`${one}/000001.json`, store.objects.get(`${one}/000001.json`)!)
   assert.ok((await compare(pave, bucket)).includes(`${one}, line 1: somebody wrote over the copy outside. The first text is still there, below the new one`), 'also when the new text is the same: ours may have been changed first')
   store.objects.delete(`${three}/000001.json`)

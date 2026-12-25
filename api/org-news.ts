@@ -17,7 +17,7 @@ export function unlock(locked: string, key: KeyObject, bound: 'org/news' | 'org/
   return JSON.parse(open.update(bytes.subarray(44, -16), undefined, 'utf8') + open.final('utf8'))
 }
 
-/** The key as `clusters` hands it over: a Secret that is made there. */
+/** The key as `platform-clusters` hands it over: a Secret that is made there. */
 export const keyIn = (path = process.env.NEWS_KEY ?? '/etc/pave-news/key'): KeyObject | undefined => { try { return createPrivateKey(readFileSync(path)) } catch { return undefined } }
 
 /** What Pave cannot open is no reason to stop: Platform hears of it once, and everything else goes on. */

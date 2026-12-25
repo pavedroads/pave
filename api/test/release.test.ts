@@ -24,7 +24,7 @@ const NOBODY = 'Nobody can call refunds in production: its app.yaml opens api to
 const say = (w: World, program: Program, answer: 'yes' | 'no', record: string, by: string, more = {}) => w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record, answer, by, ...more })
 /** pave-approval: Sofia agreed. The check first, then the answer, as it does it. */
 const sofia = async (w: World, program: Program, record: string) => { w.approve(); await say(w, program, 'yes', record, 'sofia-marques', { note: 'rehearsal' }) }
-const production = (w: World) => parse(w.github.file('deployments', 'apps/refunds/production.yaml') ?? 'null')
+const production = (w: World) => parse(w.github.file('platform-deployments', 'apps/refunds/production.yaml') ?? 'null')
 const page = (w: World, version: string) => w.github.repo('refunds').releases.find(one => one.tag_name === version)!
 /** The record as people read it, line by line. */
 const lines = async (program: Program, record: string): Promise<string[]> => (await program.pave.records.entries(record)).map(({ data }) => data.says ?? data.text)
@@ -46,7 +46,7 @@ async function second(t: TestContext, patience?: Patience) {
 test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what was built, Pre-release, and then Latest', async t => {
   const { w, program, next } = await second(t), said = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
   assert.deepEqual([said.status, said.body.changes, said.body.asked, said.body.page], [202, ['api REFUND_WINDOW_DAYS: 90 to 120', 'api secrets: gone, was CARD_PROCESSOR_KEY', 'api copies: 2 to 3', NOBODY, 'It costs about £5 a month more', 'written by a-real-account'], ['Sofia', 'Yuki'], `http://approve.pavedroads.localhost:7080/requests/${said.body.record}`], JSON.stringify(said.body))
-  const { record } = said.body, pull = () => w.github.repo('deployments').pulls.at(-1)!
+  const { record } = said.body, pull = () => w.github.repo('platform-deployments').pulls.at(-1)!
   await w.until('the request', () => pull().title === 'Release refunds v1.1.0 to production')
   assert.match(page(w, 'v1.1.0').body, new RegExp(`^Run record: ${record}$`, 'm'), 'the draft is frozen')
   assert.match(pull().body, new RegExp(`Leila Haddad asks[^]*- api copies: 2 to 3[^]*Run record: ${record}$`))
@@ -60,7 +60,7 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
   await sofia(w, program, record)
   await w.until('Git names it', () => production(w).version === 'v1.1.0')
   assert.deepEqual([production(w).image, production(w).record, production(w).components.api.copies], [next.image, record, 3])
-  assert.match(w.github.main('deployments').message, new RegExp(`Asked by Leila Haddad\\. Read and approved by Sofia Marques \\(rehearsal\\)\\. Image ${next.image}\\. Run record ${record}\\.`))
+  assert.match(w.github.main('platform-deployments').message, new RegExp(`Asked by Leila Haddad\\. Read and approved by Sofia Marques \\(rehearsal\\)\\. Image ${next.image}\\. Run record ${record}\\.`))
   await w.until('the tag', () => page(w, 'v1.1.0').draft === false)
   assert.deepEqual([w.github.repo('refunds').refs.get('tags/v1.1.0'), page(w, 'v1.1.0').prerelease], [next.commit, true], 'the tag stands on what was built')
 
@@ -128,19 +128,19 @@ test('Pave refuses a promote and says what is missing: staging, 30 minutes, Port
   w.kube.state('refunds', 'staging', { ill: new Date().toISOString() })
   assert.deepEqual(await ask(), [422, 'v1.0.0 is not healthy in staging.'])
   w.kube.healthy('refunds', 'staging', 31)
-  const proofs = w.github.repo('porthos').proofs, looked = proofs.get(first.image)!
+  const proofs = w.github.repo('security-porthos').proofs, looked = proofs.get(first.image)!
   proofs.delete(first.image)
   assert.deepEqual(await ask(), [422, 'Porthos has not said ready for v1.0.0.'])
   proofs.set(first.image, looked)
-  w.github.commit('guardrails', { 'blocked.yaml': `- ${first.image} # R-1\n` })
+  w.github.commit('security-guardrails', { 'blocked.yaml': `- ${first.image} # R-1\n` })
   assert.match(String((await ask())[1]), /is blocked/)
-  w.github.commit('guardrails', { 'blocked.yaml': '[]\n' })
-  const staging = w.github.file('deployments', 'apps/refunds/staging.yaml')!
-  w.github.commit('deployments', { 'apps/refunds/staging.yaml': staging.replace('    settings:', '    calls: [partner/card-processor]\n    settings:') })
+  w.github.commit('security-guardrails', { 'blocked.yaml': '[]\n' })
+  const staging = w.github.file('platform-deployments', 'apps/refunds/staging.yaml')!
+  w.github.commit('platform-deployments', { 'apps/refunds/staging.yaml': staging.replace('    settings:', '    calls: [partner/card-processor]\n    settings:') })
   assert.deepEqual(await ask(), [422, 'Card Processor is not open to refunds.'])
-  w.github.commit('deployments', { 'apps/refunds/staging.yaml': staging.replace('    settings:', '    calls: [ledger]\n    settings:') })
+  w.github.commit('platform-deployments', { 'apps/refunds/staging.yaml': staging.replace('    settings:', '    calls: [ledger]\n    settings:') })
   assert.deepEqual(await ask(), [422, 'refunds calls ledger, and ledger does not run in production.'])
-  w.github.commit('deployments', { 'apps/refunds/staging.yaml': staging })
+  w.github.commit('platform-deployments', { 'apps/refunds/staging.yaml': staging })
   assert.equal((await ask())[0], 202)
   assert.match(String((await ask('owen-price'))[1]), /^R-\d+ goes on by itself\. Waiting for a yes from Sofia or Yuki/, 'the same version: they join it')
   w.build('refunds', 'v1.0.1')
@@ -207,16 +207,16 @@ test('Whom a version reaches: everybody, some of our apps, nobody, or nobody at 
 })
 
 test('A yes of Porthos that has ended: it looks once more, and the release goes on by itself', async t => {
-  const { w, program, first } = await ready(t), porthos = w.github.repo('porthos'), looks = () => porthos.events.filter(one => one.payload.image === first.image).length, old = porthos.proofs.get(first.image)!, hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
+  const { w, program, first } = await ready(t), porthos = w.github.repo('security-porthos'), looks = () => porthos.events.filter(one => one.payload.image === first.image).length, old = porthos.proofs.get(first.image)!, hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
   const until = (end: string) => ({ ...old[0] as any, predicate: { image: first.image, until: end, exceptions: [] } }), before = looks()
   porthos.proofs.set(first.image, [until(hours(-1))])
   const said = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
   assert.deepEqual([said.status, said.body.waitsFor], [202, 'Porthos, which looks once more. Its last yes is too old'], JSON.stringify(said.body))
   await w.until('it was asked', () => looks() === before + 1)
   await new Promise(done => setTimeout(done, 200))
-  assert.equal(w.github.repo('deployments').pulls.some(pull => /production/.test(pull.title)), false, 'nobody is asked before Porthos looked')
+  assert.equal(w.github.repo('platform-deployments').pulls.some(pull => /production/.test(pull.title)), false, 'nobody is asked before Porthos looked')
   porthos.proofs.set(first.image, [until(hours(-1)), until(hours(48))])
-  const pull = await w.until('the request', () => w.github.repo('deployments').pulls.find(one => /v1.0.0 to production/.test(one.title)))
+  const pull = await w.until('the request', () => w.github.repo('platform-deployments').pulls.find(one => /v1.0.0 to production/.test(one.title)))
   assert.doesNotMatch(pull.body, /Porthos did not answer/)
 
   // Nobody agrees for two days: it looks again, so that a late yes still counts.
@@ -230,10 +230,10 @@ test('A yes of Porthos that has ended: it looks once more, and the release goes 
 
 test('Sofia says no: the request is closed, the number comes out of the draft, and Leila can ask again', async t => {
   const { w, program } = await ready(t), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
-  await w.until('the request', () => w.github.repo('deployments').pulls.at(-1)?.title === 'Release refunds v1.0.0 to production')
+  await w.until('the request', () => w.github.repo('platform-deployments').pulls.at(-1)?.title === 'Release refunds v1.0.0 to production')
   await say(w, program, 'no', record, 'sofia-marques', { reason: 'Not on a Friday' })
   await w.until('it ends', async () => (await program.pave.records.row(record))!.state === 'refused')
-  assert.equal(w.github.repo('deployments').pulls.at(-1)!.state, 'closed')
+  assert.equal(w.github.repo('platform-deployments').pulls.at(-1)!.state, 'closed')
   assert.doesNotMatch(page(w, 'v1.0.0').body, /Run record/)
   assert.equal(production(w), null)
   const last = (await program.pave.records.entries(record)).at(-1)!
@@ -243,15 +243,15 @@ test('Sofia says no: the request is closed, the number comes out of the draft, a
 
 test('A real account wrote it and said yes: no record, no page and no text on GitHub makes a name for a person out of it', async t => {
   const { w, program } = await second(t), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
-  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('deployments').pulls.at(-1)!.title))
+  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('platform-deployments').pulls.at(-1)!.title))
   w.approve(); await say(w, program, 'yes', record, 'a-real-account')
   await w.until('Git names it', () => production(w).version === 'v1.1.0')
   w.deploy(); w.kube.healthy('refunds', 'production')
   await w.until('Latest', async () => (await program.pave.records.row(record))!.state === 'done')
   const read = await Promise.all([`/v1/records/${record}`, '/v1/apps/refunds/releases', '/v1/apps/refunds', '/v1/apps/refunds/why'].map(async path => (await w.call(program, 'leila-haddad', 'GET', path)).body)), account = { person: 'a-real-account', number: '12345678' }
-  const { pulls, commits } = w.github.repo('deployments')
+  const { pulls, commits } = w.github.repo('platform-deployments')
   assert.doesNotMatch(JSON.stringify([read, pulls, [...commits.values()].map(one => one.message)]), /A Real Account/)
-  assert.match(w.github.main('deployments').message, /Asked by Leila Haddad\. Read and approved by a-real-account\./)
+  assert.match(w.github.main('platform-deployments').message, /Asked by Leila Haddad\. Read and approved by a-real-account\./)
   assert.equal((await w.call(program, 'a-real-account', 'GET', '/v1/me')).body.name, 'a-real-account')
   assert.deepEqual([read[0].wrote, read[0].agreed.map(({ at, ...who }: any) => who), read[0].asked.person, read[0].asked.number], [[account], [account], 'leila-haddad', undefined], 'the number says which of them is an account')
   assert.ok((await lines(program, record)).includes('a-real-account said yes'))
@@ -259,7 +259,7 @@ test('A real account wrote it and said yes: no record, no page and no text on Gi
 
 test('Somebody writes a yes into Pave: GitHub does not merge it without the check of pave-approval', async t => {
   const { w, program } = await ready(t), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
-  await w.until('the request', () => w.github.repo('deployments').pulls.at(-1)?.title === 'Release refunds v1.0.0 to production')
+  await w.until('the request', () => w.github.repo('platform-deployments').pulls.at(-1)?.title === 'Release refunds v1.0.0 to production')
   await program.pave.records.say(record, 'sofia-marques', 'agreed', {})
   await new Promise(done => setTimeout(done, 400))
   assert.equal(production(w), null)
@@ -267,7 +267,7 @@ test('Somebody writes a yes into Pave: GitHub does not merge it without the chec
 
 test('Worse than the old one: Git names the old version again, and the record says why', async t => {
   const { w, program, first } = await second(t), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
-  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('deployments').pulls.at(-1)!.title))
+  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('platform-deployments').pulls.at(-1)!.title))
   await sofia(w, program, record)
   await w.until('Git names it', () => production(w).version === 'v1.1.0')
   w.deploy()
@@ -293,13 +293,13 @@ test('A build writes to the draft in the same second: Pave holds it again, and a
   const two = await ask()
   page(w, 'v1.0.0').body = `The change\n\nImage: ghcr.io/pavedroads/refunds@sha256:${'9'.repeat(64)}\nCommit: ${'9'.repeat(40)}`
   await w.until('it ends', async () => (await program.pave.records.row(two))!.state === 'refused')
-  assert.equal(w.github.repo('deployments').pulls.at(-1)!.state, 'closed')
+  assert.equal(w.github.repo('platform-deployments').pulls.at(-1)!.state, 'closed')
   assert.equal((await program.pave.records.entries(two)).at(-1)!.data.text, 'A newer build came while you asked. Ask again once it runs in staging')
 })
 
 test('03:12: Chloe, on call, goes back alone, while GitHub and the approval machine are down', async t => {
   const { w, program, first } = await second(t), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
-  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('deployments').pulls.at(-1)!.title))
+  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('platform-deployments').pulls.at(-1)!.title))
   await sofia(w, program, record)
   await w.until('Git names it', () => production(w).version === 'v1.1.0')
   w.deploy(); w.kube.healthy('refunds', 'production')
@@ -334,7 +334,7 @@ test('03:12: Chloe, on call, goes back alone, while GitHub and the approval mach
 
 test('03:12, and GitHub takes every question and never answers: Chloe goes back within seconds, and everybody reads how it stands', async t => {
   const { w, program, first } = await second(t, { long: 6_000, short: 600 }), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
-  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('deployments').pulls.at(-1)!.title))
+  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('platform-deployments').pulls.at(-1)!.title))
   await sofia(w, program, record)
   await w.until('Git names it', () => production(w).version === 'v1.1.0')
   w.deploy(); w.kube.healthy('refunds', 'production')
@@ -356,7 +356,7 @@ test('03:12, and GitHub takes every question and never answers: Chloe goes back 
 
 test('The emergency key took an app back while Pave was off: Pave puts Git right, and a record says who did it', async t => {
   const { w, program, first } = await second(t), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
-  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('deployments').pulls.at(-1)!.title))
+  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('platform-deployments').pulls.at(-1)!.title))
   await sofia(w, program, record)
   await w.until('Git names it', () => production(w).version === 'v1.1.0')
   w.deploy()
@@ -378,7 +378,7 @@ test('The emergency key took an app back while Pave was off: Pave puts Git right
 /** v1.1.0 has ten of 100 calls, and Pave has written that down. */
 async function atTen(t: TestContext) {
   const s = await second(t), { w, program } = s, { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
-  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('deployments').pulls.at(-1)!.title))
+  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('platform-deployments').pulls.at(-1)!.title))
   await sofia(w, program, record)
   await w.until('Git names it', () => production(w).version === 'v1.1.0')
   w.deploy(); w.kube.state('refunds', 'production', (_, wish) => ({ step: 'ten', share: 10, next: wish }))
@@ -396,7 +396,7 @@ test('Chloe takes v1.1.0 back in the middle of its release: the record of that r
 
 test('GitHub falls silent in the moment when it names the old version again: the record of the release still ends, and the next version can go out', async t => {
   const { w, program, record, state } = await atTen(t)
-  w.github.changed = (method, path) => { if (method === 'PUT' && /\/merge$/.test(path) && /Go back/.test(w.github.repo('deployments').pulls.at(-1)!.title)) w.github.mood = 'off'; return false }
+  w.github.changed = (method, path) => { if (method === 'PUT' && /\/merge$/.test(path) && /Go back/.test(w.github.repo('platform-deployments').pulls.at(-1)!.title)) w.github.mood = 'off'; return false }
   w.kube.state('refunds', 'production', { step: 'back', share: 0, held: true, next: null }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
   await w.until('it is merged', () => production(w).version === 'v1.0.0', () => w.approve())
   // Meanwhile Flux brings the file, and the release controller sees that Git names what runs.
@@ -454,7 +454,7 @@ test('Whoever looks at the next version reads when it may go live, and how', asy
 })
 
 test('Too few call the new version for a whole day: each approver hears it once, with both ways out', async t => {
-  const { w, program, state } = await atTen(t), pull = w.github.repo('deployments').pulls.at(-1)!, told = () => w.github.repo('deployments').issues.find(one => one.number === pull.number)!.comments.filter(one => /waits for an approver/.test(one.body))
+  const { w, program, state } = await atTen(t), pull = w.github.repo('platform-deployments').pulls.at(-1)!, told = () => w.github.repo('platform-deployments').issues.find(one => one.number === pull.number)!.comments.filter(one => /waits for an approver/.test(one.body))
   w.kube.state('refunds', 'production', {}, 'v1.1.0 waits for calls: it got 40 of the 200 that a step needs')
   await new Promise(done => setTimeout(done, 1500))
   assert.equal(told().length, 0, 'not before a day went by')

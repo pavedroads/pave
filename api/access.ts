@@ -1,5 +1,5 @@
 // A look inside a running app, for an hour at most. Pave writes down who asked, who agreed and each word that is typed, before it goes anywhere.
-// Pave can start nothing in a cluster. The door for looks there (`look-door/` in `clusters`) fetches the look, checks the permit itself, and starts the tool.
+// Pave can start nothing in a cluster. The door for looks there (`look-door/` in `platform-clusters`) fetches the look, checks the permit itself, and starts the tool.
 import { callFor, wrongWithAsk } from '@pavedroads/specs/api'
 import { begin, mine, teamOf } from './calls.ts'
 import { sentence } from './forms.ts'

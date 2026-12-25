@@ -1,6 +1,6 @@
 # Files that belong to somebody else. Nobody changes them here: change the source, then copy it again and write down its commit.
 # file | source | commit | SHA-256
-seal.ts | clusters/letterbox/seal.ts | 912f6bc848f9d3289e5f124e7c9741b9d0467178 | 41e37ba337c78c3072ddce198d93a8652b94d5c02989af049a721178d2015a7b
-letters/development.pub | clusters/letterbox/keys/letters-development.pub | 912f6bc848f9d3289e5f124e7c9741b9d0467178 | 7bccb649d8b8a1aac1efbf8e3a3e21a3aded974766b1ee0a1d6871758a4a5e0e
-letters/staging.pub | clusters/letterbox/keys/letters-staging.pub | 912f6bc848f9d3289e5f124e7c9741b9d0467178 | bcf03f4cfea0779b63bc15e7517da51074836dcb9e2f31af8ab6a9481108988e
-letters/production.pub | clusters/letterbox/keys/letters-production.pub | 912f6bc848f9d3289e5f124e7c9741b9d0467178 | 0df0831185b4666613ead74c3b1392970a166d46df82e34c235fd62eb85e16fe
+seal.ts | platform-clusters/letterbox/seal.ts | 912f6bc848f9d3289e5f124e7c9741b9d0467178 | 41e37ba337c78c3072ddce198d93a8652b94d5c02989af049a721178d2015a7b
+letters/development.pub | platform-clusters/letterbox/keys/letters-development.pub | 912f6bc848f9d3289e5f124e7c9741b9d0467178 | 7bccb649d8b8a1aac1efbf8e3a3e21a3aded974766b1ee0a1d6871758a4a5e0e
+letters/staging.pub | platform-clusters/letterbox/keys/letters-staging.pub | 912f6bc848f9d3289e5f124e7c9741b9d0467178 | bcf03f4cfea0779b63bc15e7517da51074836dcb9e2f31af8ab6a9481108988e
+letters/production.pub | platform-clusters/letterbox/keys/letters-production.pub | 912f6bc848f9d3289e5f124e7c9741b9d0467178 | 0df0831185b4666613ead74c3b1392970a166d46df82e34c235fd62eb85e16fe

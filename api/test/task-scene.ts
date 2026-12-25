@@ -1,4 +1,4 @@
-// For the tests of tasks: a practice app with a red pull request of Dependabot, and a program that works on the task as `agents/run/pave.ts` does.
+// For the tests of tasks: a practice app with a red pull request of Dependabot, and a program that works on the task as `platform-agents/run/pave.ts` does.
 import { randomUUID } from 'node:crypto'
 import type { TestContext } from 'node:test'
 import type { Records } from '../records.ts'
@@ -13,7 +13,7 @@ const ci = (w: World, repository: string, head: string, conclusion: string | nul
 
 export async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.addRepo('agents', AGENTS)
+  w.github.addRepo('platform-agents', AGENTS)
   w.github.commit('org', { 'repositories.yaml': `${ORG['repositories.yaml']}${APP}: {team: checkout}\n` })
   w.github.addRepo(APP, FILES); w.github.addRepo('payments', FILES); w.github.addRepo('payouts', FILES)
   w.newName(APP)

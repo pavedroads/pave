@@ -49,7 +49,7 @@ async function read(ask: IncomingMessage): Promise<string> {
   return Buffer.concat(pieces).toString('utf8')
 }
 
-/** Whoever types app-api-payments means the app payments. From here on it has its own name: in the path, behind the question mark and in the body. The name of a new app stays as it was typed. */
+/** Whoever types product-api-payments means the app payments. From here on it has its own name: in the path, behind the question mark and in the body. The name of a new app stays as it was typed. */
 function byOwnName(url: URL, body: any): void {
   url.pathname = url.pathname.replace(/(?<=^\/v1\/apps\/)[^/]+/, ownName)
   for (const word of ['app', 'about']) if (url.searchParams.has(word)) url.searchParams.set(word, ownName(url.searchParams.get(word)!))

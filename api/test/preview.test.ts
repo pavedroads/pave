@@ -39,7 +39,7 @@ test("Owen's first change: its address stands in the pull request, a new commit 
   assert.match(comments()[0]!.body, new RegExp(`http://refunds-pr-${pull.number}\\.staff\\.development\\.pavedroads\\.localhost:7080[^]*Nobody can open it yet: the company sign-in[^]*commit ${first.commit.slice(0, 7)}[^]*only what you make up`))
   const cell = read('preview.yaml', map()!.data.cell!)
   assert.deepEqual([cell.environment, cell.version, cell.image, cell.components.api!.copies, cell.components.api!.settings], ['preview', `pr-${pull.number}`, first.image, 1, { REFUND_WINDOW_DAYS: 7 }], 'one copy, as in development')
-  assert.equal(w.github.repo('deployments').pulls.length, 0, 'nothing of a branch reaches Git')
+  assert.equal(w.github.repo('platform-deployments').pulls.length, 0, 'nothing of a branch reaches Git')
 
   const done = (copies: number) => w.until('the end of the ask', async () => (await pave.records.sql`select 1 from records where ask = 'preview' and state = 'done'`).length === copies, turn)
   await done(1)                                                 // a commit that comes earlier takes the ask back, and that is right too
@@ -86,7 +86,7 @@ test('A branch asks for more: an image that is signed for main, or for another p
   }
   assert.deepEqual((await pave.records.sql<any[]>`select ask, state from records`).map(row => [row.ask, row.state]), [['preview', 'refused'], ['preview', 'refused']])
   assert.match(comments()[0]!.body, /There is no test copy of commit [0-9a-f]{7}.\*\* There is no build record that counts/)
-  assert.deepEqual([map(), w.github.repo('deployments').pulls.length], [undefined, 0])
+  assert.deepEqual([map(), w.github.repo('platform-deployments').pulls.length], [undefined, 0])
 })
 
 test('A change that waits: after seven days the copy is gone, and the pull request says how to get a new one', async t => {

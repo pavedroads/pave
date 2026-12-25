@@ -18,11 +18,11 @@ export type Timed = {
 export const TIMED: Timed[] = [
   { name: 'people', every: 'hour', repository: 'org', event: 'people', workflow: 'people.yml' },
   { name: 'settings', every: 'hour', repository: 'org', event: 'settings', workflow: 'settings.yml' },
-  { name: 'porthos', every: 'day', at: '05:00', repository: 'porthos', event: 'look', workflow: 'look.yml', payload: { all: true } },
-  { name: 'tests of agents', every: 'week', on: 1, at: '04:00', repository: 'agents', event: 'tests', workflow: 'tests.yml' },
+  { name: 'porthos', every: 'day', at: '05:00', repository: 'security-porthos', event: 'look', workflow: 'look.yml', payload: { all: true } },
+  { name: 'tests of agents', every: 'week', on: 1, at: '04:00', repository: 'platform-agents', event: 'tests', workflow: 'tests.yml' },
   { name: 'site', every: 'day', at: '04:00', repository: 'handbook', event: 'site', workflow: 'site.yml' },
-  { name: 'copies of the bases', every: 'day', at: '03:00', repository: 'images', event: 'copy', workflow: 'copy.yml' },
-  { name: 'does anybody look from outside', every: 'hour', repository: 'guardrails', event: 'nobody-looks', workflow: 'nobody-looks.yml' },
+  { name: 'copies of the bases', every: 'day', at: '03:00', repository: 'platform-images', event: 'copy', workflow: 'copy.yml' },
+  { name: 'does anybody look from outside', every: 'hour', repository: 'security-guardrails', event: 'nobody-looks', workflow: 'nobody-looks.yml' },
 ]
 const HOUR = 3600_000
 
@@ -138,7 +138,7 @@ export async function lookAtTroubles(pave: Pave, minutes = 2): Promise<void> {
   await fineAgain(pave, NOT_FINISHED, what => all[what] === undefined)
 }
 const lastLine = (record: string): string => `Run record: ${record}`
-const issueOf = async (pave: Pave, record: string): Promise<any> => (await pave.github.with('clusters', { issues: 'write' }).get('/issues?labels=alarm&state=all&per_page=100') as any[] ?? []).find(one => one.body?.split(/\r?\n/).includes(lastLine(record)))
+const issueOf = async (pave: Pave, record: string): Promise<any> => (await pave.github.with('platform-clusters', { issues: 'write' }).get('/issues?labels=alarm&state=all&per_page=100') as any[] ?? []).find(one => one.body?.split(/\r?\n/).includes(lastLine(record)))
 /** What an alarm was about is well again, so it ends, and its issue closes. Before nine in the morning there is no issue yet, and then none comes. */
 export async function fineAgain(pave: Pave, begins: string, well: (rest: string) => boolean = rest => rest === ''): Promise<void> {
   const { sql } = pave.records, open = await sql<{ record: string; text: string }[]>`select r.record, s.input->>'text' as text from records r join steps s using (record) where r.ask = 'alarm' and r.state = 'open' and s.name = 'alarm' and starts_with(s.input->>'text', ${begins})`
@@ -148,7 +148,7 @@ export async function fineAgain(pave: Pave, begins: string, well: (rest: string)
     const [step] = await sql<{ issue: number | null; tries: number }[]>`select (result->>'issue')::int as issue, tries from steps where record = ${record} and name = 'alarm'`
     // After a try that failed GitHub may have it all the same. When it does not say so now, the end does not wait for it: other work may stand behind this.
     const issue = step?.issue ?? (step?.tries ? (await issueOf(pave, record).catch(() => undefined))?.number : undefined)
-    if (issue) await pave.github.with('clusters', { issues: 'write' }).patch(`/issues/${issue}`, { state: 'closed', state_reason: 'completed' })
+    if (issue) await pave.github.with('platform-clusters', { issues: 'write' }).patch(`/issues/${issue}`, { state: 'closed', state_reason: 'completed' })
     await pave.records.end(record, 'done', 'pave', { text: 'It is fine again' })
   }
 }
@@ -158,7 +158,7 @@ const teamBehind = (org: Org, what: string): string[] => { const app = /^apps\/(
 export const working = (at: number): boolean => { const { time, weekday } = london(at); return time >= '09:00' && time < '17:00' && weekday >= 1 && weekday <= 5 }
 
 export function alarmSteps(pave: Pave): Record<string, Handler> {
-  const issues = () => pave.github.with('clusters', { issues: 'write' })
+  const issues = () => pave.github.with('platform-clusters', { issues: 'write' })
   return {
     alarm: async job => {
       const { text, page, soon, lines = [], team } = job.input

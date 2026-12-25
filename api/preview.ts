@@ -11,7 +11,7 @@ import { day } from './server.ts'
 import { End, type Handler, type Job } from './steps.ts'
 
 const MINUTE = 60_000, WEEK = 7 * 24 * 60 * MINUTE
-/** MiB that Kubernetes sets aside for one of each: the lines `requests` in the types of golden-paths. */
+/** MiB that Kubernetes sets aside for one of each: the lines `requests` in the types of platform-golden-paths. */
 const ASKS: Record<string, Record<string, number>> = { part: { small: 64, medium: 512, large: 1024 }, database: { small: 128, medium: 256, large: 1024 }, topic: { small: 72 }, files: { small: 184 } }
 /** MiB that all apps together may ask for in the cluster of development, staging and the test copies: its 5572, without our own programs there. */
 const ROOM = Number(process.env.ROOM_FOR_APPS ?? 3500)

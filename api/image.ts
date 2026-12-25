@@ -1,5 +1,6 @@
 // A merged change reaches staging by itself: proofs, development, healthy, staging, healthy, and then Porthos looks.
 import { request as httpRequest } from 'node:http'
+import { buildHome } from '@pavedroads/specs/words'
 import { parse } from 'yaml'
 import { placeOf } from '../cells/cells.ts'
 import { bring, close } from './changes.ts'
@@ -52,10 +53,10 @@ async function numberOf(pave: Pave, app: string): Promise<string> {
 
 /**
  * `gh` and the registry say whether our shared build made this image, from this branch of this app. Its record names the repository of the app, as it is called now or as it was called before, and no other one.
- * It has the number of that repository too: once `payments` is called `app-api-payments`, somebody could make a new one that is called `payments`.
+ * It has the number of that repository too: once `payments` is called `product-api-payments`, somebody could make a new one that is called `payments`.
  */
 export async function signedBuild(pave: Pave, app: string, { image, build }: Pick<Built, 'image' | 'build'>, branch: string): Promise<{ commit: string }> {
-  const beside = await whereItLies(pave, app, repository => besideImage(pave.registry, repository, image)), number = await numberOf(pave, app), signers = [workflow('workflows', 'app.yml', build)]
+  const beside = await whereItLies(pave, app, repository => besideImage(pave.registry, repository, image)), number = await numberOf(pave, app), signers = [workflow(buildHome(build), 'app.yml', build)]
   const signed = (type: string) => pave.github.under(app, repository => pave.proofs(beside.image, beside.bundles, { type, signers, repository, number, branch }), error => error.status === 422)
   const { commit } = await signed(BUILD_RECORD)
   await signed(PARTS_LIST)
@@ -75,12 +76,12 @@ export type Ready = { until: string; exceptions: string[] }
 const until = (bundle: any): string => { try { return (bundle.predicate ?? JSON.parse(Buffer.from(bundle.dsseEnvelope.payload, 'base64').toString()).predicate).until ?? '' } catch { return '' } }
 /** The yes from Porthos that lasts longest, also when it has ended. It looks at an image again and again, and only a yes with its own signature counts. */
 export async function lastReady(pave: Pave, app: string, image: string): Promise<Ready | undefined> {
-  const said = await pave.github.with('porthos', { attestations: 'read' }).get(`/attestations/${image}?per_page=100&predicate_type=${encodeURIComponent(READY)}`), bundles = (said?.attestations ?? []).map((one: any) => one.bundle).filter(Boolean)
+  const said = await pave.github.with('security-porthos', { attestations: 'read' }).get(`/attestations/${image}?per_page=100&predicate_type=${encodeURIComponent(READY)}`), bundles = (said?.attestations ?? []).map((one: any) => one.bundle).filter(Boolean)
   if (bundles.length === 0) return undefined
   const what = await whereItLies(pave, app, repository => pave.registry.document(repository, image), 10)
   for (const bundle of bundles.sort((a: any, b: any) => (until(a) < until(b) ? 1 : -1))) {
     try {
-      const { predicate } = await pave.proofs(what, [bundle], { type: READY, signers: [workflow('porthos', 'look.yml', 'main')], repository: 'porthos', branch: 'main' })
+      const { predicate } = await pave.proofs(what, [bundle], { type: READY, signers: [workflow('security-porthos', 'look.yml', 'main')], repository: 'security-porthos', branch: 'main' })
       return { until: predicate.until, exceptions: predicate.exceptions ?? [] }
     } catch (error: any) { if (error.status !== 422) throw error }
   }
@@ -90,14 +91,14 @@ export const readyOf = async (pave: Pave, app: string, image: string): Promise<R
 /** Does it count now, and for some hours more? */
 export const lasts = (end: string | undefined, hours = 0): boolean => end !== undefined && Date.parse(end) > Date.now() + hours * 60 * MINUTE
 /** Porthos looks at this image. Asked twice it looks twice, and that changes nothing. */
-export const askPorthos = (pave: Pave, job: Job) => pave.github.with('porthos', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: job.row.app, image: job.input.image, record: job.record } })
+export const askPorthos = (pave: Pave, job: Job) => pave.github.with('security-porthos', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: job.row.app, image: job.input.image, record: job.record } })
 
 export function imageSteps(pave: Pave): Record<string, Handler> {
   /** Another image of this app came after this one. Pave never puts an older one over a newer one. */
   const older = async (job: Job): Promise<void> => {
     const [newer] = await pave.records.sql<{ record: string }[]>`select r.record from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'image' and r.app = ${job.row.app} and (e.data->>'run')::bigint > ${(await pave.records.entries(job.record))[0]!.data.run} order by (e.data->>'run')::bigint desc limit 1`
     if (!newer) return
-    await close(pave.github, job.record, 'deployments', `a newer build came, and ${newer.record} goes on`)
+    await close(pave.github, job.record, 'platform-deployments', `a newer build came, and ${newer.record} goes on`)
     throw new End('taken-back', `A newer build came: ${newer.record}`, { newer: newer.record })
   }
 
@@ -117,7 +118,7 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
     const team = org.owned.get(app)?.team
     if (file.name !== app || file.owner !== team) throw new End('refused', `app.yaml says ${file.name} of ${file.owner}, and org says ${app} of ${team}. Both have to say the same`)
     const turn = await bring(pave.github, job, {
-      repository: 'deployments', title: `Release ${app} ${draft.version} to ${environment}`, waits: 'the check of pave-approval',
+      repository: 'platform-deployments', title: `Release ${app} ${draft.version} to ${environment}`, waits: 'the check of pave-approval',
       text: [`${full(org, job.row.person)} merged this change, and the build is signed.`, `Image ${image}, from commit ${commit.slice(0, 7)}.`],
       files: async main => {
         const text = await main(cellPath(app, environment)), before = text === undefined ? undefined : parse(text)

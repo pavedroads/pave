@@ -42,7 +42,7 @@ export function appHere(): { folder: string, file: string, text: string, app: Ap
   return { folder, file, text, app }
 }
 
-/** The app that a command is about: the name that was typed, or the app of this folder. Whoever types the name of its repository, app-api-refunds, means refunds. */
+/** The app that a command is about: the name that was typed, or the app of this folder. Whoever types the name of its repository, product-api-refunds, means refunds. */
 export function appName(typed: string | undefined, forExample: string): string {
   // Anything else can't be in an address, and Pave would answer that it knows no such call.
   if (typed && !/^[\w/-]+$/.test(typed)) throw yours(`${plain(typed)} is not the name of an app.`, `A name has small letters, digits and hyphens. For example: ${forExample}`)

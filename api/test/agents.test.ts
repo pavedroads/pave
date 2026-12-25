@@ -8,7 +8,7 @@ import { world } from './world.ts'
 
 async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.addRepo('agents', AGENTS)
+  w.github.addRepo('platform-agents', AGENTS)
   const program = await w.start(), { records } = program.pave
   const button = (who: string, agent: string, what: 'pause' | 'resume', body: object = {}, key = randomUUID()) => w.call(program, who, 'POST', `/v1/agents/${agent}/${what}`, body, { key })
   const agents = async (): Promise<any[]> => (await w.call(program, 'ben-whitfield', 'GET', '/v1/agents')).body.agents
@@ -141,7 +141,7 @@ test('One person is enough: Chloe calls a mistake serious, and upkeep is at 0 in
   await w.until('that is over', async () => (await alarms()).every(one => one.state === 'done'))
 
   // Its card says 0 for one team only, so Pave holds on. When it says 0 for all of them, the card alone counts again, and one team may ask for 1.
-  const says = async (levels: string) => { w.github.commit('agents', { 'upkeep/agent.yaml': card('upkeep', { levels: `{update-dependencies: ${levels}}` }) }); await wakeAgents(program.pave); return (await agents())[0].levels['update-dependencies'] }
+  const says = async (levels: string) => { w.github.commit('platform-agents', { 'upkeep/agent.yaml': card('upkeep', { levels: `{update-dependencies: ${levels}}` }) }); await wakeAgents(program.pave); return (await agents())[0].levels['update-dependencies'] }
   assert.deepEqual(await says('{checkout: 0, settlement: 2}'), { checkout: 0, settlement: 0 })
   assert.deepEqual(await says('{checkout: 0, settlement: 0}'), { checkout: 0, settlement: 0 })
   assert.deepEqual(await says('{checkout: 1, settlement: 0}'), { checkout: 1, settlement: 0 })
@@ -149,7 +149,7 @@ test('One person is enough: Chloe calls a mistake serious, and upkeep is at 0 in
 
 test('Why it stands still is read by every team that uses it, and by no other', async t => {
   const { w, program, button } = await scene(t), read = async (who: string, record: string) => { const { status, body } = await w.call(program, who, 'GET', `/v1/records/${record}`); return status === 200 ? body.reason : body.message }
-  w.github.commit('agents', { 'upkeep/agent.yaml': card('upkeep', { levels: '{update-dependencies: {checkout: 2}}' }) })
+  w.github.commit('platform-agents', { 'upkeep/agent.yaml': card('upkeep', { levels: '{update-dependencies: {checkout: 2}}' }) })
   const own = (await button('sofia-marques', 'upkeep', 'pause', { reason: 'Too many pull requests' })).body.record, every = (await button('daniel-okafor', 'all', 'pause', { reason: 'INC-231' })).body.record
   assert.deepEqual([await read('leila-haddad', own), await read('leila-haddad', every)], ['Too many pull requests', 'INC-231'], 'Checkout uses it')
   for (const record of [own, every]) assert.equal(await read('ravi-shah', record), `${record} is for Platform, for Security, and for whoever stands in it.`, 'Settlement does not')

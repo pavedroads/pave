@@ -57,6 +57,6 @@ async function onMain(): Promise<Record<string, string> | undefined> {
 function theDockerfile(folder: string, custom: boolean, main: Record<string, string> | undefined): Remark[] {
   const file = join(folder, 'Dockerfile')
   if (custom || !existsSync(file)) return []
-  const bases = Object.entries(main ?? {}).filter(([path, text]) => /^images\/[^/]+\.yaml$/.test(path) && /^use:\s*base\s*$/m.test(text)).map(([path]) => path.slice(7, -5))
+  const bases = Object.entries(main ?? {}).filter(([path, text]) => /^platform-images\/[^/]+\.yaml$/.test(path) && /^use:\s*base\s*$/m.test(text)).map(([path]) => path.slice(path.indexOf('/') + 1, -5))
   return checkDockerfile(readFileSync(file, 'utf8'), bases).map(({ line, message, hint }) => ({ file: 'Dockerfile', line, message: hint ? `${message} ${hint}` : message, page: 'https://pavedroads.dev/rules/sec-10/' }))
 }

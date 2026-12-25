@@ -1,4 +1,4 @@
-// What each app promises, as figures for Prometheus. The alarms of `clusters` compare the calls with it, so a promise stands in one file only: app.yaml.
+// What each app promises, as figures for Prometheus. The alarms of `platform-clusters` compare the calls with it, so a promise stands in one file only: app.yaml.
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import { seconds } from '../cells/cells.ts'

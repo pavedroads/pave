@@ -37,7 +37,7 @@ async function scene(t: TestContext, more = '') {
   writeFileSync(token, 'token-of-the-pod\n'); t.after(async () => (await import('node:fs/promises')).rm(token))
   w.parts.lines = { url: store.url, pass: passFrom(`${store.url}/realms/pavedroads`, token) }
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` }); w.github.addRepo('refunds', { 'app.yaml': file })
-  w.github.commit('deployments', { 'apps/refunds/staging.yaml': cellText(cellOf({ app: readApp(file), environment: 'staging', version: 'v1.0.0', image: `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, record: 'R-1', versions: { api: '3.1.0', worker: '2.0.4', database: '1.0.0' } })) })
+  w.github.commit('platform-deployments', { 'apps/refunds/staging.yaml': cellText(cellOf({ app: readApp(file), environment: 'staging', version: 'v1.0.0', image: `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, record: 'R-1', versions: { api: '3.1.0', worker: '2.0.4', database: '1.0.0' } })) })
   const program = await w.start(), read = (path: string, who = 'leila-haddad') => w.call(program, who, 'GET', `/v1/apps/refunds/logs${path}`)
   store.lines = [
     { minutes: 3, component: 'refunds-api', pod: 'refunds-api-57d794c56-9r8cn', log: '{"level":"info","event":"calls ledger"}' }, { minutes: 1, component: 'refunds-sender', pod: 'refunds-sender-6b54b9f98f-pbq2m', log: 'refund re_71 sent, 1 try' },

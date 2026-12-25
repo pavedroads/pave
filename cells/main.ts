@@ -195,7 +195,7 @@ async function places(all: Shared): Promise<void> {
   for (const { path, text, at } of cells) {
     await attempt(path, async () => {
       if (!at || !order.includes(at[2])) throw new Error('a cell file stands under apps/, in the folder of its app, and is called like its environment')
-      await place(read(`deployments/${path}`, text), all, seen, names)
+      await place(read(`platform-deployments/${path}`, text), all, seen, names)
     })
   }
   for (const map of await list('v1', 'ConfigMap', SPACE, 'pavedroads.dev/preview=yes')) await attempt(map.metadata.name, () => preview(map, all, seen, names))

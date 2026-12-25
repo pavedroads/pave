@@ -14,7 +14,7 @@ const says = async (w: World, program: Program, record: string, answer: 'yes' | 
 const words = async (program: Program, record: string) => (await program.pave.records.entries(record)).map(entry => entry.what)
 const state = async (program: Program, record: string) => { const row = (await program.pave.records.row(record))!, last = (await program.pave.records.entries(record)).at(-1)!; return [row.state, last.data.text] }
 
-async function begun(t: TestContext, name = 'workflows', makes = {}) {
+async function begun(t: TestContext, name = 'platform-workflows', makes = {}) {
   const w = await world(t), it = tool(w, name, makes), program = await w.start()
   const ask = async (who = 'mateo-ruiz') => w.call(program, who, 'POST', '/v1/releases', { app: name, reason: 'Everybody waits for it' })
   /** Asks, and turns the world until somebody can say yes, or until it ends. */
@@ -29,10 +29,10 @@ async function begun(t: TestContext, name = 'workflows', makes = {}) {
   return { w, it, program, ask, toTheYes, ends }
 }
 
-test('Mateo asks for the next version of workflows: signed, compared, agreed to, and exactly that draft comes out', async t => {
-  const { w, it, program, toTheYes, ends } = await begun(t), commit = w.github.main('workflows').sha
-  const plan = await w.call(program, 'mateo-ruiz', 'POST', '/v1/releases?plan=yes', { app: 'workflows' })
-  assert.deepEqual(plan.body.would, [`workflows v1.0.1 comes out, from commit ${commit.slice(0, 7)}`, 'Give Maven the patience that its store asks for (#11; written by mateo-ruiz)', 'needs a yes from Tom'])
+test('Mateo asks for the next version of platform-workflows: signed, compared, agreed to, and exactly that draft comes out', async t => {
+  const { w, it, program, toTheYes, ends } = await begun(t), commit = w.github.main('platform-workflows').sha
+  const plan = await w.call(program, 'mateo-ruiz', 'POST', '/v1/releases?plan=yes', { app: 'platform-workflows' })
+  assert.deepEqual(plan.body.would, [`platform-workflows v1.0.1 comes out, from commit ${commit.slice(0, 7)}`, 'Give Maven the patience that its store asks for (#11; written by mateo-ruiz)', 'needs a yes from Tom'])
   assert.equal(it.repo.events.length, 0, 'a plan changes nothing')
 
   const { said, record } = await toTheYes()
@@ -41,13 +41,13 @@ test('Mateo asks for the next version of workflows: signed, compared, agreed to,
   assert.deepEqual(it.repo.events, [{ type: 'release', payload: { version: 'v1.0.1', commit, record }, by: 'pavedroads-pave[bot]' }])
   const [page] = await asks(w, program), digest = sum(it.draft().assets![0]!.data)
   assert.deepEqual(page, {
-    record, kind: 'version', app: 'workflows', team: 'platform', person: 'mateo-ruiz', text: 'Mateo Ruiz asks to bring out workflows v1.0.1', version: 'v1.0.1', since: 'v1.0.0', commit, images: [], files: [{ name: 'workflows.tgz', digest }],
+    record, kind: 'version', app: 'platform-workflows', team: 'platform', person: 'mateo-ruiz', text: 'Mateo Ruiz asks to bring out platform-workflows v1.0.1', version: 'v1.0.1', since: 'v1.0.0', commit, images: [], files: [{ name: 'platform-workflows.tgz', digest }],
     changes: ['Give Maven the patience that its store asks for (#11; written by mateo-ruiz)'],
-    uses: ['Apps and tools may build with v1.0.1 once Security adds it to build-versions.yaml in guardrails. Pave opens that pull request', 'Apps that take v1.0.1 keep their types. Pave opens a pull request in golden-paths with that line', 'Everybody who names a version of workflows gets a pull request from Dependabot'],
+    uses: ['Apps and tools may build with v1.0.1 once Security adds it to build-versions.yaml in security-guardrails. Pave opens that pull request', 'Apps that take v1.0.1 keep their types. Pave opens a pull request in platform-golden-paths with that line', 'Everybody who names a version of platform-workflows gets a pull request from Dependabot'],
   })
   assert.equal(it.draft().draft, true, 'nothing comes out before the yes')
   const todo = (await w.call(program, 'tom-fischer', 'GET', '/v1/waiting')).body.waits
-  assert.deepEqual(todo.map((one: any) => [one.record, one.what]), [[record, 'Mateo Ruiz asks to bring out workflows v1.0.1']])
+  assert.deepEqual(todo.map((one: any) => [one.record, one.what]), [[record, 'Mateo Ruiz asks to bring out platform-workflows v1.0.1']])
 
   // Something moves after the question: Owen merges a change, and a thief points the draft to a branch.
   it.merge('One more')
@@ -59,22 +59,22 @@ test('Mateo asks for the next version of workflows: signed, compared, agreed to,
   assert.match(out.body, new RegExp(`\nCommit: ${commit}\nAgreed: Tom Fischer, no second person\nRun record: ${record}$`), 'its page says who agreed')
   assert.deepEqual(await words(program, record), ['asked', 'signed', 'compared', 'agreed', 'published', 'told-users', 'done'])
   const { entries, reason } = (await w.call(program, 'tom-fischer', 'GET', `/v1/records/${record}`)).body
-  assert.deepEqual([entries[0].data.changes, reason, entries.find((one: any) => one.what === 'compared').data.files], [page.changes, 'Everybody waits for it', [{ name: 'workflows.tgz', digest }]])
+  assert.deepEqual([entries[0].data.changes, reason, entries.find((one: any) => one.what === 'compared').data.files], [page.changes, 'Everybody waits for it', [{ name: 'platform-workflows.tgz', digest }]])
   assert.equal(it.draft('v1.0.2').draft, true, 'the change that came later waits in the next draft')
 
   // Whoever builds with it hears of it: Security gets a pull request with one word more in each line.
-  await w.until('the pull request in guardrails', () => w.github.repo('guardrails').pulls[0])
-  const [pull] = w.github.repo('guardrails').pulls
-  assert.equal(pull!.title, 'Let workflows v1.0.1 count')
-  assert.equal(w.github.file('guardrails', 'build-versions.yaml', pull!.head), 'app: [v1.0.0, v1.0.1]\ntool: [v1.0.0, v1.0.1]\nrepository: [v1.0.0, v1.0.1]\n')
-  assert.equal(w.github.file('guardrails', 'build-versions.yaml'), 'app: [v1.0.0]\ntool: [v1.0.0]\nrepository: [v1.0.0]\n', 'nothing counts before their yes')
+  await w.until('the pull request in security-guardrails', () => w.github.repo('security-guardrails').pulls[0])
+  const [pull] = w.github.repo('security-guardrails').pulls
+  assert.equal(pull!.title, 'Let platform-workflows v1.0.1 count')
+  assert.equal(w.github.file('security-guardrails', 'build-versions.yaml', pull!.head), 'app: [v1.3.0, v1.0.1]\ntool: [v1.3.0, v1.0.1]\nrepository: [v1.3.0, v1.0.1]\n')
+  assert.equal(w.github.file('security-guardrails', 'build-versions.yaml'), 'app: [v1.3.0]\ntool: [v1.3.0]\nrepository: [v1.3.0]\n', 'nothing counts before their yes')
   // An app that takes it finds its types.
-  const types = await w.until('the pull request in golden-paths', () => w.github.repo('golden-paths').pulls[0]), had = w.github.file('golden-paths', 'versions.yaml')!
-  assert.deepEqual([types.title, w.github.file('golden-paths', 'versions.yaml', types.head)], ['Give apps their types with workflows v1.0.1', withTypes(had, 'v1.0.1')])
+  const types = await w.until('the pull request in platform-golden-paths', () => w.github.repo('platform-golden-paths').pulls[0]), had = w.github.file('platform-golden-paths', 'versions.yaml')!
+  assert.deepEqual([types.title, w.github.file('platform-golden-paths', 'versions.yaml', types.head)], ['Give apps their types with platform-workflows v1.0.1', withTypes(had, 'v1.0.1')])
 })
 
 test('A version of a tool that misses one signature is refused', async t => {
-  const { w, it, program, toTheYes } = await begun(t, 'clusters', { images: ['letterbox', 'outward'], files: ['clusters.tgz'] })
+  const { w, it, program, toTheYes } = await begun(t, 'platform-clusters', { images: ['letterbox', 'outward'], files: ['platform-clusters.tgz'] })
   const refused = async (what: string, wrong: typeof it.wrong, why: RegExp) => {
     it.wrong = wrong
     const { record } = await toTheYes(), [end, text] = await state(program, record)
@@ -83,13 +83,13 @@ test('A version of a tool that misses one signature is refused', async t => {
     assert.deepEqual(await asks(w, program), [], `${what}: nobody is asked for a yes`)
     it.draft().body = it.draft().body.replace(/^Image: .*\n/gm, ''); it.draft().assets = []
   }
-  await refused('a file without a signature', { noFile: 'clusters.tgz' }, /^clusters\.tgz misses a signature that counts\. There is no build record/)
+  await refused('a file without a signature', { noFile: 'platform-clusters.tgz' }, /^platform-clusters\.tgz misses a signature that counts\. There is no build record/)
   await refused('an image without its parts list', { noParts: 'outward' }, /^outward misses a signature that counts\. There is no parts list/)
-  await refused('signed by a shared build that never was on main', { signer: 'https://github.com/pavedroads/workflows/.github/workflows/tool.yml@refs/heads/mine' }, /^letterbox misses a signature that counts/)
-  await refused('signed by the build for apps', { signer: 'https://github.com/pavedroads/workflows/.github/workflows/app.yml@refs/tags/v1.0.0' }, /^letterbox misses a signature that counts/)
+  await refused('signed by a shared build that never was on main', { signer: 'https://github.com/pavedroads/platform-workflows/.github/workflows/tool.yml@refs/heads/mine' }, /^letterbox misses a signature that counts/)
+  await refused('signed by the build for apps', { signer: 'https://github.com/pavedroads/platform-workflows/.github/workflows/app.yml@refs/tags/v1.3.0' }, /^letterbox misses a signature that counts/)
   await refused('built from another commit', { commit: 'a'.repeat(40) }, /^letterbox was built from another commit than v1\.0\.1$/)
-  await refused('another file under the same name', { leaves: draft => { draft.assets![0]!.data = Buffer.from('something else') } }, /^clusters\.tgz misses a signature that counts/)
-  await refused('a file that tool.yaml does not name', { leaves: draft => { draft.assets!.push({ id: 1, name: 'more.sh', data: Buffer.from('x') }) } }, /^The draft v1\.0\.1 has other files than tool\.yaml: clusters\.tgz, more\.sh, not clusters\.tgz$/)
+  await refused('another file under the same name', { leaves: draft => { draft.assets![0]!.data = Buffer.from('something else') } }, /^platform-clusters\.tgz misses a signature that counts/)
+  await refused('a file that tool.yaml does not name', { leaves: draft => { draft.assets!.push({ id: 1, name: 'more.sh', data: Buffer.from('x') }) } }, /^The draft v1\.0\.1 has other files than tool\.yaml: more\.sh, platform-clusters\.tgz, not platform-clusters\.tgz$/)
   await refused('an image that nobody put at the draft', { leaves: draft => { draft.body = draft.body.replace(/^Image: .*outward.*\n/m, '') } }, /^The draft v1\.0\.1 has other images than tool\.yaml: letterbox, not letterbox, outward$/)
   await refused('the build says something else than what stands there', { says: request => ({ ...request, images: request.images.map((one: any) => ({ ...one, digest: sum('else') })) }) }, /^What stands at the draft v1\.0\.1 is not what the build signed$/)
 })
@@ -104,7 +104,7 @@ test('One more merge: Elin merges before the build starts, so nothing is built a
   // The old draft is free again, the way it was. Pave asks with the one that holds Elin's change.
   it.repo.releases = it.repo.releases.filter(one => !one.draft || one.body.includes('elin-berg'))
   const again = await toTheYes(), [page] = await asks(w, program)
-  assert.deepEqual([page.record, page.commit, page.changes[0]], [again.record, w.github.main('workflows').sha, 'Say early that nothing may stand beside the call of our check (#10; written by elin-berg)'])
+  assert.deepEqual([page.record, page.commit, page.changes[0]], [again.record, w.github.main('platform-workflows').sha, 'Say early that nothing may stand beside the call of our check (#10; written by elin-berg)'])
 })
 
 test('One file breaks: no version comes out, and the record says why', async t => {
@@ -119,7 +119,7 @@ test('One file breaks: no version comes out, and the record says why', async t =
 })
 
 test('How far is it? A tool has no calls and no staging: it waits for a person, and says why the last try ended. Who asked takes it back', async t => {
-  const { w, it, program, ask, toTheYes, ends } = await begun(t), get = async () => (await w.call(program, 'mateo-ruiz', 'GET', '/v1/apps/workflows/releases')).body, next = async () => { const { next: one } = await get(); return [one.version, one.says, one.record, one.yes] }
+  const { w, it, program, ask, toTheYes, ends } = await begun(t), get = async () => (await w.call(program, 'mateo-ruiz', 'GET', '/v1/apps/platform-workflows/releases')).body, next = async () => { const { next: one } = await get(); return [one.version, one.says, one.record, one.yes] }
   const back = async (who: string, record: string) => (await w.call(program, who, 'POST', `/v1/records/${record}/take-back`, {})).status
   assert.deepEqual((await get()).versions.map((one: any) => [one.version, one.word, one.what, one.share]), [['v1.0.0', 'Latest', 'The first version.', 100]])
   assert.deepEqual(await next(), ['v1.0.1', 'Nobody has asked for it yet', undefined, undefined])
@@ -146,8 +146,8 @@ test('How far is it? A tool has no calls and no staging: it waits for a person, 
   assert.equal((await next())[1], 'Nobody has asked for it yet', 'what was tried with an older commit says nothing about this one')
 
   // A bad version stays, too: whoever installed it names the one before.
-  const { status, body: no } = await w.call(program, 'mateo-ruiz', 'POST', '/v1/apps/workflows/rollback', { reason: 'INC-231' })
-  assert.deepEqual([status, no.message, no.fix], [422, 'What came out of workflows stays, and Pave runs none of it.', 'name the version before again where you use it. A newer version mends it'])
+  const { status, body: no } = await w.call(program, 'mateo-ruiz', 'POST', '/v1/apps/platform-workflows/rollback', { reason: 'INC-231' })
+  assert.deepEqual([status, no.message, no.fix], [422, 'What came out of platform-workflows stays, and Pave runs none of it.', 'name the version before again where you use it. A newer version mends it'])
 })
 
 test('Something changes at the draft between the question and the yes: nothing comes out, and Security hears of a tag that moved', async t => {
@@ -155,12 +155,12 @@ test('Something changes at the draft between the question and the yes: nothing c
   it.draft().assets![0]!.data = Buffer.from('put there by a thief')
   await says(w, program, one.record, 'yes')
   await ends(one.record)
-  assert.match(String((await state(program, one.record))[1]), /^workflows\.tgz misses a signature that counts/)
+  assert.match(String((await state(program, one.record))[1]), /^platform-workflows\.tgz misses a signature that counts/)
   assert.deepEqual([it.draft().draft, it.repo.refs.has('tags/v1.0.1')], [true, false])
 
   it.draft().assets![0]!.data = good
   const two = await toTheYes()
-  it.repo.refs.set('tags/v1.0.1', w.github.commit('workflows', { x: 'y' }, 'Mine', { branch: 'mine' }).sha)
+  it.repo.refs.set('tags/v1.0.1', w.github.commit('platform-workflows', { x: 'y' }, 'Mine', { branch: 'mine' }).sha)
   await says(w, program, two.record, 'yes')
   await ends(two.record)
   assert.deepEqual([await state(program, two.record), it.draft().draft], [['failed', 'The tag v1.0.1 stands on another commit. Security has to look'], true])
@@ -168,11 +168,11 @@ test('Something changes at the draft between the question and the yes: nothing c
 })
 
 test('Between the question and the yes main loses the commit, or Security takes our shared build off its list: nothing comes out', async t => {
-  const { w, it, program, toTheYes, ends } = await begun(t), refs = it.repo.refs, main = refs.get('heads/main')!, list = w.github.file('guardrails', 'build-versions.yaml')!
+  const { w, it, program, toTheYes, ends } = await begun(t), refs = it.repo.refs, main = refs.get('heads/main')!, list = w.github.file('security-guardrails', 'build-versions.yaml')!
   const agreed = async (between: () => void) => { const { record } = await toTheYes(); between(); await says(w, program, record, 'yes'); await ends(record); return state(program, record) }
   assert.deepEqual(await agreed(() => refs.set('heads/main', refs.get('tags/v1.0.0')!)), ['refused', 'The commit of v1.0.1 is not on main'])
   refs.set('heads/main', main)
-  assert.deepEqual(await agreed(() => w.github.commit('guardrails', { 'build-versions.yaml': list.replace('tool: [v1.0.0]', 'tool: [v0.9.0]') }, 'It signed more than it should')), ['refused', 'v1.0.1 was built with v1.0.0 of our shared build, and that one does not count'])
+  assert.deepEqual(await agreed(() => w.github.commit('security-guardrails', { 'build-versions.yaml': list.replace('tool: [v1.3.0]', 'tool: [v0.9.0]') }, 'It signed more than it should')), ['refused', 'v1.0.1 was built with v1.3.0 of our shared build, and that one does not count'])
   assert.deepEqual([it.draft().draft, refs.has('tags/v1.0.1')], [true, false])
 })
 
@@ -184,7 +184,7 @@ test('A file is exchanged in the second in which the version comes out: Security
   await ends(record)
   assert.deepEqual([await state(program, record), draft.draft], [['failed', 'v1.0.1 came out with other files than were agreed to. Nobody may use it. Security has to look'], false])
   assert.equal((await program.pave.records.sql`select 1 from records where ask = 'alarm' and team = 'security'`).length, 1)
-  assert.deepEqual([(await words(program, record)).includes('told-users'), w.github.repo('guardrails').pulls.length], [false, 0])
+  assert.deepEqual([(await words(program, record)).includes('told-users'), w.github.repo('security-guardrails').pulls.length], [false, 0])
 })
 
 test('A no, a yes in rehearsal and a yes for another commit bring nothing out', async t => {
@@ -199,59 +199,59 @@ test('A no, a yes in rehearsal and a yes for another commit bring nothing out', 
 })
 
 test('Who may ask, and when: the first version is made by hand, one at a time, only with a change, and only by the team', async t => {
-  const w = await world(t), it = tool(w, 'workflows'), program = await w.start(), ask = (app: string, who = 'mateo-ruiz') => w.call(program, who, 'POST', '/v1/releases', { app })
-  w.github.repo('golden-paths').releases.unshift({ id: 5, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Commit: ${w.github.main('golden-paths').sha}`, draft: true, prerelease: false, target_commitish: 'main', published_at: null })
-  const first = await ask('golden-paths')
-  assert.deepEqual([first.status, first.body.message], [422, 'golden-paths has no version yet. A person makes the first one by hand.'], JSON.stringify(first.body))
-  assert.equal((await ask('workflows', 'leila-haddad')).status, 403)
-  const one = await ask('workflows'), two = await ask('workflows', 'tom-fischer')
+  const w = await world(t), it = tool(w, 'platform-workflows'), program = await w.start(), ask = (app: string, who = 'mateo-ruiz') => w.call(program, who, 'POST', '/v1/releases', { app })
+  w.github.repo('platform-golden-paths').releases.unshift({ id: 5, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Commit: ${w.github.main('platform-golden-paths').sha}`, draft: true, prerelease: false, target_commitish: 'main', published_at: null })
+  const first = await ask('platform-golden-paths')
+  assert.deepEqual([first.status, first.body.message], [422, 'platform-golden-paths has no version yet. A person makes the first one by hand.'], JSON.stringify(first.body))
+  assert.equal((await ask('platform-workflows', 'leila-haddad')).status, 403)
+  const one = await ask('platform-workflows'), two = await ask('platform-workflows', 'tom-fischer')
   assert.deepEqual([one.status, two.status, two.body.message], [202, 409, `${one.body.record} is on its way already. The next version waits for it.`])
 
   // A person brings the same version out by hand while the ask is open. It is taken as it is.
   await w.until('it waits for a yes', async () => (await asks(w, program)).length === 1, () => it.turn())
-  const commit = w.github.main('workflows').sha
+  const commit = w.github.main('platform-workflows').sha
   Object.assign(it.draft(), { draft: false }); it.repo.refs.set('tags/v1.0.1', commit)
   await says(w, program, one.body.record, 'yes')
   await w.until('it ends', async () => (await program.pave.records.row(one.body.record))!.state === 'done')
   assert.equal(it.repo.releases.filter(page => page.tag_name === 'v1.0.1').length, 1)
-  const none = await ask('workflows')
-  assert.deepEqual([none.status, none.body.message], [422, 'Nothing is new in workflows since v1.0.1.'])
+  const none = await ask('platform-workflows')
+  assert.deepEqual([none.status, none.body.message], [422, 'Nothing is new in platform-workflows since v1.0.1.'])
 })
 
-test('Porthos looks at each image of a tool, and clusters gets one pull request with the new digests', async t => {
-  const { w, it, program, toTheYes, ends } = await begun(t, 'clusters', { images: ['letterbox', 'outward', 'nobody-runs-it'] }), old = `sha256:${'1'.repeat(64)}`
-  w.github.commit('clusters', { 'programs/letterbox-nonprod.yaml': `image: store.pavedroads.internal/pavedroads/letterbox@${old}\nimage: store.pavedroads.internal/pavedroads/letterbox@${old}\n`, 'programs/outward.yaml': `# outward\nimage: ghcr.io/pavedroads/outward:0.0.3@${old} # ours\n`, 'programs/other.yaml': `image: quay.io/else/letterbox@${old}\n`, 'docs/outward.md': `ghcr.io/pavedroads/outward@${old}` })
+test('Porthos looks at each image of a tool, and platform-clusters gets one pull request with the new digests', async t => {
+  const { w, it, program, toTheYes, ends } = await begun(t, 'platform-clusters', { images: ['letterbox', 'outward', 'nobody-runs-it'] }), old = `sha256:${'1'.repeat(64)}`
+  w.github.commit('platform-clusters', { 'programs/letterbox-nonprod.yaml': `image: store.pavedroads.internal/pavedroads/letterbox@${old}\nimage: store.pavedroads.internal/pavedroads/letterbox@${old}\n`, 'programs/outward.yaml': `# outward\nimage: ghcr.io/pavedroads/outward:0.0.3@${old} # ours\n`, 'programs/other.yaml': `image: quay.io/else/letterbox@${old}\n`, 'docs/outward.md': `ghcr.io/pavedroads/outward@${old}` })
   it.merge('Take less memory')
   const { record } = await toTheYes(), [page] = await asks(w, program), digest = (name: string) => page.images.find((one: any) => one.name === name).digest
-  assert.deepEqual(w.github.repo('porthos').events.filter(event => event.payload.record).map(event => [event.payload.app, event.payload.image, event.payload.record]), page.images.map((one: any) => [one.name, one.digest, record]))
-  assert.equal(page.uses[0], 'Our clusters run letterbox, outward. Pave opens a pull request in clusters with the new digest')
+  assert.deepEqual(w.github.repo('security-porthos').events.filter(event => event.payload.record).map(event => [event.payload.app, event.payload.image, event.payload.record]), page.images.map((one: any) => [one.name, one.digest, record]))
+  assert.equal(page.uses[0], 'Our clusters run letterbox, outward. Pave opens a pull request in platform-clusters with the new digest')
   await says(w, program, record, 'yes')
   await ends(record)
   assert.deepEqual(await words(program, record), ['asked', 'signed', 'compared', 'asked-porthos', 'ready', 'agreed', 'published', 'told-users', 'done'])
-  const pull = await w.until('the pull request', () => w.github.repo('clusters').pulls[0]), at = (path: string) => w.github.file('clusters', path, pull.head)
-  assert.deepEqual([pull.title, w.github.changes(w.github.repo('clusters'), pull).map(one => one.filename)], ['Take clusters v1.0.1', ['programs/letterbox-nonprod.yaml', 'programs/outward.yaml']])
+  const pull = await w.until('the pull request', () => w.github.repo('platform-clusters').pulls[0]), at = (path: string) => w.github.file('platform-clusters', path, pull.head)
+  assert.deepEqual([pull.title, w.github.changes(w.github.repo('platform-clusters'), pull).map(one => one.filename)], ['Take platform-clusters v1.0.1', ['programs/letterbox-nonprod.yaml', 'programs/outward.yaml']])
   assert.equal(at('programs/letterbox-nonprod.yaml'), `image: store.pavedroads.internal/pavedroads/letterbox@${digest('letterbox')}\n`.repeat(2))
   assert.equal(at('programs/outward.yaml'), `# outward\nimage: ghcr.io/pavedroads/outward@${digest('outward')} # ours\n`)
 })
 
 test('Porthos holds an image of a tool up: nobody is asked for a yes', async t => {
-  const { w, it, program, ask } = await begun(t, 'agents', { images: ['agents'] }), { record } = (await ask()).body
-  const event = await w.until('Pave asks Porthos', () => w.github.repo('porthos').events.find(one => one.payload.record), () => it.turn()), image = event.payload.image as string
-  w.github.issue('porthos-results', { title: 'Answers', by: 'pavedroads-porthos[bot]', labels: ['answers'], body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify({ [`agents@${image.slice(7, 19)}`]: { image, answer: 'holds', why: null, looked: new Date().toISOString() } })}\n\`\`\`` })
+  const { w, it, program, ask } = await begun(t, 'platform-agents', { images: ['agents'] }), { record } = (await ask()).body
+  const event = await w.until('Pave asks Porthos', () => w.github.repo('security-porthos').events.find(one => one.payload.record), () => it.turn()), image = event.payload.image as string
+  w.github.issue('security-porthos-results', { title: 'Answers', by: 'pavedroads-porthos[bot]', labels: ['answers'], body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify({ [`agents@${image.slice(7, 19)}`]: { image, answer: 'holds', why: null, looked: new Date().toISOString() } })}\n\`\`\`` })
   await w.until('it ends', async () => (await program.pave.records.row(record))!.state !== 'open')
   assert.deepEqual(await state(program, record), ['refused', 'Porthos holds the image agents up. Security can read why'])
 })
 
 test('A version is asked for only by the build that Pave began, and only when somebody asked', async t => {
-  const run = { path: '.github/workflows/ci.yml', head_branch: 'main', event: 'repository_dispatch', actor: { login: 'pavedroads-pave[bot]' }, repository: { id: 1 }, head_repository: { id: 1 }, referenced_workflows: [{ path: 'pavedroads/workflows/.github/workflows/tool.yml@refs/tags/v1.0.0' }] }, accepted = { tool: ['v1.0.0'] }
-  assert.deepEqual(mayAsk(run, 'workflows', accepted), { ask: 'version', build: 'v1.0.0' })
-  for (const [what, other] of Object.entries({ 'a person starts it': { actor: { login: 'a-real-account' } }, 'a merge': { event: 'push' }, 'by hand': { event: 'workflow_dispatch' }, 'a branch': { head_branch: 'mine' }, 'a build that does not count': { referenced_workflows: [{ path: 'pavedroads/workflows/.github/workflows/tool.yml@refs/tags/v0.9.0' }] } })) assert.equal(mayAsk({ ...run, ...other }, 'workflows', accepted), undefined, what)
+  const run = { path: '.github/workflows/ci.yml', head_branch: 'main', event: 'repository_dispatch', actor: { login: 'pavedroads-pave[bot]' }, repository: { id: 1 }, head_repository: { id: 1 }, referenced_workflows: [{ path: 'pavedroads/platform-workflows/.github/workflows/tool.yml@refs/tags/v1.3.0' }] }, accepted = { tool: ['v1.3.0'] }
+  assert.deepEqual(mayAsk(run, 'platform-workflows', accepted), { ask: 'version', build: 'v1.3.0' })
+  for (const [what, other] of Object.entries({ 'a person starts it': { actor: { login: 'a-real-account' } }, 'a merge': { event: 'push' }, 'by hand': { event: 'workflow_dispatch' }, 'a branch': { head_branch: 'mine' }, 'a build that does not count': { referenced_workflows: [{ path: 'pavedroads/platform-workflows/.github/workflows/tool.yml@refs/tags/v0.9.0' }] } })) assert.equal(mayAsk({ ...run, ...other }, 'platform-workflows', accepted), undefined, what)
   assert.equal(mayAsk(run, 'refunds', accepted), undefined, 'an app is no tool')
 
-  const w = await world(t), it = tool(w, 'workflows'), program = await w.start()
-  it.repo.events.push({ type: 'release', payload: { version: 'v1.0.1', commit: w.github.main('workflows').sha }, by: 'pavedroads-pave[bot]' })
+  const w = await world(t), it = tool(w, 'platform-workflows'), program = await w.start()
+  it.repo.events.push({ type: 'release', payload: { version: 'v1.0.1', commit: w.github.main('platform-workflows').sha }, by: 'pavedroads-pave[bot]' })
   it.turn()
-  await w.until('Pave read the run', async () => (await program.pave.records.sql`select 1 from seen where source = 'runs:workflows'`).length > 0)
+  await w.until('Pave read the run', async () => (await program.pave.records.sql`select 1 from seen where source = 'runs:platform-workflows'`).length > 0)
   assert.deepEqual([(await program.pave.records.sql`select 1 from records`).length, it.draft().draft], [0, true])
 })
 

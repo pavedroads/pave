@@ -34,7 +34,7 @@ async function scene(t: TestContext, environment: 'production' | 'staging' = 'pr
     w, program,
     /** Git names this version. Its component that answers calls changes with it, as in every real release. */
     wish: (which: Cell) => {
-      w.github.commit('deployments', { [`apps/refunds/${environment}.yaml`]: cellText(which) }); w.kube.wish(which)
+      w.github.commit('platform-deployments', { [`apps/refunds/${environment}.yaml`]: cellText(which) }); w.kube.wish(which)
       const wish = JSON.parse(map().wish!)
       wish.release.parts.api = { ...wish.release.parts.api, kind: 'answers', main: `api-${which.version}`, next: `api-next-${which.version}` }
       map().wish = JSON.stringify(wish)

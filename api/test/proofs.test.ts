@@ -10,7 +10,7 @@ const record = (name: string) => readFileSync(new URL(`record/${name}`, import.m
 const bytes = record('manifest.json'), image = { bytes, digest: sha256(bytes) }, bundle = JSON.parse(record('bundle.json').toString())
 const trust = new URL('../trusted_root.json', import.meta.url).pathname, kyverno = { name: 'kyverno', number: '68448710' }
 const signer = 'https://github.com/kyverno/test-images/.github/workflows/cosign.yml@refs/heads/main'
-const right = { type: BUILD_RECORD, signers: [workflow('workflows', 'app.yml', 'v1.0.0'), signer], repository: 'test-images', branch: 'main' }
+const right = { type: BUILD_RECORD, signers: [workflow('platform-workflows', 'app.yml', 'v1.3.0'), signer], repository: 'test-images', branch: 'main' }
 const check = proofChecker({ trust, owner: kyverno })
 
 test('a real record counts for the right workflow, repository and branch', async () => {
@@ -24,7 +24,7 @@ test('a real record counts for the right workflow, repository and branch', async
 
 test('another workflow, version, repository, branch, kind of statement or organisation does not count', async () => {
   for (const wrong of [
-    { ...right, signers: [workflow('workflows', 'app.yml', 'v1.0.0')] }, { ...right, signers: [signer.replace('main', 'mai')] }, { ...right, signers: [signer.replace('cosign.yml', 'cosignXyml')] }, { ...right, signers: [] },
+    { ...right, signers: [workflow('platform-workflows', 'app.yml', 'v1.3.0')] }, { ...right, signers: [signer.replace('main', 'mai')] }, { ...right, signers: [signer.replace('cosign.yml', 'cosignXyml')] }, { ...right, signers: [] },
     { ...right, repository: 'refunds' }, { ...right, branch: 'other' }, { ...right, type: PARTS_LIST },
   ]) await assert.rejects(check(image, [bundle], wrong), NoProof, JSON.stringify(wrong))
   await assert.rejects(proofChecker({ trust, owner: { ...kyverno, number: '1' } })(image, [bundle], right), /another kyverno/)

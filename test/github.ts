@@ -123,7 +123,7 @@ export class StandInGitHub {
     const repo = this.repo(name), { artifacts = {}, ...rest } = about
     const run: Run = {
       id: ++this.count, name: 'ci', path: '.github/workflows/ci.yml', event: 'push', branch: 'main', head: this.main(name).sha, status: 'completed', conclusion: 'success', attempt: 1, by: 'a-real-account', from: this.repo(name).name,
-      shared: [{ path: 'pavedroads/workflows/.github/workflows/app.yml@refs/tags/v1.0.0', ref: 'refs/tags/v1.0.0' }], created: now(), updated: now(), ...rest,
+      shared: [{ path: 'pavedroads/platform-workflows/.github/workflows/app.yml@refs/tags/v1.3.0', ref: 'refs/tags/v1.3.0' }], created: now(), updated: now(), ...rest,
       artifacts: new Map(Object.entries(artifacts).map(([file, files]) => [file, zip(files)])),
     }
     repo.runs.unshift(run)
@@ -309,6 +309,7 @@ export class StandInGitHub {
     if (rest === '/actions/artifacts') return paged(repo.runs.flatMap(run => [...run.artifacts].map(([file, data]) => ({ run, file, data }))).filter(({ file }) => !query.get('name') || file === query.get('name')), ({ run, file, data }) => ({ id: `${run.id}-${file}`, name: file, size_in_bytes: data.length, expired: false, created_at: run.updated, workflow_run: { id: run.id, head_branch: run.branch } }), 'artifacts')
     if ((hit = on('/actions/artifacts/(\\d+)-(.+)/zip'))) return { status: 302, head: { location: `${this.url.replace('127.0.0.1', 'localhost')}/store/${hit[1]}/${hit[2]}` } }
 
+    if ((hit = on('/commits/([^/]+)/check-suites'))) return paged(repo.runs.filter(r => r.head === hit![1]), r => ({ id: r.id, head_sha: r.head, status: r.status, conclusion: r.conclusion, app: { id: 15368 } }), 'check_suites')
     // Releases, issues, proofs, deployments
     if (rest === '/releases' && method === 'POST') { const made: Release = { id: ++this.count, tag_name: body.tag_name, name: body.name ?? body.tag_name, body: body.body ?? '', draft: body.draft ?? false, prerelease: body.prerelease ?? false, target_commitish: body.target_commitish ?? 'main', published_at: body.draft ? null : now() }; repo.releases.unshift(made); return ok(made, 201) }
     if (rest === '/releases') return paged(given?.may.contents === 'write' ? repo.releases : repo.releases.filter(r => !r.draft), r => ({ ...r, html_url: `https://github.com/pavedroads/${name}/releases/tag/${r.tag_name}`, assets: (r.assets ?? []).map(assetOf) }))
@@ -414,7 +415,7 @@ function rights(method: string, rest: string, isPull: (number: number) => boolea
   const words = /^\/issues\/(\d+)\/comments$/.exec(rest)
   if (words && isPull(Number(words[1]))) return 'pull_requests'            // the right for issues is not enough there: 403, seen on 25 December 2026
   if (/^\/pulls\/\d+\/merge$/.test(rest)) return 'contents'
-  if (/^\/(check-runs|commits\/[^/]+\/check-runs)/.test(rest)) return 'checks'
+  if (/^\/(check-runs|commits\/[^/]+\/check-(runs|suites))/.test(rest)) return 'checks'
   if (/^\/(contents|git|releases|dispatches|commits|tarball|dependabot)/.test(rest)) return 'contents'
   if (rest.startsWith('/pulls')) return 'pull_requests'
   if (rest.startsWith('/labels')) return 'issues'

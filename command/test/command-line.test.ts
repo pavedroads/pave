@@ -30,7 +30,7 @@ test('Leila looks first', async t => {
   await pave('login')
   const ran = await pave('app create refunds2 --type api --plan --purpose "Gives money back" --tier critical --data confidential')
   assert.equal(ran.exit, 0, ran.err)
-  assert.match(ran.out, /^\+ repository pavedroads\/app-api-refunds2\n\+ owner checkout \(approvers: Sofia and Yuki\)$/m)
+  assert.match(ran.out, /^\+ repository pavedroads\/product-api-refunds2\n\+ owner checkout \(approvers: Sofia and Yuki\)$/m)
   assert.match(ran.out, /about £15 a month/)
   assert.match(ran.out, /Nothing was made\.$/)
   assert.deepEqual(it.asked.map(a => a.path), ['/v1/apps?plan=yes'])

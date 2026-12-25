@@ -11,7 +11,7 @@ test('A release and the way back, killed after each change: one request, one tag
   const w = await world(t)
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
   w.github.addRepo('refunds', { 'app.yaml': appFile() })
-  const life = await w.lives(), { records } = w.pave().pave, production = () => parse(w.github.file('deployments', 'apps/refunds/production.yaml') ?? 'null'), killed: string[] = []
+  const life = await w.lives(), { records } = w.pave().pave, production = () => parse(w.github.file('platform-deployments', 'apps/refunds/production.yaml') ?? 'null'), killed: string[] = []
   const goes = async (version: string, kill: boolean): Promise<{ record: string; image: string }> => {
     w.github.changed = w.kube.changed = undefined
     const { image } = w.build('refunds', version)
@@ -19,7 +19,7 @@ test('A release and the way back, killed after each change: one request, one tag
     w.kube.healthy('refunds', 'staging', 31)
     const seen = kill ? afterEachChange(w, life) : []
     const { body: { record } } = await ask(w, life, 'leila-haddad', '/v1/releases', { app: 'refunds' })
-    await w.until('the request', () => titles(w, 'deployments').some(title => title.startsWith(`Release refunds ${version} to production`)), undefined, 25)
+    await w.until('the request', () => titles(w, 'platform-deployments').some(title => title.startsWith(`Release refunds ${version} to production`)), undefined, 25)
     w.approve()
     await ask(w, life, 'pave-approval', '/v1/approval/answers', { record, answer: 'yes', by: 'sofia-marques', note: 'rehearsal' })
     await w.until('Git names it', () => production()?.image === image, () => w.approve(), 25)
@@ -32,7 +32,7 @@ test('A release and the way back, killed after each change: one request, one tag
   w.github.commit('refunds', { 'app.yaml': appFile('refunds', 'checkout', '    settings: {REFUND_WINDOW_DAYS: 120}\n') }, 'Refunds up to 120 days')
   const two = await goes('v1.1.0', true), repo = w.github.repo('refunds')
   assert.deepEqual(await what(records, two.record), ['asked', 'agreed', 'agreed-and-merged', 'published', 'calls', 'latest', 'told', 'done'])
-  assert.match(w.github.main('deployments').message, new RegExp(`Read and approved by Sofia Marques \\(rehearsal\\)[^]*Run record ${two.record}`))
+  assert.match(w.github.main('platform-deployments').message, new RegExp(`Read and approved by Sofia Marques \\(rehearsal\\)[^]*Run record ${two.record}`))
 
   const onTheWay = afterEachChange(w, life)
   const back = (await ask(w, life, 'chloe-dubois', '/v1/apps/refunds/rollback', { reason: 'INC-209' })).body.record
@@ -42,12 +42,12 @@ test('A release and the way back, killed after each change: one request, one tag
   assert.deepEqual(await what(records, back), ['asked', 'ordered', 'calls-went-back', 'told', 'git-names-it', 'latest', 'done'])
   assert.deepEqual((await what(records, two.record)).slice(-2), ['done', 'went-back-later'], 'the record of the release says it once')
   assert.deepEqual([production().version, production().image, production().record], ['v1.0.0', one.image, one.record])
-  assert.deepEqual(titles(w, 'deployments').filter(title => /production/.test(title)), ['Release refunds v1.0.0 to production', 'Release refunds v1.1.0 to production', 'Go back to refunds v1.0.0 in production'])
+  assert.deepEqual(titles(w, 'platform-deployments').filter(title => /production/.test(title)), ['Release refunds v1.0.0 to production', 'Release refunds v1.1.0 to production', 'Go back to refunds v1.0.0 in production'])
   assert.deepEqual([...repo.refs.keys()].filter(ref => ref.startsWith('tags/')), ['tags/v1.0.0', 'tags/v1.1.0'])
   assert.deepEqual(repo.releases.map(page => [page.tag_name, page.draft, page.prerelease]), [['v1.1.0', false, true], ['v1.0.0', false, false]])
   assert.equal(repo.releases[0]!.body.match(/^Went back: /gm)!.length, 1)
-  const { number } = w.github.repo('deployments').pulls.find(pull => pull.title === 'Release refunds v1.1.0 to production')!
-  assert.deepEqual(w.github.repo('deployments').issues.find(issue => issue.number === number)!.comments.map(comment => comment.body.split('\n')[0]), ['**refunds v1.1.0 is live**', '**refunds went back to v1.0.0**'], 'the team hears each thing once')
+  const { number } = w.github.repo('platform-deployments').pulls.find(pull => pull.title === 'Release refunds v1.1.0 to production')!
+  assert.deepEqual(w.github.repo('platform-deployments').issues.find(issue => issue.number === number)!.comments.map(comment => comment.body.split('\n')[0]), ['**refunds v1.1.0 is live**', '**refunds went back to v1.0.0**'], 'the team hears each thing once')
   const shown = () => repo.deployments.filter(one => one.environment === 'production').map(one => `${one.description} ${one.statuses[0]?.state}`)
   await w.until('GitHub shows what runs', () => shown()[0] === 'v1.0.0 success', undefined, 25)
   assert.deepEqual(shown(), ['v1.0.0 success', 'v1.1.0 failure', 'v1.0.0 inactive'], 'the page of refunds shows each version once, and the one that runs on top')
@@ -56,9 +56,9 @@ test('A release and the way back, killed after each change: one request, one tag
 })
 
 test('Pave starts anew while GitHub is silent: Chloe still goes back, because what it needs is written down', async t => {
-  const w = await world(t), cell = (version: string, digit: string) => cellText(cellOf({ app: readApp(appFile()), environment: 'production', version, image: `sha256:${digit.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.0.0'] }))
+  const w = await world(t), cell = (version: string, digit: string) => cellText(cellOf({ app: readApp(appFile()), environment: 'production', version, image: `sha256:${digit.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] }))
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  for (const [version, digit] of [['v1.0.0', '1'], ['v1.1.0', '2']] as const) { w.github.commit('deployments', { 'apps/refunds/production.yaml': cell(version, digit) }); w.deploy(); w.kube.healthy('refunds', 'production') }
+  for (const [version, digit] of [['v1.0.0', '1'], ['v1.1.0', '2']] as const) { w.github.commit('platform-deployments', { 'apps/refunds/production.yaml': cell(version, digit) }); w.deploy(); w.kube.healthy('refunds', 'production') }
   const life = await w.lives(), plan = await w.call(life, 'chloe-dubois', 'POST', '/v1/apps/refunds/rollback?plan=yes', { reason: 'INC-209' })
   assert.deepEqual(plan.body.would, ['every call of refunds goes from v1.1.0 back to v1.0.0', 'the database stays as it is'], JSON.stringify(plan.body))
   w.github.mood = 'off'

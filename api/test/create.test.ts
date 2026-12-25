@@ -21,9 +21,9 @@ test('refunds starts: one line in org, one commit of starter code, and it runs i
   const early = await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refunds')
   assert.deepEqual([early.status, early.body.team, early.body.purpose, early.body.open?.map((one: any) => [one.record, one.usually])], [200, 'checkout', refunds.purpose, [['R-1001', '10 minutes']]], JSON.stringify(early.body))
   assert.equal((await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refund')).status, 404)
-  await w.until('the first files', () => w.github.repos.has('app-api-refunds') && w.github.file('app-api-refunds', 'app.yaml'), turn(w))
-  const repo = w.github.repo('app-api-refunds'), first = w.github.main('app-api-refunds')
-  assert.match(w.github.file('org', 'repositories.yaml')!, /^app-api-refunds: checkout$/m)
+  await w.until('the first files', () => w.github.repos.has('product-api-refunds') && w.github.file('product-api-refunds', 'app.yaml'), turn(w))
+  const repo = w.github.repo('product-api-refunds'), first = w.github.main('product-api-refunds')
+  assert.match(w.github.file('org', 'repositories.yaml')!, /^product-api-refunds: checkout$/m)
   assert.deepEqual([...first.tree.keys()].sort(), ['.github/workflows/ci.yml', 'README.md', 'app.yaml', 'package.json', 'src/main.ts'])
   assert.deepEqual(parse(first.tree.get('app.yaml')!), { apiVersion: 'pavedroads.dev/v1', kind: 'App', name: 'refunds', owner: 'checkout', purpose: refunds.purpose, tier: 'critical', data: 'confidential', components: { api: { type: 'api' } } })
   assert.equal(repo.commits.get(first.parents[0]!)!.parents.length, 0, 'one commit after the first one of GitHub')
@@ -32,7 +32,7 @@ test('refunds starts: one line in org, one commit of starter code, and it runs i
   const read = await w.call(program, 'leila-haddad', 'GET', '/v1/records/R-1001')
   assert.equal(read.body.address, 'http://refunds.development.pavedroads.localhost:7080')
   assert.deepEqual(read.body.entries.map((entry: any) => entry.what), ['asked', 'name-is-yours', 'repository-ready', 'first-files', 'runs', 'done'])
-  assert.deepEqual(read.body.entries.slice(1, -1).map((entry: any) => entry.data.says), ['the name is yours', 'repository ready: https://github.com/pavedroads/app-api-refunds', 'first files are in it, and the first build begins', 'v1.0.0 runs in development'])
+  assert.deepEqual(read.body.entries.slice(1, -1).map((entry: any) => entry.data.says), ['the name is yours', 'repository ready: https://github.com/pavedroads/product-api-refunds', 'first files are in it, and the first build begins', 'v1.0.0 runs in development'])
   const [image] = await program.pave.records.sql<any[]>`select person from records where ask = 'image'`
   assert.equal(image.person, 'leila-haddad', 'behind the first commit of Pave stands whoever asked')
 })
@@ -50,7 +50,7 @@ test('A job opens no door, so nobody is sent to an address where nobody answers'
   assert.doesNotMatch(JSON.stringify(said.body), /nightly\.development/)
   const { body: { record, address } } = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { ...refunds, name: 'nightly', type: 'job' })
   assert.equal(address, undefined)
-  await w.until('the first files', () => w.github.repos.has('app-job-nightly') && w.github.file('app-job-nightly', 'app.yaml'), turn(w))
+  await w.until('the first files', () => w.github.repos.has('product-job-nightly') && w.github.file('product-job-nightly', 'app.yaml'), turn(w))
   w.build('nightly', 'v1.0.0', { by: 'pavedroads-pave[bot]' })
   await w.until('the ask ends', async () => (await program.pave.records.row(record))!.state === 'done', turn(w))
   assert.equal((await w.call(program, 'leila-haddad', 'GET', `/v1/records/${record}`)).body.address, undefined)
@@ -62,7 +62,7 @@ test('Limits come first: a taken name, a clash, a wrong word, a full budget and 
   assert.deepEqual(await ask('leila-haddad', { name: 'old-app' }), [409, 'old-app belongs to Checkout. A name is never given twice.', '/no/name-is-taken/'])
   assert.deepEqual((await ask('leila-haddad', { name: 'payments-two' }))[0], 409)
   // An app's name is given once, whatever the type, and also the name that its repository had before.
-  w.github.commit('org', { 'repositories.yaml': w.github.file('org', 'repositories.yaml')!.replace('payments: checkout', 'app-api-payments: {team: checkout, was: payments}') })
+  w.github.commit('org', { 'repositories.yaml': w.github.file('org', 'repositories.yaml')!.replace('payments: checkout', 'product-api-payments: {team: checkout, was: payments}') })
   for (const type of ['api', 'web', 'worker']) assert.deepEqual(await ask('leila-haddad', { name: 'payments', type }), [409, 'payments belongs to Checkout. A name is never given twice.', '/no/name-is-taken/'], type)
   assert.deepEqual(await ask('leila-haddad', { name: 'a-name-that-is-far-too-long' }), [400, 'name: use lower case, digits and hyphens, at most 20.', '/no/not-a-word/'])
   // `people` and `portal` are programs of ours: in our own store the image of such an app would lie in their place.
@@ -79,11 +79,11 @@ test('Limits come first: a taken name, a clash, a wrong word, a full budget and 
   assert.equal(w.github.repo('org').pulls.length, 0)
 })
 
-test('A name with app- in front: Pave says which name to take, and nothing is made', async t => {
+test('A name with product- in front: Pave says which name to take, and nothing is made', async t => {
   const w = await world(t), program = await w.start()
-  for (const [name, take] of [['app-api-loyalty', 'loyalty'], ['app-web-payments', 'payments'], ['app-loyalty', 'loyalty'], ['app-api', 'api']]) {
+  for (const [name, take] of [['product-api-loyalty', 'loyalty'], ['product-web-payments', 'payments'], ['product-loyalty', 'loyalty'], ['product-api', 'api']]) {
     const { status, body } = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { ...refunds, name })
-    assert.deepEqual([status, body.message, body.page], [400, `An app has a name without app- in front. Take ${take}: its repository gets app- and the type by itself.`, 'https://handbook/no/name-does-not-fit/'], name)
+    assert.deepEqual([status, body.message, body.page], [400, `An app has a name without product- in front. Take ${take}: its repository gets product- and the type by itself.`, 'https://handbook/no/name-does-not-fit/'], name)
   }
   assert.deepEqual([...await program.pave.records.sql`select * from records`], [])
   assert.equal(w.github.repo('org').pulls.length, 0)
@@ -118,14 +118,14 @@ test('GitHub starts nothing for half an hour: Platform hears of it, and the app 
   await sql`update steps set result = jsonb_set(result, '{keep,since}', to_jsonb(${Date.now() - 31 * 60_000}::bigint)) where record = ${record} and name = 'repository'`
   await w.until('it says so', async () => await waits() === 'the repository, which is late. Platform is on it')
   const alarms = () => sql<{ text: string; state: string }[]>`select s.input->>'text' as text, r.state from records r join steps s using (record) where r.ask = 'alarm' and s.name = 'alarm'`
-  assert.deepEqual([...await alarms()], [{ text: 'The repository app-api-refunds does not come', state: 'open' }])
-  await w.until('it goes on by itself', async () => w.github.repos.has('app-api-refunds') && w.github.file('app-api-refunds', 'app.yaml'), turn(w), 20)
+  assert.deepEqual([...await alarms()], [{ text: 'The repository product-api-refunds does not come', state: 'open' }])
+  await w.until('it goes on by itself', async () => w.github.repos.has('product-api-refunds') && w.github.file('product-api-refunds', 'app.yaml'), turn(w), 20)
   assert.deepEqual([(await alarms())[0]!.state, (await program.pave.records.row(record))!.state === 'failed'], ['done', false])
 })
 
 test('--plan says what would happen and writes nothing', async t => {
   const w = await world(t), program = await w.start(), said = await w.call(program, 'leila-haddad', 'POST', '/v1/apps?plan=yes', refunds)
-  assert.deepEqual([said.status, said.body.would], [200, ['repository pavedroads/app-api-refunds', 'owner checkout (approvers: Sofia and Yuki)', 'starter code in Node, with one component api', 'runs at http://refunds.development.pavedroads.localhost:7080', 'cost about £15 a month']])
+  assert.deepEqual([said.status, said.body.would], [200, ['repository pavedroads/product-api-refunds', 'owner checkout (approvers: Sofia and Yuki)', 'starter code in Node, with one component api', 'runs at http://refunds.development.pavedroads.localhost:7080', 'cost about £15 a month']])
   assert.deepEqual([...await program.pave.records.sql`select * from records`], [])
 })
 
@@ -148,7 +148,7 @@ test('Ravi starts an app while GitHub does not answer, and there is one reposito
   const again = await w.call(program, 'ravi-shah', 'POST', '/v1/apps', ask)
   assert.equal(again.body.record, said.body.record, 'the same ask joins the first')
   w.github.mood = 'well'
-  await w.until('one repository', () => w.github.repos.has('app-api-fees') && w.github.file('app-api-fees', 'app.yaml'), turn(w))
+  await w.until('one repository', () => w.github.repos.has('product-api-fees') && w.github.file('product-api-fees', 'app.yaml'), turn(w))
   assert.equal(w.github.repo('org').pulls.length, 1)
 })
 
@@ -166,7 +166,7 @@ test('Our key service stops, before the pull request and once more while it wait
   await new Promise(done => setTimeout(done, 300))
   assert.ok(!w.github.repo('org').pulls[0]!.merged, 'nothing goes on without a key')
   off(false)
-  await w.until('one repository', () => w.github.repos.has('app-api-fees') && w.github.file('app-api-fees', 'app.yaml'), turn(w))
+  await w.until('one repository', () => w.github.repos.has('product-api-fees') && w.github.file('product-api-fees', 'app.yaml'), turn(w))
   assert.equal(w.github.repo('org').pulls.length, 1)
 })
 
@@ -184,11 +184,11 @@ test('The same name with other answers while the first is under way: it says so,
   assert.equal((await w.call(program, 'owen-price', 'POST', '/v1/apps', refunds)).body.record, first.body.record)
 })
 
-test('The files of a new app are those of golden-paths, letter for letter, in every type and language', async t => {
+test('The files of a new app are those of platform-golden-paths, letter for letter, in every type and language', async t => {
   const commit = '410860ab362d8f84469f5cf7c027a727a35e2434', folder = join(import.meta.dirname, `../../node_modules/.cache/golden-paths-api-${commit}`), packed = join(folder, 'packed.tgz')
   if (!existsSync(packed)) {
-    const got = await fetch(`https://codeload.github.com/pavedroads/golden-paths/tar.gz/${commit}`).then(async answer => (answer.ok ? Buffer.from(await answer.arrayBuffer()) : undefined), () => undefined)
-    if (!got) return t.skip('golden-paths does not answer')
+    const got = await fetch(`https://codeload.github.com/pavedroads/platform-golden-paths/tar.gz/${commit}`).then(async answer => (answer.ok ? Buffer.from(await answer.arrayBuffer()) : undefined), () => undefined)
+    if (!got) return t.skip('platform-golden-paths does not answer')
     for (const [path, text] of untar(got)) if (path.startsWith('start/')) { mkdirSync(dirname(join(folder, path)), { recursive: true }); writeFileSync(join(folder, path), text) }
     writeFileSync(packed, got)
   }
@@ -205,15 +205,15 @@ test('starter code: the answers stand in the place of its words, and one new lin
   assert.deepEqual([...files.keys()].sort(), ['.github/workflows/ci.yml', 'app.yaml', 'package.json', 'src/main.ts'])
   assert.equal(files.get('src/main.ts'), "console.log('fees works')\n")
   assert.throws(() => starter(new Map(Object.entries(GOLDEN)), { ...refunds, language: 'java' } as any), /no start\/java/)
-  assert.equal(withLine('# ours\npave: platform\n\npayments: checkout\nrefunds: checkout\n', 'payouts', 'settlement'), '# ours\npave: platform\n\npayments: checkout\npayouts: settlement\nrefunds: checkout\n')
+  assert.equal(withLine('# ours\norg: security\n\npayments: checkout\nrefunds: checkout\n', 'payouts', 'settlement'), '# ours\norg: security\n\npayments: checkout\npayouts: settlement\nrefunds: checkout\n')
 })
 
 test('There is code under this name already: Pave says so before the name is used up', async t => {
   const w = await world(t), program = await w.start(), before = w.github.file('org', 'repositories.yaml')
-  w.github.addRepo('app-api-reports', { 'README.md': 'reports' }); w.github.commit('app-api-reports', { 'src/main.ts': 'years of work' }, 'Our own')
+  w.github.addRepo('product-api-reports', { 'README.md': 'reports' }); w.github.commit('product-api-reports', { 'src/main.ts': 'years of work' }, 'Our own')
   for (const plan of ['?plan=yes', '']) {
     const { status, body } = await w.call(program, 'leila-haddad', 'POST', `/v1/apps${plan}`, { ...refunds, name: 'reports' })
-    assert.deepEqual([status, body.message], [409, 'There is code in pavedroads/app-api-reports already, and Pave writes only into an empty repository. Take another name.'])
+    assert.deepEqual([status, body.message], [409, 'There is code in pavedroads/product-api-reports already, and Pave writes only into an empty repository. Take another name.'])
   }
   assert.deepEqual([w.github.file('org', 'repositories.yaml'), (await program.pave.records.sql`select 1 from records`).length], [before, 0])
 })
@@ -228,7 +228,7 @@ test('Two teams take the same new name in the same second: one gets it, and the 
 
 const MERCHANTS = 'refunds belongs to Merchants. A name is never given twice', CHECKOUT = 'refunds belongs to Checkout. A name is never given twice'
 for (const [line, says] of [
-  ['app-api-refunds: merchants', MERCHANTS], ['app-web-refunds: merchants', MERCHANTS], ['refunds: merchants', MERCHANTS], ['app-web-refunds: checkout', CHECKOUT], ['app-api-refunds: checkout', undefined],
+  ['product-api-refunds: merchants', MERCHANTS], ['product-web-refunds: merchants', MERCHANTS], ['refunds: merchants', MERCHANTS], ['product-web-refunds: checkout', CHECKOUT], ['product-api-refunds: checkout', undefined],
 ] as const) test(`Somebody else gets the name in between, and org says ${line}: ${says ? 'the ask of Checkout ends, and nothing goes into that repository' : 'that is the very line of Pave, so the ask goes on'}`, async t => {
   const w = await world(t), program = await w.start(), { records } = program.pave, name = line.split(':')[0]!, org = () => w.github.file('org', 'repositories.yaml')!, file = () => w.github.file(name, 'app.yaml')
   const { record } = (await w.call(program, 'leila-haddad', 'POST', '/v1/apps', refunds)).body, now = `${org()}${line}\n`

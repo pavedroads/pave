@@ -39,6 +39,6 @@ None. This is the first change.
 
 ## Impact
 
-- It needs the contracts in `specs`, the check and permit of `guardrails/approval`, the clusters, and the GitHub App `pave` from `org`.
+- It needs the contracts in `specs`, the check and permit of `security-guardrails/approval`, the clusters, and the GitHub App `pave` from `org`.
 - Every other repository and team leans on it.
 - While it is down, what runs goes on, and something new starts only by hand.

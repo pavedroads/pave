@@ -15,7 +15,7 @@ export const AppOverview = () => <AppAnswer app={useApp().app} />
 /** `early`: it runs nowhere yet, so its parts and its other tabs have no page. */
 export function AppAnswer({ app, early = false }: { app: string; early?: boolean }) {
   const asked = usePave<App>(`/v1/apps/${encodeURIComponent(app)}`)
-  // Whoever types the name of the repository, app-api-refunds, means refunds. Pave says what the app is called.
+  // Whoever types the name of the repository, product-api-refunds, means refunds. Pave says what the app is called.
   if (asked.answer && asked.answer.name !== app) return <Navigate replace to={appPage(asked.answer.name)} />
   return <Answered asked={asked}>{answer => <Overview answer={answer} early={early} />}</Answered>
 }

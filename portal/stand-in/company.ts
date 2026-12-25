@@ -3,7 +3,7 @@ import type { App, Apps, Finding, Goal, Images, Pounds, Reason, Version } from '
 
 const github = 'https://github.com/pavedroads'
 /** Whose code lies where, as the list in `org` says it. Pave reads it there, and gives these links. */
-const repositories: Record<string, string> = { refunds: 'app-api-refunds', payments: 'app-api-payments', ledger: 'app-api-ledger', payouts: 'app-api-payouts', 'merchant-app': 'app-web-merchant-app', letters: 'app-worker-letters' }
+const repositories: Record<string, string> = { refunds: 'product-api-refunds', payments: 'product-api-payments', ledger: 'product-api-ledger', payouts: 'product-api-payouts', 'merchant-app': 'product-web-merchant-app', letters: 'product-worker-letters' }
 export const codeOf = (app: string, page = '') => `${github}/${repositories[app]}${page}`
 /** Whoever types the name of the repository means the app in it. */
 export const appIn = (typed: string) => Object.keys(repositories).find(app => repositories[app] === typed) ?? typed
@@ -237,7 +237,7 @@ export const images: Omit<Images, 'asOf'> = {
     { name: 'Python', why: "One had old open flaws, and our scanner can't read the other", instead: 'type custom on debian-13', lookAgain: 'in January 2028' },
     { name: 'Go', why: 'Ten other images of the same maker stand on the same layers, and would pass for it', instead: 'type custom on debian-13', lookAgain: 'in January 2028' },
   ],
-  wish: `${github}/images/issues/new/choose`,
+  wish: `${github}/platform-images/issues/new/choose`,
 }
 
 export const rules: [string, string][] = [

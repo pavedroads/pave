@@ -52,7 +52,7 @@ Pave SHALL count the accounts of one person (`org/accounts.yaml`) as one, and an
 - **THEN** the yes is refused with 5: "You asked for this. Somebody else has to agree"
 
 ### Requirement: When the sign-in is down, nobody new comes in
-While the sign-in is silent, Pave SHALL let nobody new in, accept a pass until it ends, and then answer 9. Whoever is on call goes back by hand (`clusters/delivery`).
+While the sign-in is silent, Pave SHALL let nobody new in, accept a pass until it ends, and then answer 9. Whoever is on call goes back by hand (`platform-clusters/delivery`).
 
 #### Scenario: The sign-in is down at noon
 - **WHEN** Marta types `pave app status payouts` at 12:20, and the sign-in went down at 12:05

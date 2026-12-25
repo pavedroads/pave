@@ -20,7 +20,7 @@ Pave's API and the portal SHALL keep a quiet connection open for 65 minutes. The
 - **THEN** it gets its answer, and nobody reads that Pave is away
 
 ### Requirement: Pave asks for a yes and never gives one
-`pave todo` SHALL list what waits for you, and each ask SHALL name who can say yes. `pave approve` and `pave refuse` open the page of `guardrails/approval`, and Pave goes on only when `pave-approval` says so. A refusal needs a reason and ends the ask.
+`pave todo` SHALL list what waits for you, and each ask SHALL name who can say yes. `pave approve` and `pave refuse` open the page of `security-guardrails/approval`, and Pave goes on only when `pave-approval` says so. A refusal needs a reason and ends the ask.
 
 #### Scenario: Somebody writes a yes into Pave's own data
 - **WHEN** somebody who broke into Pave marks R-1077 as agreed
@@ -48,7 +48,7 @@ When something goes live, comes back, is refused or stops, Pave SHALL tell whoev
 - **THEN** Owen and Sofia hear at once, with a link to R-1093
 
 ### Requirement: "That was not me" stops it at once
-Whoever a record names SHALL be able to answer, alone, "that was not me" (`pave refuse`). Pave refuses what waits, goes back if that release runs, ends all their sign-ins and tells Security. Each yes of theirs not used yet is asked again, and the image is blocked until Security has read it (`guardrails/approval`).
+Whoever a record names SHALL be able to answer, alone, "that was not me" (`pave refuse`). Pave refuses what waits, goes back if that release runs, ends all their sign-ins and tells Security. Each yes of theirs not used yet is asked again, and the image is blocked until Security has read it (`security-guardrails/approval`).
 
 #### Scenario: A release Leila did not ask for
 - **WHEN** Leila hears that they asked for refunds v1.3.0, and answers "that was not me"
