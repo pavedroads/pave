@@ -14,9 +14,9 @@ import { makeStyles } from '@material-ui/core/styles'
 import Good from '@material-ui/icons/CheckCircleOutline'
 import Bad from '@material-ui/icons/ErrorOutline'
 import Waiting from '@material-ui/icons/RadioButtonUnchecked'
-import type { Card as Answer, Goal, Refusal, Time } from './answers'
+import type { Card as Answer, Goal, Place, Refusal, Time } from './answers'
 import type { Asked } from './ask'
-import { goal as goalWords, isTime, moment, noNewer, pounds } from './words'
+import { goal as goalWords, isTime, large, moment, noNewer, pounds, sentence, waits, wellIn } from './words'
 
 const useStyles = makeStyles(theme => ({
   card: { height: '100%', margin: 0 },
@@ -169,6 +169,21 @@ export function Line({ mark, name, children }: { mark?: ReactNode; name: ReactNo
   return <div className={classes.row}>{mark}<span>{name}</span>{children !== undefined && <span className={classes.end}>{children}</span>}</div>
 }
 
+/** Which version runs where, how many of 100 calls it has, and what it waits for. */
+export const Places = ({ places }: { places: Place[] }) => (
+  <>
+    {places.map(place => (
+      <Fragment key={`${place.environment} ${place.version}`}>
+        <Line mark={<Health healthy={wellIn(place)} />} name={<b>{place.environment}</b>}>
+          {place.version ? <Code>{place.version}{place.share !== undefined && place.share < 100 && ` ${place.share}%`}</Code> : <Quiet>waits for {place.waitsFor ?? 'a version'}</Quiet>}
+        </Line>
+        {place.version && place.waitsFor && !place.says && <Quiet>{sentence(waits(place.waitsFor))}</Quiet>}
+        {place.says && <Quiet>{sentence(large(place.says))}</Quiet>}
+      </Fragment>
+    ))}
+  </>
+)
+
 /** One goal: the figure, the goal beside it, and how much of the limit is used. */
 export function GoalMeter({ goal }: { goal: Goal }) {
   const classes = useStyles()
@@ -187,17 +202,18 @@ export function GoalMeter({ goal }: { goal: Goal }) {
   )
 }
 
-/** A plain table. A column whose head begins with ">" holds figures and stands on the right. */
+/** A plain table. A column whose head begins with ">" holds figures and stands on the right. One in which no row has an answer is left out. */
 export function Rows({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   const classes = useStyles()
   const side = (n: number) => (head[n].startsWith('>') ? classes.right : undefined), plain = (n: number) => head[n].replace(/^>/, '')
   const isNothing = (cell: ReactNode) => cell === undefined || cell === null || cell === '' || cell === false
+  const shown = head.map((_, n) => n).filter(n => !rows.length || rows.some(cells => !isNothing(cells[n])))
   return (
     <div style={{ overflowX: 'auto' }}>
       <MuiTable className={classes.table} size="small">
-        <TableHead><TableRow>{head.map((name, n) => <TableCell key={name} className={side(n)}>{plain(n)}</TableCell>)}</TableRow></TableHead>
+        <TableHead><TableRow>{shown.map(n => <TableCell key={head[n]} className={side(n)}>{plain(n)}</TableCell>)}</TableRow></TableHead>
         <TableBody>
-          {rows.map((cells, n) => <TableRow key={n}>{cells.map((cell, i) => <TableCell key={head[i]} className={side(i)} data-head={plain(i)}>{isNothing(cell) ? null : <div>{cell}</div>}</TableCell>)}</TableRow>)}
+          {rows.map((cells, n) => <TableRow key={n}>{shown.map(i => <TableCell key={head[i]} className={side(i)} data-head={plain(i)}>{isNothing(cells[i]) ? null : <div>{cells[i]}</div>}</TableCell>)}</TableRow>)}
         </TableBody>
       </MuiTable>
     </div>

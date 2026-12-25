@@ -2,13 +2,12 @@ import { Link } from '@backstage/core-components'
 import Chip from '@material-ui/core/Chip'
 import Grid from '@material-ui/core/Grid'
 import Typography from '@material-ui/core/Typography'
-import { Fragment } from 'react'
 import type { App } from './answers'
 import { usePave } from './ask'
 import { CallsChart } from './CallsChart'
 import { appPage, partPage, teamPage, useApp } from './entity'
-import { Answered, Big, Card, Cards, Code, Figures, GoalMeter, Health, Line, Note, Quiet, RecordLink, Rows } from './look'
-import { about, askedBy, clock, count, day, large, moment, plain, pounds, sentence, some, takenBack, title, waiting, waits, wellIn } from './words'
+import { Answered, Big, Card, Cards, Figures, GoalMeter, Health, Line, Note, Places, Quiet, RecordLink, Rows } from './look'
+import { about, askedBy, clock, count, day, large, moment, plain, pounds, silence, some, takenBack, title, waiting } from './words'
 
 export const AppOverview = () => <AppAnswer app={useApp().app} />
 
@@ -33,22 +32,14 @@ function Overview({ answer, early }: { answer: App; early: boolean }) {
           <Card title="Under way">
             {answer.open.map(o => (
               <Typography key={o.record}>
-                <b>{about(o.ask)}</b>{waiting(o.waitsFor || 'its next step', o.since && moment(o.since, asOf))}{o.usually && ` This usually takes ${o.usually}.`} Run record <RecordLink record={o.record} />.
+                <b>{about(o.ask)}</b>{waiting(o.waitsFor || 'its next step', o.since && moment(o.since, asOf))}{o.usually && !silence(o.waitsFor) && ` This usually takes ${o.usually}.`} Run record <RecordLink record={o.record} />.
               </Typography>
             ))}
           </Card>
         )}
         <Card title="Runs now" wide={4}>
           <Figures card={answer.runs} asOf={asOf}>
-            {({ places }) => places.map(place => (
-              <Fragment key={`${place.environment} ${place.version}`}>
-                <Line mark={<Health healthy={wellIn(place)} />} name={<b>{place.environment}</b>}>
-                  {place.version ? <Code>{place.version}{place.share !== undefined && place.share < 100 && ` ${place.share}%`}</Code> : <Quiet>waits for {place.waitsFor ?? 'a version'}</Quiet>}
-                </Line>
-                {place.version && place.waitsFor && !place.says && <Quiet>{sentence(waits(place.waitsFor))}</Quiet>}
-                {place.says && <Quiet>{sentence(large(place.says))}</Quiet>}
-              </Fragment>
-            ))}
+            {({ places }) => <Places places={places} />}
           </Figures>
         </Card>
         <Card title={`Does it keep its promise? ${'days' in answer.promise ? `The last ${answer.promise.days} days` : ''}`} wide={8}>

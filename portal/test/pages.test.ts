@@ -225,6 +225,7 @@ test('On a phone every answer of a table is seen, with its head in front of it',
 test('v1.2.1 gets half of the calls', async () => {
   await moment('half-way')
   has(await look('Owen Price', refunds, 'Runs now'), 'Waits for 10 minutes of real calls, since 16:42 today.', 'Run record R-1096.', 'v1.1.0 50%', 'v1.2.1 50%')
+  has(await look('Owen Price', '/catalog/pavedroads/component/refunds-api', 'Runs now'), 'v1.1.0 50%', 'v1.2.1 50%')
   await moment('morning')
 })
 
@@ -368,7 +369,8 @@ test('Each line of the map touches its own two boxes and no other, and no box le
 
 test('Pave runs since today, and knows no figures yet', async () => {
   await moment('first-day')
-  has(await look('Leila Haddad', refunds, 'Runs now'), 'v1.2.0 gets 10 of 100 calls. Run record R-1088.', 'Waits for the figures of this app', 'Card processor no figures yet', '£38 a month')
+  has(await look('Leila Haddad', refunds, 'Runs now'), 'v1.2.0 gets 10 of 100 calls. Run record R-1088.', 'Waits for the figures of this app', 'Card processor not counted yet', '£38 a month')
+  assert.doesNotMatch(await look('Leila Haddad', refunds, 'Partners, last 24 hours'), /Cost a month/, 'a column in which no partner has a figure')
   has(await look('Leila Haddad', '/catalog/pavedroads/component/refunds-api', 'Runs now'), 'No figures yet')
   has(await look('Leila Haddad', `${refunds}/cost`, 'What costs how much'), 'Agents, this month No figures yet')
   has(await look('Leila Haddad', `${refunds}/objectives`, 'On call now'), 'goal 99.9% Waits for the first call', 'No goal in app.yaml yet.', 'On call now Chloe Dubois In development')
