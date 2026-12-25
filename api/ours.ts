@@ -7,8 +7,8 @@ import type { Sql } from './records.ts'
 export type Tree = { commit: string; files: Map<string, string> }
 type Kept = { tree: Tree; at: number }
 type Shelf = { read: (repository: string) => Promise<Tree | undefined>; write: (repository: string, tree: Tree) => Promise<void> }
-/** Who may do what, which images are blocked, and what runs where: without these three nobody could go back while GitHub is silent. */
-const NEEDED = ['org', 'guardrails', 'deployments']
+/** Who may do what, which images are blocked, and what runs where: without these three nobody could go back while GitHub is silent. Without the cards nobody could stop an agent. */
+const NEEDED = ['org', 'guardrails', 'deployments', 'agents']
 export const keptIn = (sql: Sql): Shelf => ({
   read: async repository => { const [row] = await sql<{ mark: string }[]>`select mark from seen where source = ${`main:${repository}`}`, { commit, files } = row ? JSON.parse(row.mark) : {}; return row && { commit, files: new Map(files) } },
   write: async (repository, { commit, files }) => { await sql`insert into seen (source, mark, at) values (${`main:${repository}`}, ${JSON.stringify({ commit, files: [...files] })}, ${new Date(Date.now())}) on conflict (source) do update set mark = excluded.mark, at = excluded.at` },

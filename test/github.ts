@@ -10,7 +10,7 @@ export type Pull = { number: number; title: string; body: string; head: string; 
 export type Check = { id: number; name: string; head: string; app: number; status: string; conclusion: string | null; output?: any; details_url?: string }
 export type Run = { id: number; name: string; path: string; event: string; branch: string; head: string; status: string; conclusion: string | null; attempt: number; by: string; from: string; shared: { path: string; ref: string }[]; artifacts: Map<string, Buffer>; created: string; updated: string }
 export type Release = { id: number; tag_name: string; name: string; body: string; draft: boolean; prerelease: boolean; make_latest?: string; target_commitish: string; published_at: string | null }
-export type Issue = { number: number; title: string; body: string; by: string; state: 'open' | 'closed'; labels: string[]; assignees: string[]; comments: { id: number; by: string; body: string }[] }
+export type Issue = { number: number; repository: string; at: string; closed: string | null; title: string; body: string; by: string; state: 'open' | 'closed'; labels: string[]; assignees: string[]; comments: { id: number; by: string; body: string }[] }
 export type Repo = {
   name: string; id: number; commits: Map<string, Commit>; trees: Map<string, Tree>; blobs: Map<string, string>; refs: Map<string, string>; numbers: number
   pulls: Pull[]; checks: Check[]; runs: Run[]; releases: Release[]; issues: Issue[]; proofs: Map<string, unknown[]>; deployments: any[]; events: { type: string; payload: any; by: string }[]
@@ -288,7 +288,7 @@ export class StandInGitHub {
     if ((hit = on('/issues/comments/(\\d+)'))) { const one = repo.issues.flatMap(i => i.comments).find(c => c.id === Number(hit![1])); if (!one) return no(404, 'Not Found'); if (method === 'PATCH') one.body = body.body; return ok({ id: one.id, body: one.body, user: { login: one.by } }) }
     if (rest === '/issues' && method === 'POST') { const made = this.issue(name, { title: body.title, body: body.body ?? '', labels: body.labels ?? [], assignees: body.assignees ?? [], by }); return ok({ number: made.number, html_url: `https://github.com/pavedroads/${name}/issues/${made.number}` }, 201) }
     if (rest === '/issues') { const labels = query.get('labels')?.split(',') ?? [], state = query.get('state') ?? 'open'; return paged(repo.issues.filter(i => (state === 'all' || i.state === state) && labels.every(l => i.labels.includes(l))), issueOf) }
-    if ((hit = on('/issues/(\\d+)'))) { const issue = repo.issues.find(i => i.number === Number(hit![1])); if (!issue) return no(404, 'Not Found'); if (method === 'PATCH') for (const key of ['title', 'body', 'state', 'labels'] as const) if (body[key] !== undefined) (issue as any)[key] = body[key]; return ok(issueOf(issue)) }
+    if ((hit = on('/issues/(\\d+)'))) { const issue = repo.issues.find(i => i.number === Number(hit![1])); if (!issue) return no(404, 'Not Found'); if (method === 'PATCH') for (const key of ['title', 'body', 'state', 'labels'] as const) if (body[key] !== undefined) (issue as any)[key] = body[key]; issue.closed = issue.state === 'open' ? null : issue.closed ?? now(); return ok(issueOf(issue)) }
     if ((hit = on('/issues/(\\d+)/labels'))) { const pull = repo.pulls.find(p => p.number === Number(hit![1])), issue = repo.issues.find(i => i.number === Number(hit![1])), to = pull?.labels ?? issue?.labels; if (!to) return no(404, 'Not Found'); to.push(...(body.labels ?? [])); return ok(to.map(l => ({ name: l }))) }
     if ((hit = on('/attestations/(sha256:[0-9a-f]{64})'))) return paged(repo.proofs.get(hit[1]!) ?? [], bundle => ({ bundle, repository_id: repo.id }), 'attestations')
     if (rest === '/deployments' && method === 'POST') { const made = { id: ++this.count, ...body, statuses: [] as unknown[] }; repo.deployments.unshift(made); return ok(made, 201) }
@@ -301,11 +301,11 @@ export class StandInGitHub {
   open(name: string, about: { title: string; body?: string; head: string; by?: string; from?: string }): Pull {
     const repo = this.repo(name), pull: Pull = { number: ++repo.numbers, body: '', by: 'a-real-account', from: name, ...about, base: 'main', state: 'open', merged: null, labels: [], updated: now(), reviews: [] }
     repo.pulls.push(pull)
-    repo.issues.push({ number: pull.number, title: pull.title, body: '', by: pull.by, state: 'open', labels: pull.labels, assignees: [], comments: [] })
+    repo.issues.push({ number: pull.number, repository: name, at: pull.updated, closed: null, title: pull.title, body: '', by: pull.by, state: 'open', labels: pull.labels, assignees: [], comments: [] })
     return pull
   }
   issue(name: string, about: Partial<Issue> & { title: string }): Issue {
-    const repo = this.repo(name), issue: Issue = { number: ++repo.numbers, body: '', by: 'a-real-account', state: 'open', labels: [], assignees: [], comments: [], ...about }
+    const repo = this.repo(name), issue: Issue = { number: ++repo.numbers, repository: name, at: now(), closed: null, body: '', by: 'a-real-account', state: 'open', labels: [], assignees: [], comments: [], ...about }
     repo.issues.push(issue)
     return issue
   }
@@ -353,7 +353,7 @@ export class StandInGitHub {
 const bearer = (ask: IncomingMessage) => (ask.headers.authorization ?? '').replace(/^Bearer /, '')
 const commitOf = (c: Commit) => ({ sha: c.sha, commit: { message: c.message, tree: { sha: c.sha }, committer: { date: c.at } }, author: { login: c.by }, parents: c.parents.map(sha => ({ sha })) })
 const checkOf = (c: Check) => ({ id: c.id, name: c.name, head_sha: c.head, status: c.status, conclusion: c.conclusion, app: { id: c.app }, output: c.output, details_url: c.details_url })
-const issueOf = (i: Issue) => ({ number: i.number, title: i.title, body: i.body, state: i.state, user: { login: i.by }, labels: i.labels.map(name => ({ name })), assignees: i.assignees.map(login => ({ login })) })
+const issueOf = (i: Issue) => ({ number: i.number, created_at: i.at, closed_at: i.closed, html_url: `https://github.com/pavedroads/${i.repository}/issues/${i.number}`, title: i.title, body: i.body, state: i.state, user: { login: i.by }, labels: i.labels.map(name => ({ name })), assignees: i.assignees.map(login => ({ login })) })
 
 /** Which right a call needs. The merge of a pull request writes contents, as at GitHub. */
 function rights(method: string, rest: string): string | undefined {

@@ -1,6 +1,7 @@
 // Puts the pieces together: the door for calls, and the loops that go on by themselves. `main.ts` starts it with the real addresses, the tests with stand-ins.
 import type { Server } from 'node:http'
 import { afterTheKey } from './by-key.ts'
+import { alarmNumberSteps, numberAlarms } from './alarms.ts'
 import { routes } from './calls.ts'
 import { alarm, alarmSteps, lookAtTroubles, turnClock } from './clock.ts'
 import { createSteps } from './create.ts'
@@ -9,6 +10,7 @@ import { Figures } from './figures.ts'
 import { GitHub, type Sign } from './github.ts'
 import { blockSteps } from './block.ts'
 import { imageSteps, takeImage } from './image.ts'
+import type { Store as Lines } from './logs.ts'
 import { Maps } from './maps.ts'
 import { News } from './news.ts'
 import { orderSteps } from './orders.ts'
@@ -26,10 +28,11 @@ import { secretSteps } from './secrets.ts'
 import { door } from './server.ts'
 import { Steps, onlyOne, type Handler } from './steps.ts'
 import { whoAsks, type Settings as SignIn } from './who-asks.ts'
+import { agentRoutes, agentSteps } from './agents.ts'
 
 export type Parts = {
   settings: Settings; database: string; github: { app: number; url?: string; sign: Sign }; maps: Maps; registry: Registry; proofs: Checker; signIn: SignIn; port: number
-  outside?: Store; figures?: string; fresh?: number; log?: (line: object) => void; pace?: number          // pace: how fast the loops turn, for tests
+  outside?: Store; figures?: string; lines?: Lines; fresh?: number; log?: (line: object) => void; pace?: number          // pace: how fast the loops turn, for tests
 }
 export type Program = { pave: Pave; news: News; server: Server; port: number; stop: () => Promise<void> }
 
@@ -42,8 +45,9 @@ function together(...all: Record<string, Handler>[]): Record<string, Handler> {
 
 /** Everything a Pave needs, without the loops. */
 export function putTogether(parts: Parts): { pave: Pave; news: News } {
-  const github = new GitHub(parts.github), records = new Records(openDatabase(parts.database)), pave = new Pave({ settings: parts.settings, records, github, maps: parts.maps, registry: parts.registry, proofs: parts.proofs, ours: new Ours(github, parts.fresh, keptIn(records.sql)), figures: parts.figures ? new Figures(parts.figures, parts.fresh) : undefined, log: parts.log })
-  pave.steps = new Steps(pave.records, together(imageSteps(pave), createSteps(pave), releaseSteps(pave), orderSteps(pave), formSteps(pave), secretSteps(pave), blockSteps(pave), alarmSteps(pave), previewSteps(pave)), line => pave.log(line), parts.pace)
+  const github = new GitHub(parts.github), records = new Records(openDatabase(parts.database)), pave = new Pave({ settings: parts.settings, records, github, maps: parts.maps, registry: parts.registry, proofs: parts.proofs, ours: new Ours(github, parts.fresh, keptIn(records.sql)), figures: parts.figures ? new Figures(parts.figures, parts.fresh) : undefined, lines: parts.lines, log: parts.log })
+  pave.steps = new Steps(pave.records, together(imageSteps(pave), createSteps(pave), releaseSteps(pave), orderSteps(pave), formSteps(pave), secretSteps(pave), blockSteps(pave), alarmSteps(pave), alarmNumberSteps(pave), previewSteps(pave)), line => pave.log(line), parts.pace)
+  Object.assign(pave.steps.handlers, together(pave.steps.handlers, agentSteps(pave)))
   return { pave, news: new News(pave, { image: takeImage(pave), preview: takePreview(pave) }, parts.pace) }
 }
 
@@ -55,7 +59,7 @@ export async function nightly(pave: Pave, bucket: Bucket): Promise<void> {
 }
 
 export async function start(parts: Parts): Promise<Program> {
-  const { pave, news } = putTogether(parts), { pace = 1 } = parts, server = door(pave, whoAsks(parts.signIn), [...routes, ...reading])
+  const { pave, news } = putTogether(parts), { pace = 1 } = parts, server = door(pave, whoAsks(parts.signIn), [...routes, ...reading, ...agentRoutes])
   await new Promise<void>(done => server.listen(parts.port, done))
   let stopped = false
   const waiting = new Set<() => void>(), wait = (seconds: number) => new Promise<void>(done => {
@@ -81,6 +85,7 @@ export async function start(parts: Parts): Promise<Program> {
       loop('github', 5, () => news.look()),
       loop('releases', 5, async () => afterTheKey(pave, await pave.maps.all())),
       loop('troubles', 60, () => lookAtTroubles(pave)),
+      loop('alarms', 60, () => numberAlarms(pave)),
       loop('papers', 5, () => carry(pave)),
       loop('previews', 60, () => comparePreviews(pave)),
       ...(bucket ? [loop('outside', 5, () => sendOutside(pave, bucket))] : []),

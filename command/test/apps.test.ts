@@ -38,6 +38,26 @@ Its page: pave app open meals. When customers may have it: pave release promote 
   assert.deepEqual(it.asked.find(a => a.path === '/v1/apps')!.body, { name: 'meals', type: 'api', team: 'checkout', purpose: 'Lunch for all', tier: 'standard', data: 'internal' })
 })
 
+test('Pave or its door starts anew while somebody waits: the command goes on asking, and says so once', async t => {
+  const { it, pave } = await platform(t)
+  it.starter = () => [['app.yaml', 'name: meals\n']]
+  await pave('login')
+  let looks = 0
+  it.says['GET /v1/records/R-1042'] = () => (++looks >= 2 && looks <= 5 ? { status: 503, body: '' } : undefined)
+  const typed = 'app create meals --type api --purpose "Lunch for all" --tier standard --data internal --wait', ran = await pave(typed, { more: { PAVE_LOOK_EVERY: '0.05' } })
+  assert.equal(ran.exit, 0, ran.err)
+  assert.match(ran.out, /^Running in development/m)
+  assert.equal(ran.out.match(/Pave does not answer just now\. R-1042 goes on without us, and I go on asking/g)?.length, 1)
+})
+
+test('Pave stays silent: the command ends after a while, and says that the ask goes on', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  it.says['GET /v1/records/R-1042'] = () => ({ status: 503, body: '' })
+  const ran = await pave('app create meals --type api --purpose "Lunch for all" --tier standard --data internal --wait', { more: { PAVE_LOOK_EVERY: '0.01' } })
+  assert.deepEqual([ran.exit, ran.err], [9, 'Pave does not answer. R-1042 goes on by itself, so do not ask again.\nCome back to it later: pave why R-1042'])
+})
+
 test('A script does not wait, and hears how to look again', async t => {
   const { pave } = await platform(t)
   await pave('login')

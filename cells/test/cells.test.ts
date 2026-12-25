@@ -148,6 +148,14 @@ test('Before production an app answers at its own address, also when its file op
   deepEqual(doors(only('production', { api: { ...api, openTo: ['public'] }, web: { ...web, openTo: ['public'] } })), [['refunds-api-public', 'paved-public', 'api-refunds'], ['refunds-web-public', 'paved-public', 'refunds']])
 })
 
+test('A page for two teams opens for both of them, and one that names staff opens for everybody of ours', () => {
+  const page = (...openTo: string[]) => refunds({ components: { web: { type: 'web 3.1.0', openTo } }, resources: {} })
+  const who = (cell: Cell) => plates(cell, shared, placeOf(cell)).find(t => t.metadata.name === 'refunds-web-staff')?.spec.parameters.who
+  deepEqual([who(page('team/settlement')), who(page('team/settlement', 'team/checkout')), who(page('team/settlement', 'staff')), who(page('public'))], ['team-settlement', 'team-checkout.team-settlement', 'staff', undefined])
+  check(page('team/settlement', 'team/checkout'), shared)
+  throws(() => check(page(...['checkout', 'settlement', 'risk-and-fraud', 'customer-care', 'treasury'].map(team => `team/${team}`)), shared), /openTo names too many teams/)
+})
+
 test('A component that left the app is switched off, and only after its last calls', () => {
   const old = refunds({}, '1'), cell = refunds({}, '2')
   delete cell.components.sender
@@ -165,11 +173,13 @@ test('A login stays until the last version that uses it is gone', () => {
   deepEqual(users(running(cell)), ['refunds-sender'])
 })
 
-test('A preview has no secret, no partner, no public door, and goes for good', () => {
+test('A preview has only made-up secrets, no partner, no public door, and goes for good', () => {
   const cell = refunds({ environment: 'preview' }), place = placeOf(cell, 41), { release, objects: things } = freeze(cell, shared, place)
   const all = [...plates(cell, shared, place), ...things, ...bind(cell, release, { ...firstState(''), main: release, open: true }, shared, place)]
   ok(all.every(t => t.metadata.name.startsWith('refunds-pr-41')))
-  ok(!JSON.stringify(all).includes('CARD_PROCESSOR'))
+  const sender = things.find(t => t.kind === 'ComponentRelease' && t.metadata.name.startsWith('refunds-pr-41-sender'))!
+  deepEqual(sender.spec.workload.container.env.find((one: any) => one.key === 'CARD_PROCESSOR_KEY'), { key: 'CARD_PROCESSOR_KEY', value: 'made-up-for-a-test-copy' })
+  ok(!/secretKeyRef|ExternalSecret/.test(JSON.stringify(all)), 'and nothing leads to a real one')
   deepEqual(all.filter(t => t.kind === 'Endpoint').map(t => t.spec.type.name), ['paved-inside', 'paved-staff'])
   equal(one(all, 'ResourceReleaseBinding', 'refunds-pr-41-db-preview').retainPolicy, 'Delete')
   ok(JSON.stringify(things).includes('payments-api.dp-pavedroads-payments-development-'))

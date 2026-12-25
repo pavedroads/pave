@@ -39,7 +39,7 @@ export class StandIn {
   port = 0
   asked: Asked[] = []
   /** Answers of one test, before all others: 'POST /v1/apps'. */
-  says: Record<string, (body: any, person: string) => Reply> = {}
+  says: Record<string, (body: any, person: string) => Reply | undefined> = {}
   /** Seconds that a pass is good for. */
   life = 600
   signedIn = true
