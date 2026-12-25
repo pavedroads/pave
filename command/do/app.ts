@@ -9,7 +9,7 @@ import { acceptedLines, facts, follow, type RunRecord } from '../follow.ts'
 import { readable } from '../lines.ts'
 import { change, get, type Accepted } from '../pave.ts'
 import { line, need, yes } from '../questions.ts'
-import { bold, clock, columns, day, dim, green, pounds, red, title, took, yellow } from '../say.ts'
+import { bold, clock, columns, day, dim, green, moment, pounds, red, title, took, yellow } from '../say.ts'
 import { remember } from '../seen.ts'
 import { noBrowser, open as openPage, rolesOf, signedIn } from '../sign-in.ts'
 import { whichType } from './add.ts'
@@ -106,6 +106,7 @@ export type Status = {
   promise?: { goals?: Goal[] }
   cost?: { total?: number, lines?: { what: string, pounds: number }[] }
   lastChange?: { version?: string, at?: string, asked?: string, record?: string }
+  parts?: { name: string, copied?: { at?: string, waitsFor?: string } }[]
   open?: Waits[]
 }
 export async function status(input: Input): Promise<Output> {
@@ -149,6 +150,7 @@ export function statusLines(app: Status): string[] {
     ...places.map(p => [p.environment, p.version ? doing(p) : dim(p.waitsFor ? `waits for ${p.waitsFor}` : 'not here yet')]),
     ...(left === undefined ? [] : [['error budget', `${left}% left`]]),
     ...(app.cost?.total === undefined ? [] : [['cost', `${pounds(app.cost.total)} a month${shared ? `, ${pounds(shared)} shared` : ''}`]]),
+    ...(app.parts ?? []).flatMap(part => (part.copied ? [[`copies of ${part.name}`, part.copied.at ? `last whole one ${moment(part.copied.at)}` : yellow(`waits for ${part.copied.waitsFor}`)]] : [])),
     ...(app.lastChange?.at ? [['last change', `${app.lastChange.asked?.split(' ')[0] ?? ''}, ${day(app.lastChange.at)}`]] : []),
   ]
   return columns(rows)

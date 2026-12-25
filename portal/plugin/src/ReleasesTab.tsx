@@ -32,7 +32,7 @@ export function ReleasesTab() {
                   {answer.next.yes && <Button variant="contained" color="primary" href={answer.next.yes} style={{ marginTop: 16 }}>Open the page for the yes</Button>}
                 </>
               )
-              : <Quiet>Nothing new on main. The next merged change starts one.</Quiet>}
+              : <Quiet>No version waits. A merged change gets its number when it is built, about five minutes after the merge.</Quiet>}
           </Card>
           <Card title="Versions">
             {answer.versions.length

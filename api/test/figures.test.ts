@@ -101,6 +101,18 @@ test('The oldest message, and a run without a good end', async t => {
   assert.equal(parts.find((one: any) => one.name === 'tidy').healthy, false)
 })
 
+// On 25 December 2026 the first copy of a new database failed, and no page of its team said so.
+test('When was the database last copied whole? The page says it, and also when that never happened', async t => {
+  const { store, get } = await scene(t, 'production'), db = async () => (await get('/v1/apps/refunds')).parts.find((one: any) => one.name === 'db').copied, at = Math.floor(ago(26) / 1000)
+  store.arrives('production', { from: ago(60) })
+  assert.equal(await db(), undefined, 'nobody counts the copies here, so the page says nothing')
+  const figure = 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp'
+  store.kube(figure, 'refunds', 'production', { database: 'refunds-db' }, 0)
+  assert.deepEqual(await db(), { waitsFor: 'its first whole copy' })
+  store.kube(figure, 'refunds', 'production', { database: 'refunds-db', pod: 'refunds-db-2' }, at)
+  assert.deepEqual(await db(), { at: new Date(at * 1000).toISOString() })
+})
+
 test('The figures of production stop: the last ones stay with their time, and with the number under which Platform knows it', async t => {
   const { store, program, get } = await scene(t, 'production')
   store.arrives('production', { from: ago(90), to: ago(20) }); store.calls('refunds', 'production', 'api', 41, { from: ago(90), to: ago(20) })

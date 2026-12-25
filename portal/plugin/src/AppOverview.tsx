@@ -73,7 +73,7 @@ function Overview({ answer, early }: { answer: App; early: boolean }) {
               mark={<Health healthy={part.healthy} />}
               name={part.copies === undefined || early ? <b>{part.name}</b> : <Link to={partPage(name, part.name)}><b>{part.name}</b></Link>}
             >
-              <Quiet>{part.paused ? <>stopped, <RecordLink record={part.paused} /></> : part.copies === undefined ? [part.type, part.size].filter(Boolean).join(', ') : part.copies === 1 ? '1 copy' : `${part.copies} copies`}</Quiet>
+              <Quiet>{part.paused ? <>stopped, <RecordLink record={part.paused} /></> : part.copies === undefined ? <>{[part.type, part.size].filter(Boolean).join(', ')}{part.copied && <br />}{part.copied && ('at' in part.copied ? `last whole copy: ${moment(part.copied.at, asOf)}` : `waits for ${part.copied.waitsFor}`)}</> : part.copies === 1 ? '1 copy' : `${part.copies} copies`}</Quiet>
             </Line>
           ))}
         </Card>

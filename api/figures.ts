@@ -20,6 +20,7 @@ export type Does = {
   runs: Map<string, { began: number; good?: number }> // when the last run of a job began, and when the last good one ended
   oldest: Map<string, number>                         // how long the oldest message for a worker waits, in milliseconds
   aside: Map<string, number>                          // topic -> messages that failed five times in the last 7 days
+  copied: Map<string, number>                         // database -> when its last whole copy was made, 0 before the first one. Only where copies are sent away
 }
 type Line = { labels: Record<string, string>; points: [at: number, value: number][] }
 
@@ -95,14 +96,14 @@ export class Figures {
     const cluster = environment === 'production' ? 'production' : 'nonprod', newest = await this.#once(cluster, this.fresh / 2, () => this.#newest(cluster)), silent = Date.now() - newest > 3 * MINUTE, at = silent ? newest : Date.now()
     const cell = cellNamespace(app, environment), here = `cluster="${cluster}",namespace="${cell}"`, own = (full = ''): string => full.replace(`${app}-`, ''), kube = (figure: string, more = '') => this.ask(`${figure}{${here}${more}}`, at)
     const calls = `hubble_http_requests_total{cluster="${cluster}",destination_namespace="${cell}",counted="once"}`
-    const [month, arrived, short, minute, copies, sets, pods, began, good, waits, handled, aside] = await Promise.all([
+    const [month, arrived, short, minute, copies, sets, pods, began, good, waits, handled, aside, whole] = await Promise.all([
       this.#once(`${cell} month`, 10 * this.fresh, () => this.#month(cluster, cell, at, own)), this.ask(`max_over_time(up{job="hubble-metrics",cluster="${cluster}"}[30m]) == 1`, at, at - DAY + HALF, HALF),
       this.ask(`sum by (component, status) (${grew(calls, '30m')})`, at, at - DAY + HALF, HALF), this.ask(`sum by (component) (${grew(calls, '5m')})`, at),
       kube('kube_deployment_status_replicas_available'), kube('kube_statefulset_status_replicas_ready'), kube('kube_pod_status_phase', ',phase="Running"'),
       kube('kube_cronjob_status_last_schedule_time'), kube('kube_cronjob_status_last_successful_time'), this.ask(`jetstream_consumer_num_pending{${here}} + jetstream_consumer_num_ack_pending{${here}}`, at), kube('jetstream_consumer_ack_floor_stream_seq'),
-      this.ask(`sum by (pod) (${grew(`jetstream_stream_last_seq{${here},stream_name="put-aside"}`, '7d')})`, at),
+      this.ask(`sum by (pod) (${grew(`jetstream_stream_last_seq{${here},stream_name="put-aside"}`, '7d')})`, at), kube('barman_cloud_cloudnative_pg_io_last_available_backup_timestamp'),
     ])
-    const does: Does = { at, ...(silent ? { silent: true as const } : {}), ...month, halves: [...new Set(arrived.flatMap(({ points }) => points.map(([end]) => end - HALF)))].sort((a, b) => a - b), day: new Map(), minute: new Map(minute.map(line => [own(line.labels.component), last(line) / 5])), ready: new Map(), first: new Map(), runs: new Map(), oldest: new Map(), aside: new Map() }
+    const does: Does = { at, ...(silent ? { silent: true as const } : {}), ...month, halves: [...new Set(arrived.flatMap(({ points }) => points.map(([end]) => end - HALF)))].sort((a, b) => a - b), day: new Map(), minute: new Map(minute.map(line => [own(line.labels.component), last(line) / 5])), ready: new Map(), first: new Map(), runs: new Map(), oldest: new Map(), aside: new Map(), copied: new Map() }
     for (const { labels, points } of short) {
       const name = own(labels.component), halves = does.day.get(name) ?? new Map<number, Count>()
       does.day.set(name, halves)
@@ -115,6 +116,8 @@ export class Figures {
     for (const line of sets) add(own(line.labels.statefulset), last(line))
     for (const line of pods) { const store = /^(.+)-\d+$/.exec(own(line.labels.pod))?.[1]; if (store && !sets.some(set => own(set.labels.statefulset) === store)) add(store, last(line)) }
     for (const line of began) { const name = own(line.labels.cronjob), end = good.find(one => own(one.labels.cronjob) === name); does.runs.set(name, { began: last(line) * 1000, ...(end ? { good: last(end) * 1000 } : {}) }) }
+
+    for (const line of whole) { const store = own(line.labels.database); does.copied.set(store, Math.max(does.copied.get(store) ?? 0, last(line) * 1000)) }
 
     // Each topic is a server of its own, and it writes down in `put-aside` every message on which it gave up.
     for (const line of aside) does.aside.set(own(line.labels.pod).replace(/-\d+$/, ''), Math.round(last(line)))
