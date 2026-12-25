@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { platform } from './help.ts'
@@ -7,6 +7,7 @@ import { platform } from './help.ts'
 const file = `name: payouts
 owner: settlement
 purpose: Pays our merchants each night
+tier: standard
 
 components:
   api:
@@ -56,13 +57,49 @@ test('A taken name', async t => {
 
 test('payouts gets a job', async t => {
   const { pave, folder, write } = await platform(t)
-  write('app.yaml', file)
+  write('app.yaml', file)                     // not made from our starter code, so only the block comes in
   const ran = await pave('app add payout-file --type job --schedule "30 2 * * 1-5"')
   assert.equal(ran.exit, 0, ran.err)
   assert.match(ran.out, /02:30, Monday to Friday, London time\. Next run: /)
   const now = readFileSync(join(folder, 'app.yaml'), 'utf8')
   assert.match(now, /    uses: \[db\]\n  payout-file:\n    type: job\n    schedule: "30 2 \* \* 1-5"\n\n# where the money is remembered\nresources:/, 'one block came in, and no other letter changed')
   assert.equal(now.replace(/  payout-file:\n    type: job\n    schedule: "30 2 \* \* 1-5"\n/, ''), file)
+})
+
+test('Each new component brings its starter code, and what is there stays as it is', async t => {
+  const { pave, folder, write } = await platform(t)
+  write('app.yaml', `${file}  payout-asked: {type: topic}\n`)
+  write('src/platform/README.md', 'our starter code')
+  write('tables/0001-payouts.sql', 'create table payouts (id text);\n')
+  write('tables/test-data.sql', '-- For your laptop only. Invent every name.\ninsert into payouts (id) values (1);\n')
+  const text = (path: string) => readFileSync(join(folder, path), 'utf8'), before = text('app.yaml')
+
+  const plan = await pave('app add payout-file --type job --schedule "30 2 * * 1-5" --plan')
+  assert.match(plan.out, /This would come into app\.yaml:\n\+ {3}payout-file:\n\+ {5}type: job\n\+ {5}schedule: "30 2 \* \* 1-5"\n\+ {5}uses: \[db\]/)
+  assert.match(plan.out, /And these files: .*src\/payout-file\.ts.*\nAbout £1 a month more, once it runs in production\.\nNothing was changed\.$/)
+  assert.deepEqual([text('app.yaml'), existsSync(join(folder, 'src/payout-file.ts'))], [before, false])
+
+  const job = await pave('app add payout-file --type job --schedule "30 2 * * 1-5"')
+  assert.equal(job.exit, 0, job.err)
+  assert.match(text('app.yaml'), /  payout-file:\n    type: job\n    schedule: "30 2 \* \* 1-5"\n    uses: \[db\]\n    objectives: \{within: 10 minutes\}\n/)
+  assert.match(text('src/payout-file.ts'), /The component `payout-file`: a job/)
+  assert.match(text('tests/payout-file.test.ts'), /from|import\('\.\.\/src\/payout-file\.ts'\)/)
+  assert.match(text('tables/0002-days.sql'), /^create table days/)
+  assert.equal(text('tables/0001-payouts.sql'), 'create table payouts (id text);\n')
+  assert.match(text('tables/test-data.sql'), /^-- For your laptop only\. Invent every name\.\ninsert into payouts \(id\) values \(1\);\ninsert into days [^\n]+\n$/)
+
+  const worker = await pave('app add mailer --type worker')
+  assert.equal(worker.exit, 0, worker.err)
+  assert.match(text('app.yaml'), /  mailer:\n    type: worker\n    uses: \[db, payout-asked\]\n/)
+  assert.match(text('src/mailer.ts'), /work\('payout-asked', take\)/)
+  assert.match(text('tables/0003-work.sql'), /^create table work/)
+  assert.doesNotMatch(text('app.yaml'), /asked: \{type: topic, /)
+
+  // A second job works on the same table, so the table is not made twice.
+  const second = await pave('app add tidy --type job --schedule "by hand"')
+  assert.equal(second.exit, 0, second.err)
+  assert.equal(readdirSync(join(folder, 'tables')).length, 4)
+  assert.equal(text('tables/test-data.sql').match(/insert into days/g)?.length, 1)
 })
 
 test('No type called background-worker', async t => {

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { pageAt } from '../address.ts'
+import { End } from '../ends.ts'
 import { page, place } from '../pages.ts'
 import { helpOf } from './words.ts'
 
@@ -18,4 +20,14 @@ test('Every command in our pages exists, with its flags', () => {
 
 test('Every link in our pages leads somewhere', () => {
   for (const { name, text } of pages) for (const [, to] of text.matchAll(/\]\((?!https?:)([^)#]+)/g)) assert.ok(existsSync(join(docs, to)), `${name}: ${to}`)
+})
+
+test('Every page that a no names is there', async t => {
+  const command = join(docs, '../command'), code = readdirSync(command, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.ts') && !name.startsWith('test')).map(name => readFileSync(join(command, name), 'utf8')).join('\n')
+  const words = [...new Set([...code.matchAll(/\bno\('([a-z-]+)'\)/g)].map(found => found[1]))]
+  assert.ok(words.length > 5)
+  const named = [...words.map(word => pageAt(`https://pavedroads.dev/no/${word}/`)), ...([3, 4, 5, 6, 9, 10] as const).map(exit => new End(exit, 'x').refusal.page!)]
+  const answers = await Promise.all(named.map(async page => ({ page, status: await fetch(page, { signal: AbortSignal.timeout(10_000) }).then(answer => answer.status, () => 0) })))
+  if (answers.some(({ status }) => !status || status >= 500)) return t.skip('the handbook does not answer now')
+  assert.deepEqual(answers.filter(({ status }) => status !== 200), [])
 })

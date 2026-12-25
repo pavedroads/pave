@@ -1,6 +1,6 @@
 // Makes the command `pave` one file for each system: Node itself, with our code and its few packages inside. Nothing is installed with it.
 //   node command/build.ts [--version v1.0.0] [linux-x64 macos-arm64 …]     without a system: the one of this computer
-// It runs on Linux, macOS and Windows. A file for macOS has to be made on a Mac, because only there it can be signed.
+// It runs on Linux, macOS and Windows. A file for a Mac that was not made on a Mac has no signature yet: the line in docs/install.md adds one.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -32,11 +32,14 @@ const files = (folder: string) => readdirSync(folder, { recursive: true, withFil
 function parts(work: string): Record<string, string> {
   const inside = (path: string) => path.slice(root.length + 1).replaceAll('\\', '/')
   const code = files(here).filter(path => !/[\\/]test[\\/]|build\.ts$/.test(path) && /\.(ts|pub)$/.test(path))
+  const start = join(root, 'node_modules', '@pavedroads', 'golden-paths')
+  // What pave app add writes, and how Pave counts a price.
+  const more = [...files(join(start, 'start')).filter(path => /[\\/]start[\\/](make\.js$|\w+[\\/]types[\\/])/.test(path)), join(start, 'package.json'), join(start, 'LICENSE'), ...['cell.ts', 'costs.ts', 'prices.yaml'].map(name => join(root, 'api', name))]
   const theirs = packages().flatMap(name => files(join(root, 'node_modules', name))).filter(path => /\.(c|m)?js$|\.json$|\.yaml$|LICEN[CS]E/i.test(path) && !/[\\/](test|company|browser|openspec|\.github)[\\/]/.test(path))
   writeFileSync(join(work, 'version.txt'), version)
   writeFileSync(join(work, 'commit.txt'), commit)
   writeFileSync(join(work, 'LICENSE'), readFileSync(join(root, 'LICENSE')))
-  return { ...Object.fromEntries([...code, ...theirs].map(path => [inside(path), path])), 'command/version.txt': join(work, 'version.txt'), 'command/commit.txt': join(work, 'commit.txt'), LICENSE: join(work, 'LICENSE') }
+  return { ...Object.fromEntries([...code, ...theirs, ...more].map(path => [inside(path), path])), 'command/version.txt': join(work, 'version.txt'), 'command/commit.txt': join(work, 'commit.txt'), LICENSE: join(work, 'LICENSE') }
 }
 
 /** Node for another system, from nodejs.org, checked against the list of its makers. It stays in node_modules/.cache for the next time. */
@@ -64,10 +67,7 @@ try {
     writeFileSync(join(work, 'sea.json'), JSON.stringify({ main: join(work, 'main.mjs'), mainFormat: 'module', executable: await nodeFor(system), output: file, disableExperimentalSEAWarning: true, useVfs: true, execArgvExtension: 'none', assets }))
     execFileSync(process.execPath, ['--build-sea', join(work, 'sea.json')], { stdio: ['ignore', 'ignore', 'inherit'] })
     chmodSync(file, 0o755)
-    if (system.startsWith('macos')) {
-      if (process.platform !== 'darwin') console.error(`${file} does not start yet: sign it on a Mac with codesign --sign - ${file}`)
-      else execFileSync('codesign', ['--sign', '-', '--force', file])
-    }
+    if (system.startsWith('macos') && process.platform === 'darwin') execFileSync('codesign', ['--force', '--sign', '-', file])
     // Packed it is a third of the size. Everybody has gunzip, and Windows unpacks nothing by itself, so it gets the file as it is.
     if (!system.startsWith('windows')) writeFileSync(`${file}.gz`, gzipSync(readFileSync(file), { level: 9 }))
     console.log(`${file.slice(root.length + 1)}  ${Math.round(readFileSync(file).length / 1e6)} MB`)

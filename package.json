@@ -14,12 +14,13 @@
     "build": "node build.ts"
   },
   "dependencies": {
-    "@pavedroads/specs": "github:pavedroads/specs#bdbf5e4792c8c284c544f82c739d733c1d7b3da2",
+    "@pavedroads/specs": "github:pavedroads/specs#192f00ed08c7cc38a86ffc13a42a1c165bad554b",
     "jose": "6.3.1",
     "postgres": "3.4.11",
     "yaml": "2.9.1"
   },
   "devDependencies": {
+    "@pavedroads/golden-paths": "github:pavedroads/golden-paths#410860ab362d8f84469f5cf7c027a727a35e2434",
     "@types/node": "26.6.12",
     "typescript": "7.1.2"
   }

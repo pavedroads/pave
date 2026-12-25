@@ -65,6 +65,7 @@ export const commands: Command[] = [
     flags: [{ name: 'type', value: 'TYPE', words: ['api', 'web', 'worker', 'job', 'custom', 'database', 'topic', 'files'], what: 'leave it out, and pave asks you who starts the work' },
       { name: 'schedule', value: 'TIMES', what: 'for a job: the five fields of cron in quotes, London time, or: by hand' }, { name: 'topic', value: 'TOPIC', what: 'for a worker: the topic whose messages start its work' },
       { name: 'purpose', value: 'TEXT', what: 'for a database or files: why it exists' }, { name: 'keep', value: 'TIME', what: 'for a database or files: how long to keep what is in it, such as 5 years' }],
+    more: 'It writes one block into app.yaml. A component also gets starter code, with a test beside it. What is there already stays as it is.',
     example: 'pave app add db --type database --purpose "Remembers every refund" --keep "5 years"\npave app add payout-file --type job --schedule "30 2 * * 1-5"', run: async () => (await import('./do/add.ts')).add,
   },
   {
@@ -167,7 +168,10 @@ export const commands: Command[] = [
   },
   { words: 'secret list', says: 'names only: where each is set, and since when', who: 'engineers and approvers', args: [app], example: 'pave secret list refunds', run: async () => (await secrets()).list },
   { words: 'agent list', says: 'which team has one, and what it may do', who: 'everybody', example: 'pave agent list', run: async () => (await agents()).list },
-  { words: 'agent pause', says: 'stop an agent at once, or all of them', changes: 'pave', who: 'everybody of ours', args: [{ name: 'agent', what: 'its name, or all', next: 'agents' }], example: 'pave agent pause upkeep --reason "Too many pull requests"\npave agent pause all --reason INC-231', run: async () => (await agents()).pause },
+  { words: 'agent pause', says: 'stop an agent at once, or all of them', changes: 'pave', who: 'everybody of ours', args: [{ name: 'agent', what: 'its name, or all', next: 'agents' }],
+    flags: [{ name: 'serious', what: 'it made a serious mistake: in no team it does this kind of work alone any more' }],
+    more: 'One person alone may do it. Only a team that uses the agent, and Security, may say --serious.',
+    example: 'pave agent pause upkeep --reason "Too many pull requests"\npave agent pause all --reason INC-231\npave agent pause upkeep --serious --reason "It merged a change that nobody asked for"', run: async () => (await agents()).pause },
   { words: 'agent resume', says: 'let it go on, after a yes from a second person', changes: 'pave', who: 'everybody of ours', args: [{ name: 'agent', what: 'its name, or all', next: 'agents' }], example: 'pave agent resume upkeep', run: async () => (await agents()).resume },
 
   // ---- you

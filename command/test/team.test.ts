@@ -36,3 +36,13 @@ test('Each change of a team is one thing about one person', async t => {
   assert.deepEqual(await asked('team away owen-price --back'), ['/v1/teams/checkout/people', { person: 'owen-price', away: false }])
   assert.match((await pave('team away --until tomorrow')).err, /^tomorrow is not a day\./)
 })
+
+test('One person stops an agent, or all of them', async t => {
+  const { it, pave } = await platform(t)
+  it.contract = new Contract()
+  await pave('login')
+  const asked = async (typed: string) => { assert.equal((await pave(typed)).exit, 10); const { path, body } = it.contract!.asked.findLast(ask => ask.method === 'POST')!; return [path, body] }
+  assert.deepEqual(await asked('agent pause upkeep --reason "Too many pull requests"'), ['/v1/agents/upkeep/pause', { reason: 'Too many pull requests' }])
+  assert.deepEqual(await asked('agent pause all --reason INC-231'), ['/v1/agents/all/pause', { reason: 'INC-231' }])
+  assert.deepEqual(await asked('agent pause upkeep --serious --reason "It merged a change that nobody asked for"'), ['/v1/agents/upkeep/pause', { reason: 'It merged a change that nobody asked for', serious: true }])
+})

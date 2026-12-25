@@ -56,6 +56,12 @@ test('What will change', () => {
   assert.match(lines.join('\n'), /What will change, compared with main:\n~ api: REFUND_WINDOW_DAYS \d+ to 150/)
 })
 
+test('Leila asks for a bigger database', () => {
+  const { exit, lines } = check(refunds.replace(/production: \{size: medium\}/, 'production: {size: large}'))
+  assert.equal(exit, 0, lines.join('\n'))
+  assert.match(lines.at(-1)!, /^About £9 a month more, once it runs in production\.$/)
+})
+
 test('Without GitHub the file alone is looked at, and the command says so', () => {
   const { exit, lines } = compared({ folder: '/nowhere/refunds', text: refunds }, undefined)
   assert.equal(exit, 0, lines.join('\n'))

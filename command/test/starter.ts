@@ -1,9 +1,9 @@
-// The starter code of golden-paths, at one commit, as Pave takes it for a new app. As an npm package it would lose its .npmrc and .gitignore.
+// The starter code of golden-paths as Pave takes it for a new app, at the commit of package.json. The package itself has lost its .npmrc and .gitignore.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
-const commit = 'ad10960951bba98c440e584d899c2efae52481ac'
+const commit = JSON.parse(readFileSync(join(import.meta.dirname, '../../package.json'), 'utf8')).devDependencies['@pavedroads/golden-paths'].split('#')[1]
 export type Make = (answers: Record<string, string>) => Iterable<[string, string]>
 
 /** Fetched once and kept. PAVE_STARTER names another make.js, to try a change of golden-paths. */

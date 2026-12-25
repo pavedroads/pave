@@ -18,7 +18,7 @@ export async function list(): Promise<Output> {
 const button = (verb: 'pause' | 'resume', done: string) => async (input: Input): Promise<Output> => {
   const agent = input.args.agent
   if (!agent) throw yours('Which agent?', `For example: pave agent ${verb} upkeep. Or all of them: pave agent ${verb} all`)
-  return asked(input, `/v1/agents/${agent}/${verb}`, { reason: input.flags.reason }, { again: 'pave agent list', done: () => [agent === 'all' ? `Every agent ${done}` : `${agent} ${done}`] })
+  return asked(input, `/v1/agents/${agent}/${verb}`, { reason: input.flags.reason, ...(input.flags.serious ? { serious: true } : {}) }, { again: 'pave agent list', done: () => [agent === 'all' ? `Every agent ${done}` : `${agent} ${done}`] })
 }
 export const pause = button('pause', 'has stopped. What it began stays as it is.')
 export const resume = button('resume', 'goes on.')

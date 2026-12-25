@@ -19,6 +19,12 @@ chmod +x ~/.local/bin/pave
 pave --version
 ```
 
+A Mac needs one more line, because it starts only what is signed, and a signature of your own is enough:
+
+```sh
+codesign --force --sign - ~/.local/bin/pave
+```
+
 "Command not found" means that your shell does not look in `~/.local/bin`. Add this line to `~/.bashrc` or `~/.zshrc`, and open a new terminal:
 
 ```sh
@@ -26,6 +32,17 @@ export PATH="$HOME/.local/bin:$PATH"
 ```
 
 `pave doctor` tells you when there is a newer version, and what to type for it.
+
+## What your system says about it
+
+Nobody has bought a maker's certificate for this file yet. On 25 December 2026 we asked both systems, on machines of GitHub:
+
+| System | Its own check | What it says | Does it start? |
+|---|---|---|---|
+| macOS | `spctl --assess --type execute pave` | `rejected` | Yes, from the terminal, fetched and signed with the lines above |
+| Windows | `Get-AuthenticodeSignature pave.exe` | `NotSigned` | Yes, from the terminal |
+
+Fetch it with the lines above, and not with a browser. A browser marks what it fetches, and then the system asks more. We have not tried that way.
 
 ## The Tab key
 

@@ -43,7 +43,7 @@ pave app create refunds --type api --plan
 
 ### pave app add
 
-A component, a database, a topic or files.
+A component, a database, a topic or files. It writes one block into app.yaml. A component also gets starter code, with a test beside it. What is there already stays as it is.
 
 ```sh
 pave app add db --type database --purpose "Remembers every refund" --keep "5 years"
@@ -476,16 +476,18 @@ pave agent list
 
 ### pave agent pause
 
-Stop an agent at once, or all of them. For everybody of ours.
+Stop an agent at once, or all of them. One person alone may do it. Only a team that uses the agent, and Security, may say --serious. For everybody of ours.
 
 ```sh
 pave agent pause upkeep --reason "Too many pull requests"
 pave agent pause all --reason INC-231
+pave agent pause upkeep --serious --reason "It merged a change that nobody asked for"
 ```
 
 | | |
 |---|---|
 | `agent` | its name, or all |
+| `--serious` | it made a serious mistake: in no team it does this kind of work alone any more |
 
 ### pave agent resume
 

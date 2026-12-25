@@ -6,6 +6,7 @@ import { pageAt } from '../address.ts'
 import { fileHere, readApp, type App } from '../app-file.ts'
 import { changes } from '../changes.ts'
 import type { Input, Output } from '../commands.ts'
+import { costLine } from '../cost.ts'
 import { checkDockerfile } from '../dockerfile.ts'
 import { dim, green, red, yellow } from '../say.ts'
 
@@ -20,14 +21,14 @@ export function compared({ folder, text }: { folder: string, text: string }, mai
   const { ok, problems, notes } = main ? checkChange(main, { ...main, [own]: text }) : checkFile(own, text)
   const mine = (list: Remark[]) => list.filter(remark => remark.file === own).map(remark => ({ ...remark, file: 'app.yaml' }))
   const wrong: Remark[] = [...problems.map(p => ({ ...p, file: p.file === own ? 'app.yaml' : p.file })), ...theDockerfile(folder, Object.values(app.components ?? {}).some(c => c?.type === 'custom'), main)]
-  const will = wrong.length ? [] : changes(main?.[own] ? readApp(main[own]) : undefined, app)
+  const before = main?.[own] ? readApp(main[own]) : undefined, will = wrong.length ? [] : changes(before, app), cost = wrong.length || !main ? [] : costLine(before, app)
   return {
-    body: { ok: ok && !wrong.length, problems: wrong, notes: mine(notes), changes: will, comparedWithMain: !!main },
+    body: { ok: ok && !wrong.length, problems: wrong, notes: mine(notes), changes: will, cost: cost[0], comparedWithMain: !!main },
     lines: [
       ...wrong.flatMap(p => [red(`${p.file} line ${p.line}: ${firstSentence(p.message)[0]}`), ...firstSentence(p.message)[1], ...(p.about ? [p.about] : []), ...(p.page ? [dim(`More: ${pageAt(p.page)}`)] : [])]),
       ...(wrong.length ? ['Nothing was changed.'] : [`${green('No rule says no.')} The pull request runs the same check.`]),
       ...mine(notes).map(note => `${yellow('note')} app.yaml line ${note.line}: ${note.message}`),
-      ...(will.length ? ['', main?.[own] ? 'What will change, compared with main:' : 'What this app will have:', ...will] : main && !wrong.length ? ['Nothing changes, compared with main.'] : []),
+      ...(will.length ? ['', main?.[own] ? 'What will change, compared with main:' : 'What this app will have:', ...will, ...cost] : main && !wrong.length ? ['Nothing changes, compared with main.'] : []),
       ...(main ? [] : ['', yellow('GitHub did not answer, so we looked at this file alone, and not at the apps and teams it names.')]),
     ],
     exit: wrong.length ? 3 : 0,
