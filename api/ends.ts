@@ -7,8 +7,10 @@ import { day } from './server.ts'
 
 const DAY = 24 * 3600_000
 /** How many days before. A practice app has no last day: it is asked about when nobody changed it for so long. */
-export const BEFORE = { base: 90, partner: 60, exception: 7, guest: 7 }, QUIET = 7
+export const BEFORE = { base: 90, partner: 60, calendar: 30, often: 7, exception: 7, guest: 7 }, QUIET = 7
 type Told = Omit<Card, 'key'>
+type End = { key: string; card: Told }
+type Home = { repository: string; team: string }
 
 /** 2027-01-20, or a whole month such as 2027-09, which ends with its last day. */
 const lastDay = (value: unknown): string => {
@@ -17,14 +19,34 @@ const lastDay = (value: unknown): string => {
 }
 /** The day still counts itself: what ends on 20 January holds until midnight. */
 const near = (last: string, days: number): boolean => { const left = Date.parse(last) + DAY - Date.now(); return left > 0 && left <= (days + 1) * DAY }
+const over = (last: string): boolean => Date.parse(last) + DAY <= Date.now()
 const long = (last: string): string => `${day(last)} ${last.slice(0, 4)}`
 
+/** Platform's calendar of everything that ends and has no file of its own. Platform's cards stand beside it, Security's where the ones about guests stand. */
+const CALENDAR = 'https://github.com/pavedroads/team-platform/blob/main/org/calendar.yaml', DESK = new Map([['platform', 'team-platform'], ['security', 'org']])
+/** 30 days before. What comes back sooner than every two months would always be near then, so for that it is 7. */
+const calendarDays = (every: unknown): number => {
+  const [, many, unit] = /^(\d+) (day|week|month)s?$/.exec(String(every)) ?? []
+  return unit && Number(many) * { day: 1, week: 7, month: 30 }[unit]! < 60 ? BEFORE.often : BEFORE.calendar
+}
+/** One line of the calendar: a card before its day, and one more when the day has passed and nobody moved it. An error when nobody can read the line. */
+function fromCalendar(text: string, home: (who: string) => Home | undefined): End | undefined {
+  const [name, line] = Object.entries<any>(parse(text) ?? {})[0] ?? [], { what, every, who, page = 'calendar.md', source } = line ?? {}, last = lastDay(line?.day), to = home(DESK.get(who) ?? '')
+  if (typeof what !== 'string' || new Date(last).toJSON()?.slice(0, 10) !== last || !to) throw new Error('A line needs what, day (2027-01-20) and who (platform or security)')
+  const late = over(last)
+  if (!late && !near(last, calendarDays(every))) return undefined
+  return { key: `calendar ${name} ${last} ${who}${late ? ' late' : ''}`, card: { ...to, title: `${late ? 'Late, it was due on' : 'Due on'} ${long(last)}: ${what.split('. ')[0]}`, text: [
+    `${what}.`, `The day is ${long(last)}${late ? '. It has passed, and nobody moved it' : ''}.${source ? ` Where it comes from: ${source}` : ''}`, `What to do: ${new URL(page, CALENDAR)}`,
+    `When it is done, or can wait, write the next day into the line \`${name}\` of [the calendar](${CALENDAR}) and close this card. If it is over, take the line out.`,
+  ] } }
+}
+
 /** Every end that is near today, with its cards. A file that nobody can read holds up no other. */
-export async function* nearEnds(pave: Pave): AsyncGenerator<{ key: string; card: Told }> {
+export async function* nearEnds(pave: Pave): AsyncGenerator<End> {
   const org = await pave.org(), { files } = await pave.guardrails(), apps = [...org.repositories].filter(([, line]) => !line.retired)
   const read = (path: string, text: string): any => { try { return parse(text) ?? {} } catch (error: any) { pave.log({ level: 'warn', file: path, text: error.message }); return {} } }
   /** An agent has no repository of its own. Its team works in `agents`. */
-  const home = (who: string) => { const repository = who.startsWith('agent/') ? 'agents' : who, team = org.repositories.get(repository)?.team; return team && !org.repositories.get(repository)?.retired ? { repository, team } : undefined }
+  const home = (who: string): Home | undefined => { const repository = who.startsWith('agent/') ? 'agents' : who, team = org.repositories.get(repository)?.team; return team && !org.repositories.get(repository)?.retired ? { repository, team } : undefined }
 
   /** A repository that is not there yet holds up no other. When GitHub is silent, the whole look comes again a minute later. */
   const dockerfile = async (app: string): Promise<string | undefined> => { try { return await pave.appFile(app, 'main') && await pave.github.with(app, { contents: 'read' }).file('Dockerfile', 'main') } catch (error: any) { if (error.status === 503) throw error; pave.log({ level: 'warn', repository: app, text: error.message }) } }
@@ -58,6 +80,13 @@ export async function* nearEnds(pave: Pave): AsyncGenerator<{ key: string; card:
   for (const [app, { team }] of apps) if (isPractice(app)) {
     const [last] = await pave.records.sql<{ at: Date | null }[]>`select max(asked_at) as at from records where app = ${app}`
     if (last?.at && Date.now() - last.at.getTime() >= QUIET * DAY) yield { key: `practice ${app} ${last.at.toISOString().slice(0, 10)}`, card: { team, repository: app, title: `Does anybody still need ${app}?`, text: [`It is there to try things, and nobody has changed it for ${QUIET} days. It takes room in development that others could use.`, `If nobody needs it any more, end it: \`pave app retire ${app}\`. If somebody does, close this card.`] } }
+  }
+  // The last one, so that a silent `team-platform` holds up no other. Each line is read by itself, so a broken one doesn't either.
+  const file = 'team-platform/org/calendar.yaml', calendar = (await pave.ours.main('team-platform')).files.get('org/calendar.yaml')
+  if (!calendar) pave.log({ level: 'warn', file, text: 'It is not there, so nobody hears of its days' })
+  for (const line of calendar?.split(/^(?=[^\s#])/m) ?? []) {
+    if (/^[\s#]/.test(line)) continue
+    try { const end = fromCalendar(line, home); if (end) yield end } catch (error: any) { pave.log({ level: 'warn', file, line: line.split('\n', 1)[0], text: error.message }) }
   }
 }
 
