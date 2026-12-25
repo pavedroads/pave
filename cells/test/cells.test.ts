@@ -8,15 +8,14 @@ const objects = (cell: Cell, state: State) => bind(cell, frozen(cell), state, sh
 const one = (things: Thing[], kind: string, name: string) => things.find(t => t.kind === kind && t.metadata.name === name)?.spec
 const weights = (things: Thing[], name: string) => one(things, 'EndpointReleaseBinding', name)?.backendOverrides.map((b: any) => b.weight)
 
-test('A tag in production', () => {
-  throws(() => check(refunds({ image: 'refunds:latest' }), shared), /image: name it with its digest, or somebody else can change what runs/)
-  throws(() => check(refunds({ stage: 'x' } as any), shared), /nobody knows the word "stage"/)
+test('What can\'t run together is refused', () => {
   throws(() => check(refunds({ resources: {} }), shared), /api uses "db", which is not under resources/)
   throws(() => check(refunds({ resources: { db: { type: 'database 1.6.2' }, 'refund-asked': { type: 'topic 1.2.0' }, api: { type: 'topic 1.2.0' } } }), shared), /api is a component and a resource/)
   const rename = (name: string) => { const { api, ...rest } = refunds().components; return refunds({ components: { ...rest, [name]: api } }) }
   for (const name of ['db-rw', 'api-next']) throws(() => check(rename(name), shared), /take a shorter name that does not end in -next, -rw, -ro or -r/)
   const two = refunds(); two.components['api-card-processor'] = { type: 'web 3.1.0' }
   throws(() => check(two, shared), /two doors would be called refunds-api-card-processor/)
+  throws(() => check(refunds({ components: { api: { type: 'api 9.0.0' } } }), shared), /api: there is no type "api 9.0.0"/)
   check(refunds(), shared)
 })
 
@@ -100,18 +99,6 @@ test('The bank asks to wait: a line in the file stops one part, or all', () => {
   equal(one(objects(job, running(job)), 'ReleaseBinding', 'refunds-payout-file-production').state, 'Undeploy')                 // no file goes at 02:30
   deepEqual(wishOf(stop('sender'), frozen(cell), placeOf(cell)).paused, ['sender'])
   deepEqual(wishOf({ ...cell, paused: 'R-1101' }, frozen(cell), placeOf(cell)).paused, ['*'])
-  check(stop('sender'), shared)
-  for (const paused of [true as any, 'none', '']) throws(() => check({ ...cell, paused }, shared), /name the run record that stopped it/)
-})
-
-test('A word that nobody knows is refused, also inside a component or a resource', () => {
-  const cell = refunds(), { api, sender } = cell.components
-  throws(() => check({ ...cell, images: {} } as any, shared), /nobody knows the word "images"/)
-  throws(() => check(refunds({ components: { api, sender: { ...sender, pause: 'R-1101' } as any } }), shared), /sender: nobody knows the word "pause"/)
-  throws(() => check(refunds({ resources: { ...cell.resources, db: { ...cell.resources!.db, public: true } as any } }), shared), /db: nobody knows the word "public"/)
-  throws(() => check(refunds({ components: undefined }), shared), /it has no components/)
-  throws(() => check(refunds({ components: { api, sender: { ...sender, objectives: { witin: '1 minute' } as any } } }), shared), /sender\/objectives: nobody knows the word "witin"/)
-  for (const copies of [200, -1, 1.5, '3' as any]) throws(() => check(refunds({ components: { api: { ...api, copies }, sender } }), shared), /api: copies go from 0 to 20/)
 })
 
 test('Whoever calls shows a pass for that one app, and whoever is called has the keys to check it', () => {

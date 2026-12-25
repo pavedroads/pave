@@ -89,8 +89,6 @@ const DOORS = { app: '1.0.0', inside: '1.0.0', public: '1.0.0', staff: '1.0.0', 
 const STEM: Record<string, string> = { api: 'answers', web: 'answers', worker: 'worker', job: 'job', custom: 'custom' }
 const WORKLOAD: Record<string, string> = { answers: 'deployment', worker: 'deployment', custom: 'deployment', job: 'cronjob' }
 const PORT: Record<string, number> = { database: 5432, topic: 4222, files: 8333 }
-const KEYS = ['apiVersion', 'kind', 'app', 'environment', 'version', 'image', 'record', 'owner', 'tier', 'data', 'components', 'resources', 'paused']
-const PART = ['type', 'schedule', 'openTo', 'calls', 'uses', 'settings', 'secrets', 'objectives', 'copies', 'size', 'paused'], STORE = ['type', 'keep', 'size']
 const NEVER = '0 0 1 1 *'
 // The second line and the services of a database have names of their own. Inside a cell the last one to write a name wins, so nobody else may take them.
 const TAKEN = /-(next|rw|ro|r)$/
@@ -122,26 +120,16 @@ export function placeOf(cell: Cell, pullRequest?: number): Place {
 /** What the file says is stopped. While the line stands there, nothing starts it. */
 export const pausedIn = (cell: Cell): string[] => [...(cell.paused ? ['*'] : []), ...Object.keys(cell.components).filter(name => cell.components[name].paused)]
 
-/** Refuses a file that we would not understand completely. */
+/** Refuses what can't run together. What the words of a file mean was checked before, in `read.ts`. */
 export function check(cell: Cell, shared: Shared): void {
-  const no = (text: string) => { throw new Error(`${cell.app ?? 'a cell'}/${cell.environment ?? '?'}: ${text}`) }
-  for (const key of Object.keys(cell)) if (!KEYS.includes(key)) no(`nobody knows the word "${key}"`)
-  if (cell.kind !== 'Cell' || cell.apiVersion !== 'pavedroads.dev/v1') no('this is not a cell file')
-  if (!/^sha256:[0-9a-f]{64}$/.test(cell.image)) no('image: name it with its digest, or somebody else can change what runs')
-  if (!cell.components) no('it has no components')
-  const known = (name: string, thing: object, words: string[]) => { for (const key of Object.keys(thing)) if (!words.includes(key)) no(`${name}: nobody knows the word "${key}"`) }
-  const stopped = (name: string, thing: { paused?: string }) => { if ('paused' in thing && !/^R-\d+$/.test(String(thing.paused))) no(`${name}paused: name the run record that stopped it`) }
-  stopped('', cell)
+  const no = (text: string) => { throw new Error(`${cell.app}/${cell.environment}: ${text}`) }
   for (const [name, part] of Object.entries(cell.components)) {
-    known(name, part, PART); known(`${name}/objectives`, part.objectives ?? {}, ['availability', 'within']); stopped(`${name}: `, part)
-    if (part.copies !== undefined && !(Number.isInteger(part.copies) && part.copies >= 0 && part.copies <= 20)) no(`${name}: copies go from 0 to 20`)
     if (!shared.types[`${stemOf(part)} ${part.type.split(' ')[1]}`]) no(`${name}: there is no type "${part.type}"`)
     if (`${cell.app}-pr-99999-${name}-next`.length > 52 || TAKEN.test(name)) no(`${name}: take a shorter name that does not end in -next, -rw, -ro or -r`)
     if (cell.resources?.[name]) no(`${name} is a component and a resource. One of them needs another name`)
     for (const other of part.uses ?? []) if (!cell.resources?.[other]) no(`${name} uses "${other}", which is not under resources`)
   }
   for (const [name, store] of Object.entries(cell.resources ?? {})) {
-    known(name, store, STORE)
     if (!shared.types[store.type]) no(`${name}: there is no type "${store.type}"`)
     if (`${cell.app}-pr-99999-${name}`.length > 50 || TAKEN.test(name)) no(`${name}: take a shorter name that does not end in -next, -rw, -ro or -r`)
   }

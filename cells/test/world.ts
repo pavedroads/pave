@@ -11,7 +11,7 @@ export const refunds = (more: Partial<Cell> = {}, digit = '1'): Cell => ({
   apiVersion: 'pavedroads.dev/v1', kind: 'Cell', app: 'refunds', environment: 'production', version: `v1.${digit}.0`, image: `sha256:${digit.repeat(64)}`, record: 'R-1077',
   owner: 'checkout', tier: 'critical', data: 'confidential',
   components: {
-    api: { type: 'api 3.1.0', openTo: { 'merchant-app': ['ask'], 'partner/card-processor': ['reply'] }, calls: ['payments'], uses: ['db', 'refund-asked'], settings: { REFUND_WINDOW_DAYS: 120 }, objectives: { within: '500 ms' }, copies: 3, size: 'small' },
+    api: { type: 'api 3.1.0', openTo: { 'merchant-app': ['ask'], 'partner/card-processor': ['reply'] }, calls: ['payments'], uses: ['db', 'refund-asked'], settings: { REFUND_WINDOW_DAYS: 120 }, objectives: { availability: '99.9%', within: '500 ms' }, copies: 3, size: 'small' },
     sender: { type: 'worker 2.0.4', calls: ['payments', 'partner/card-processor'], uses: ['db', 'refund-asked'], secrets: ['CARD_PROCESSOR_KEY'], objectives: { within: '5 minutes' }, copies: 2, size: 'small' }
   },
   resources: { db: { type: 'database 1.6.2', keep: '5 years', size: 'medium' }, 'refund-asked': { type: 'topic 1.2.0' } },

@@ -12,7 +12,7 @@ import { refunds, running, shared } from './world.ts'
 const types = Object.fromEntries(Object.entries(shared.types).map(([key, type]) =>
   [`types/${key.replace(' ', '-')}.yaml`, JSON.stringify({ ...type, metadata: { ...type.metadata, annotations: { 'pavedroads.dev/version': key.split(' ')[1] } } })]))
 const partner = { 'partners/card-processor.yaml': JSON.stringify({ kind: 'Partner', name: 'card-processor', addresses: { staging: ['test.cards.example'], production: ['cards.example'] } }) }
-const small = (app: string): Cell => ({ ...refunds({ components: { api: { type: 'api 3.1.0', objectives: { within: '1 s' }, copies: 2, size: 'small' } }, resources: undefined }), app })
+const small = (app: string): Cell => ({ ...refunds({ components: { api: { type: 'api 3.1.0', objectives: { availability: '99%', within: '1 s' }, copies: 2, size: 'small' } }, resources: undefined }), app })
 const at = (cell: Cell) => `apps/${cell.app}/${cell.environment}.yaml`
 
 async function start(t: TestContext, cells: Record<string, string>) {
@@ -71,7 +71,7 @@ test('An empty answer from Git stops nothing', async t => {
 })
 
 test('The keys to check who calls stay, also when they are gone from the settings', async t => {
-  const cell = { ...small('payments'), components: { api: { type: 'api 3.1.0', openTo: { refunds: ['read'] }, objectives: { within: '1 s' }, copies: 2, size: 'small' } } }
+  const cell = { ...small('payments'), components: { api: { type: 'api 3.1.0', openTo: { refunds: ['read'] }, objectives: { availability: '99%', within: '1 s' }, copies: 2, size: 'small' } } }
   const world = await start(t, { [at(cell)]: JSON.stringify(cell) })
   await world.until('it is written', () => world.map('pave-release-payments-production'))
   world.runs(cell)

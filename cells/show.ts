@@ -3,12 +3,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { parse, stringify } from 'yaml'
 import { bind, check, firstState, freeze, placeOf, plates, sharedOf } from './cells.ts'
-import type { Cell } from './cells.ts'
+import { read } from './read.ts'
 
 const [folder, app, environment] = process.argv.slice(2)
-const read = (name: string) => (existsSync(`${folder}/${name}`) ? readdirSync(`${folder}/${name}`) : []).filter(file => file.endsWith('.yaml')).map(file => parse(readFileSync(`${folder}/${name}/${file}`, 'utf8')))
-const cell = parse(readFileSync(`${folder}/apps/${app}/${environment}.yaml`, 'utf8')) as Cell
-const shared = sharedOf(read('types'), read('partners'), process.env.REGISTRY ?? 'store.pavedroads.internal/pavedroads', process.env.COPIES)
+const files = (name: string) => (existsSync(`${folder}/${name}`) ? readdirSync(`${folder}/${name}`) : []).filter(file => file.endsWith('.yaml')).map(file => parse(readFileSync(`${folder}/${name}/${file}`, 'utf8')))
+const cell = read(`deployments/apps/${app}/${environment}.yaml`, readFileSync(`${folder}/apps/${app}/${environment}.yaml`, 'utf8'))
+const shared = sharedOf(files('types'), files('partners'), process.env.REGISTRY ?? 'store.pavedroads.internal/pavedroads', process.env.COPIES)
 check(cell, shared)
 const place = placeOf(cell), { release, objects } = freeze(cell, shared, place)
 const state = { ...firstState(new Date().toISOString()), step: 'latest', open: true, main: release, healthy: [release] }
