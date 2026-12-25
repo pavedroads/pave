@@ -227,7 +227,8 @@ export type Team = {
   /** `away` is the first day back. `accepted: false`: GitHub still waits for them to say yes to its invitation. */
   people: { name: string; role: string; lead?: boolean; onCall?: boolean; away?: string; accepted?: boolean }[]
   budget: Card<{ used: Pounds; limit: Pounds }>
-  apps: { name: Name; version?: string; healthy?: boolean; keepsPromise?: boolean; cost?: Pounds; waitsFor?: string }[]
+  /** `version` is the one with most of the calls, `share` how many of 100 it has, and `says` what is beside it or was taken back. */
+  apps: { name: Name; version?: string; healthy?: boolean; share?: number; says?: string; keepsPromise?: boolean; cost?: Pounds; waitsFor?: string }[]
   waits: Card<{ list: { what: string; since: Time; who: string[]; record: string; yes: string }[] }>
   morning: Card<{ list: Morning[] }>
   links: { board?: string; wiki?: string }

@@ -4,12 +4,13 @@ import { called } from './rights.ts'
 import { TASK_SAYS } from './tasks-say.ts'
 
 type Data = Record<string, any>
+const large = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 type Say = (data: Data, who: string) => string | undefined
 
 /** What the release controller calls its steps, and what a person reads. */
 const CALLS: Record<string, (data: Data) => string> = {
   new: ({ version }) => `${version} is on its way to the cluster`,
-  closed: ({ version }) => `${version} runs in production, and no call gets to it for ten minutes`,
+  closed: ({ version }) => `${version} starts in production. No call gets to it until it was healthy for ten minutes`,
   starting: ({ version }) => `${version} starts beside the version that customers use`,
   ten: () => '10 of 100 calls', fifty: () => '50 of 100 calls', all: () => 'every call',
   settling: ({ version }) => `every call goes to ${version}, and it stays under watch`,
@@ -44,7 +45,7 @@ export const SAYS: Record<string, Say> = {
   'agreed-and-merged': ({ version }) => `Git names ${version} for production`,
   published: ({ version }) => `${version} has its tag and its page`,
   calls: data => CALLS[data.step]?.(data) ?? data.text,
-  latest: ({ version }) => `${version} is Latest`,
+  latest: ({ version, reach }) => `${version} is Latest${reach ? `. ${large(reach)}` : ''}`,
   ordered: ({ do: what }) => ({ rollback: 'the release controller has the order to go back', 'go-on': 'the release controller has the order to go on' } as Data)[what] ?? 'the order is given',
   'calls-went-back': ({ to }) => `every call goes to ${to} again`,
   'git-names-it': () => 'Git names it too',

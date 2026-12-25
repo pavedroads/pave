@@ -96,9 +96,9 @@ export async function list({ flags }: Input): Promise<Output> {
 }
 
 type Goal = { what: string, goal: number, is?: number, allowed?: number, used?: number }
-type Waits = { record: string, waitsFor: string, since: string, usually?: string }
+type Waits = { record: string, ask?: string, waitsFor: string, since: string, usually?: string }
 type Place = { environment: string, version?: string, healthy?: boolean, waitsFor?: string, says?: string, share?: number }
-type Status = {
+export type Status = {
   name: string, team: string
   runs?: { places?: Place[], waitsFor?: string }
   promise?: { goals?: Goal[] }
@@ -109,13 +109,19 @@ type Status = {
 export async function status(input: Input): Promise<Output> {
   const name = appName(input.args.app, 'pave app status refunds')
   let app = await get<Status>(`/v1/apps/${name}`)
-  if (input.wait) while (app.open?.length) {
-    await follow({ record: app.open[0].record }, input.say)
+  if (input.wait) for (let next = brings(app); next; next = brings(app)) {
+    await follow({ record: next.record }, input.say)
     app = await get<Status>(`/v1/apps/${name}`)
   }
-  const waits = app.open?.[0]
-  return { body: app, lines: [...statusLines(app), ...(waits ? waitingLines(waits, `pave app status ${name} --wait`) : [])], exit: waits ? 10 : 0 }
+  const waits = brings(app), beside = app.open?.filter(one => !BRINGS.includes(one.ask ?? 'image')) ?? []
+  return {
+    body: app, exit: waits ? 10 : 0,
+    lines: [...statusLines(app), ...(waits ? waitingLines(waits, `pave app status ${name} --wait`) : []), ...beside.map(one => dim(`Also open: ${one.record} waits for ${one.waitsFor}. The app does not wait for it.`))],
+  }
 }
+/** These bring something to run. An app is as ready as it can be while somebody looks inside, or Security reads an ask for a partner. */
+const BRINGS = ['create', 'image', 'release', 'rollback', 'start', 'pause', 'resume', 'go-on']
+const brings = (app: Status): Waits | undefined => app.open?.find(one => BRINGS.includes(one.ask ?? 'image'))
 
 /** Accepted is not ready: since when, for what, and how long that usually takes. */
 export const waitingLines = (waits: Waits, wait: string) => [
@@ -123,18 +129,22 @@ export const waitingLines = (waits: Waits, wait: string) => [
   `Waiting for: ${waits.waitsFor}`, ...(waits.usually ? [`Usually takes: ${waits.usually}`] : []), `Or wait here: ${wait}`,
 ]
 
-/** What a version does right now. `says` is a whole sentence of the release, and may name the version itself. */
-const doing = ({ version, healthy, waitsFor, says }: Place) =>
-  says ? (says.includes(version!) ? says : `${version}: ${says}`) : `${version} ${waitsFor ? `waits for ${waitsFor}` : healthy ? green('healthy') : red('not healthy')}`
+/** What a version does right now, and how many calls it has. `says` is a whole sentence. While nobody knows whether it is well, the sentence stands alone. */
+function doing({ version, healthy, waitsFor, says, share }: Place): string {
+  const some = share !== undefined && share < 100 && !waitsFor ? `, ${share} of 100 calls` : '', waits = waitsFor && waitsFor !== says ? `waits for ${waitsFor}` : ''
+  if (healthy === undefined) return says ? `${says.includes(version!) ? says : `${version}: ${says}`}${some}` : `${version} ${waits || (share === 100 ? 'has every call' : 'starts')}${some}`
+  return `${version} ${waits && !healthy ? waits : `${healthy ? green('healthy') : red('not healthy')}${waits && `, ${waits}`}`}${some}${says ? `. ${/^v\d/.test(says) ? says : title(says)}` : ''}`
+}
 
 const order = ['production', 'staging', 'development']
-function statusLines(app: Status): string[] {
+export function statusLines(app: Status): string[] {
   const places = [...app.runs?.places ?? []].sort((a, b) => order.indexOf(a.environment) - order.indexOf(b.environment))
   const answered = app.promise?.goals?.find(goal => goal.what === 'answered' && goal.allowed)
   const left = answered && Math.max(0, Math.round(100 * (1 - (answered.used ?? 0) / answered.allowed!)))
   const shared = app.cost?.lines?.find(l => l.what === 'shared')?.pounds
   const rows = [
-    ...places.map(p => [p.environment, p.version ? `${doing(p)}${p.share && p.share < 100 ? `, ${p.share} of 100 calls` : ''}` : dim(p.waitsFor ? `waits for ${p.waitsFor}` : 'not here yet')]),
+    ...(app.runs?.waitsFor ? [['runs now', dim(`waits for ${app.runs.waitsFor}`)]] : []),
+    ...places.map(p => [p.environment, p.version ? doing(p) : dim(p.waitsFor ? `waits for ${p.waitsFor}` : 'not here yet')]),
     ...(left === undefined ? [] : [['error budget', `${left}% left`]]),
     ...(app.cost?.total === undefined ? [] : [['cost', `${pounds(app.cost.total)} a month${shared ? `, ${pounds(shared)} shared` : ''}`]]),
     ...(app.lastChange?.at ? [['last change', `${app.lastChange.asked?.split(' ')[0] ?? ''}, ${day(app.lastChange.at)}`]] : []),
@@ -169,14 +179,14 @@ function parted(typed: string | undefined, forExample: string): { app: string, c
   return { app: name, ...(component ? { component } : {}) }
 }
 
-const simple = (verb: string, forExample: string, done: (what: string) => string) => async (input: Input): Promise<Output> => {
+const simple = (verb: string, forExample: string, done: (what: string, typed: string) => string) => async (input: Input): Promise<Output> => {
   const { app, component } = parted(input.args.app, forExample)
   const what = component ? `${app}/${component}` : app
-  const reason = verb === 'pause' ? await need(input, 'reason', 'Why?') : input.flags.reason
-  return asked(input, `/v1/apps/${app}/${verb}`, { ...(component ? { component } : {}), ...(reason ? { reason } : {}) }, { again: `pave app status ${app}`, done: () => [done(what)] })
+  const reason = verb === 'pause' ? await need(input, 'reason', 'Why?') : input.flags.reason, environment = input.flags.env, place = environment === 'production' ? undefined : environment
+  return asked(input, `/v1/apps/${app}/${verb}`, { ...(component ? { component } : {}), ...(environment ? { environment } : {}), ...(reason ? { reason } : {}) }, { again: `pave app status ${app}`, done: () => [place ? done(`${what} in ${place}`, `${what} --env ${place}`) : done(what, what)] })
 }
 export const start = simple('start', 'pave app start payouts/payout-file', what => `${what} was started.`)
-export const pause = simple('pause', 'pave app pause payouts/payout-file', what => `${what} is stopped, and keeps all it has. Go on with: pave app resume ${what}`)
+export const pause = simple('pause', 'pave app pause payouts/payout-file', (what, typed) => `${what} is stopped, and keeps all it has. Go on with: pave app resume ${typed}`)
 export const resume = simple('resume', 'pave app resume payouts/payout-file', what => `${what} goes on.`)
 
 export async function move(input: Input): Promise<Output> {

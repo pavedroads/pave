@@ -26,7 +26,8 @@ const numbers = (version: string): number[] => version.slice(1).split('.').map(N
 /** Above 0: `a` is the newer one. */
 export const compareVersions = (a: string, b: string): number => { const [x, y] = [numbers(a), numbers(b)]; return x[0]! - y[0]! || x[1]! - y[1]! || x[2]! - y[2]! }
 const isOut = (one: Draft): boolean => !one.draft && /^v\d+\.\d+\.\d+$/.test(one.version)
-const newest = (all: Draft[]): Draft | undefined => all.filter(isOut).sort((a, b) => compareVersions(b.version, a.version))[0]
+/** The version that others install today. */
+export const newest = (all: Draft[]): Draft | undefined => all.filter(isOut).sort((a, b) => compareVersions(b.version, a.version))[0]
 const free = (body: string): string => body.replace(/\n*^Run record: .*$/gm, '').trimEnd()
 /** What is new, in the words of the draft: every line of its list, without the marks of the page. */
 export const wordsOf = (body: string): string[] => body.split(/^(?:## Is it ours\?|Image: |Commit: )/m)[0]!.split('\n').filter(line => /^(- | {2}> )/.test(line)).map(line => line.replace(/^(- | {2}> )/, '').slice(0, 300)).slice(0, 60)
