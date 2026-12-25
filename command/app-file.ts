@@ -22,10 +22,15 @@ export function appFolder(from = process.cwd()): string | undefined {
 /** Every value is text, as it was written. */
 export const readApp = (text: string): App => parse(text, { schema: 'failsafe', logLevel: 'silent' })
 
-export function appHere(): { folder: string, file: string, text: string, app: App } {
+export function fileHere(): { folder: string, file: string, text: string } {
   const folder = appFolder()
   if (!folder) throw yours('There is no app.yaml in this folder.', 'Go into the folder of your app first, or begin one: pave app create', no('not-found'))
-  const file = join(folder, 'app.yaml'), text = readFileSync(file, 'utf8')
+  const file = join(folder, 'app.yaml')
+  return { folder, file, text: readFileSync(file, 'utf8') }
+}
+
+export function appHere(): { folder: string, file: string, text: string, app: App } {
+  const { folder, file, text } = fileHere()
   let app: App | undefined
   try { app = readApp(text) } catch { /* said below */ }
   if (!app || typeof app !== 'object') throw yours('We can\'t read app.yaml.', 'pave app check names the line.')

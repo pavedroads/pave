@@ -19,12 +19,16 @@ export async function change<T = Accepted>(path: string, body: object, { plan = 
   return { ready: status !== 202, body: said as T }
 }
 
+/** A script can't show a second factor, and no window opens for it. */
+let alone = !!process.env.PAVE_PASS
+export const nobodyIsThere = () => { alone = true }
+
 async function call(method: string, path: string, body?: object): Promise<Answer> {
   // The same key on every try: when an answer gets lost, asking again does nothing twice.
   const key = method === 'POST' ? { 'idempotency-key': randomUUID(), 'content-type': 'application/json' } : undefined
   const once = async () => patiently(async () => send(addressOf('api') + path, { method, body: body && JSON.stringify(body), headers: { authorization: `Bearer ${await pass()}`, ...key } }))
   let answer = await once()
-  if (answer.status === 401 && answer.body?.again) {
+  if (answer.status === 401 && answer.body?.again && !alone) {
     console.error(answer.body.message)
     await login(issuer, { again: true })
     answer = await once()
@@ -34,7 +38,7 @@ async function call(method: string, path: string, body?: object): Promise<Answer
 }
 
 function refusal({ status, body }: Answer): Refusal {
-  if (typeof body?.message === 'string') return status === 401 ? { hint: 'Type: pave login', ...body } : body
+  if (typeof body?.message === 'string') return status === 401 ? { hint: body.again ? 'A person has to do that. Type it again without --json.' : 'Type: pave login', ...body } : body
   if (status === 401) return { message: 'Your sign-in does not count here.', hint: 'Type: pave login' }
   return { message: `Pave answered with ${status}, and without a reason. It is not you.`, hint: 'Look what is wrong: pave doctor' }
 }

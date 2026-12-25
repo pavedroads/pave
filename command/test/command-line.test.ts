@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { commands } from '../commands.ts'
 import { helpOf } from './words.ts'
@@ -85,6 +88,26 @@ test('The way to the platform is closed', async t => {
   const ran = await pave('app list')
   assert.equal(ran.exit, 9)
   assert.match(ran.err, /Nothing answers at http:\/\/api\.pavedroads\.localhost:\d+\.\nIs the way to the platform open\? pave doctor/)
+})
+
+const main = join(import.meta.dirname, '../main.ts')
+const there = (shell: string) => spawnSync(shell, ['-c', 'true']).status === 0
+test('The Tab key works in bash', { skip: !there('bash') && 'no bash here' }, async t => {
+  const { pave, env, folder } = await platform(t)
+  writeFileSync(join(folder, 'lines'), (await pave('completion bash')).out)
+  const tab = (...words: string[]) => spawnSync('bash', ['--norc', '-c', `pave() { "${process.execPath}" "${main}" "$@"; }; . "$1"; shift; COMP_WORDS=("$@"); COMP_CWORD=$(($# - 1)); _pave; printf '%s\n' "\${COMPREPLY[@]}"`, 'bash', join(folder, 'lines'), ...words], { env, encoding: 'utf8' }).stdout.trim().split('\n')
+  assert.deepEqual(tab('pave', 'app', 're').sort(), ['resume', 'retire'])
+  assert.deepEqual(tab('pave', 'app', 'create', 'x', '--type', 'w'), ['web', 'worker'])
+})
+
+test('With --json no window opens for a second factor', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  it.strong = false
+  const ran = await pave('agent pause upkeep --reason "Too many pull requests" --json')
+  assert.equal(ran.exit, 4)
+  assert.equal(JSON.parse(ran.out).message, 'Touch your key once more, then it stops.')
+  assert.equal(it.strong, false, 'nobody was asked')
 })
 
 test('The Tab key knows commands, flags and apps', async t => {

@@ -182,7 +182,7 @@ export class StandIn {
   private gitHubSays(path: string): { status: number, body: any } {
     const company = join(import.meta.dirname, '../../node_modules/@pavedroads/specs/company'), [repository, what, , file] = path.split('/')
     const mine = join(this.repositories, `${repository}.git`)
-    if (what === 'info') return { status: 200, body: ['v1.0.0', 'v1.1.0', 'v1.2.0'].map(tag => `003d${'a'.repeat(40)} refs/tags/${tag}\n`).join('') }
+    if (what === 'info') return { status: 200, body: ['v1.0.0', 'v1.1.0', 'v1.2.0'].map((tag, k) => `003d${'abc'[k].repeat(40)} refs/tags/${tag}\n`).join('') }
     if (what === 'main') return existsSync(mine) ? { status: 200, body: execFileSync('git', ['--git-dir', mine, 'show', 'main:app.yaml']) } : existsSync(join(company, repository, 'app.yaml')) ? { status: 200, body: readFileSync(join(company, repository, 'app.yaml')) } : { status: 404, body: '' }
     if (what !== 'tar.gz' || !existsSync(join(company, repository))) return { status: 404, body: `${file} is not here` }
     const work = mkdtempSync(join(tmpdir(), 'pave-company-'))

@@ -18,6 +18,10 @@ test("Owen's laptop", { skip: !!process.env.PAVE_FILE && 'needs the code' }, asy
     void import('node:child_process').then(({ execFile }) => execFile(process.execPath, [join(folder, 'old/command/main.ts'), 'doctor'], { env }, (_error, out) => done(out)))
   })
   assert.match(await doctor(), /soon {2}pave +v1\.0\.0 is 2 versions old[\s\S]+pave: Take v1\.2\.0:\n {2}(curl|Invoke-WebRequest) \S*/)
+  // The first version was built before it had a name. The tags know its commit.
+  writeFileSync(join(folder, 'old/command/version.txt'), '')
+  writeFileSync(join(folder, 'old/command/commit.txt'), 'b'.repeat(40))
+  assert.match(await doctor(), /soon {2}pave +v1\.1\.0 is one version old/)
   it.gitHub = false
   assert.match(await doctor(), /GitHub: GitHub does not answer\. It is not you\./)
 })
@@ -57,5 +61,6 @@ test('One part of Pave stands still', async t => {
 })
 
 test('Versions are read from the tags of GitHub', () => {
-  assert.deepEqual(versionsIn('00 refs/heads/main\n00 refs/tags/v1.9.0\n00 refs/tags/v1.10.0\n00 refs/tags/v1.10.0^{}\n00 refs/tags/tables-3\n'), ['v1.10.0', 'v1.9.0'])
+  const [a, b, c] = ['a', 'b', 'c'].map(letter => letter.repeat(40))
+  assert.deepEqual(versionsIn(`003d${a} refs/heads/main\n003d${a} refs/tags/v1.9.0\n003d${b} refs/tags/v1.10.0\n003d${c} refs/tags/v1.10.0^{}\n003d${a} refs/tags/tables-3\n`), [{ version: 'v1.10.0', commit: c }, { version: 'v1.9.0', commit: a }])
 })
