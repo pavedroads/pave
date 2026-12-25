@@ -34,8 +34,8 @@ test('The image registry is down', async t => {
 It is not you. Platform is on it: INC-212
 Done: repository, owner, pipeline
 Not yet: the first version
-Run the same command again. It carries on.
-More: https://pavedroads.dev/no/our-turn/`)
+Run the same command again. It carries on.`)
+  assert.equal(ran.page, 'https://pavedroads.github.io/handbook/no/our-turn/')
 })
 
 test('Every command has a line, an example that reads well, and its own help', async t => {

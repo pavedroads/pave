@@ -15,7 +15,7 @@ Pave runs in the platform cluster. The engine is OpenRiti v1.4.0-m.4. On 25 Dece
 The whole command:
 - you: `login whoami doctor why`, `pave todo`
 - app: `create add run check list status logs open start pause resume move retire`
-- team: `create add move remove status open retire`
+- team: `create add move remove away status open retire`
 - release: `promote status list rollback`
 - to ask: `partner request` (app or agent), `exception request` (for SEC-04 also the finding), `access request`; to answer: `approve`, `refuse`
 - `secret set list`, `agent list pause resume`

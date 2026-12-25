@@ -6,7 +6,8 @@ import { join, resolve } from 'node:path'
 import type { TestContext } from 'node:test'
 import { StandIn } from './stand-in.ts'
 
-export type Ran = { exit: number, out: string, err: string }
+/** `page` is what stands behind "More:" at the end of a no. `err` is the rest. */
+export type Ran = { exit: number, out: string, err: string, page?: string }
 // PAVE_FILE=dist/pave-linux-x64 runs the same tests with the one file that people install.
 const [program, first] = process.env.PAVE_FILE ? [resolve(process.env.PAVE_FILE), []] : [process.execPath, [join(import.meta.dirname, '..', 'main.ts')]]
 
@@ -30,12 +31,16 @@ export async function platform(t: TestContext) {
     const words = [...typed.matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2])
     return spawn(program, [...first, ...words], { cwd, env: { ...env, ...more } as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'pipe'] })
   }
-  const pave = (typed: string, more: More = {}): Promise<Ran> => new Promise(done => {
+  const pave = (typed: string, more: More = {}): Promise<Ran> => new Promise((done, failed) => {
     const child = begin(typed, more)
     let out = '', err = ''
     child.stdout.on('data', part => { out += part })
     child.stderr.on('data', part => { err += part })
-    child.on('close', code => done({ exit: code ?? 1, out: out.trimEnd(), err: err.trimEnd() }))
+    child.on('close', code => {
+      const [, said, page] = /^([\s\S]*?)\n?More: (\S+)$/.exec(err.trimEnd()) ?? [undefined, err.trimEnd()]
+      if (said && code && code !== 10 && !page?.startsWith('https://')) failed(new Error(`Every no names a page, and this one does not: pave ${typed}\n${err}`))
+      done({ exit: code ?? 1, out: out.trimEnd(), err: said, page })
+    })
     child.stdin.on('error', () => {})
     child.stdin.end(more.input)
   })

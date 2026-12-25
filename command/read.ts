@@ -1,6 +1,6 @@
 // Reads what somebody typed, and says what they probably meant when a word is wrong.
 import { commands, everyFlag, nouns, type Command, type Flag } from './commands.ts'
-import { yours } from './ends.ts'
+import { no, yours } from './ends.ts'
 
 export type Typed = {
   command?: Command
@@ -44,7 +44,7 @@ export function meant(word: string, known: string[]): string | undefined {
 
 const notAWord = (word: string, known: string[], page: string, better?: string) => {
   const hint = better ?? meant(word, known)
-  return yours(`${word} is not a word here.${hint ? ` Did you mean ${hint}?` : ''}`, hint ? undefined : `See what there is: ${page}`)
+  return yours(`${word} is not a word here.${hint ? ` Did you mean ${hint}?` : ''}`, hint ? undefined : `See what there is: ${page}`, no('not-a-word'))
 }
 
 /** Which command is it? A noun and a verb, or one of the few words about yourself. */
@@ -98,14 +98,14 @@ export function read(typed: string[]): Typed & { topic?: string } {
     const flag = known.find(f => f.name === name)
     if (!flag) {
       const hint = meant(name, known.map(f => f.name))
-      throw yours(`--${name} is not a flag of pave ${command.words}.${hint ? ` Did you mean --${hint}?` : ''}`, hint ? undefined : `See its flags: pave ${command.words} --help`)
+      throw yours(`--${name} is not a flag of pave ${command.words}.${hint ? ` Did you mean --${hint}?` : ''}`, hint ? undefined : `See its flags: pave ${command.words} --help`, no('not-a-word'))
     }
     if (flag.value && !value) throw yours(`--${flag.name} needs a value: --${flag.name} ${flag.words?.[0] ?? flag.value}`)
     if (!flag.value && value !== undefined) throw yours(`--${flag.name} takes no value.`)
     if (flag.words && !flag.words.includes(value!)) {
-      if (flag.name === 'type') throw yours(`${value} is not a type.`, 'Does a message start it? Use worker. The clock? Use job.\nAnother program? Use api. A person in a browser? Use web.')
+      if (flag.name === 'type') throw yours(`${value} is not a type.`, 'Does a message start it? Use worker. The clock? Use job.\nAnother program? Use api. A person in a browser? Use web.', no('not-a-word'))
       const hint = meant(value!, [...flag.words])
-      throw yours(`--${flag.name}: ${value} does not exist.${hint ? ` Did you mean ${hint}?` : ''}`, `Use ${flag.words.join(', ')}.`)
+      throw yours(`--${flag.name}: ${value} does not exist.${hint ? ` Did you mean ${hint}?` : ''}`, `Use ${flag.words.join(', ')}.`, no('not-a-word'))
     }
     flags[flag.name] = value ?? 'yes'
   }

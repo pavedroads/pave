@@ -26,6 +26,9 @@ export type RunRecord = {
 const seconds = Number(process.env.PAVE_LOOK_EVERY ?? 2)
 const endOf: Partial<Record<RunRecord['state'], Exit>> = { refused: 6, 'taken-back': 6, 'gone-back': 6, failed: 9 }
 
+/** Everything that was written down along the way, such as the version and the address, in one place. */
+export const facts = (record: RunRecord): RunRecord => ({ ...Object.assign({}, ...record.entries.map(entry => entry.data)), ...record })
+
 /** What Pave wrote about one step, as a line. */
 export const step = (entry: RunRecord['entries'][number]): string => entry.data?.says ?? entry.what
 

@@ -25,6 +25,8 @@ export const pounds = (n: number) => `£${Number.isInteger(n) ? n.toLocaleString
 
 /** checkout is Checkout. */
 export const title = (name: string) => name.charAt(0).toUpperCase() + name.slice(1)
+/** leila-haddad is Leila Haddad. */
+export const person = (account: string) => account.split('-').map(title).join(' ')
 
 /** "a", "a and b", "a, b and c" */
 export const list = (names: readonly string[], word = 'and') => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${word} ${names[names.length - 1]}`
@@ -41,17 +43,18 @@ export function took(ms: number): string {
 /** 00:09, 04:58, since somebody asked */
 export const sinceStart = (ms: number) => [Math.floor(ms / 60_000), Math.floor(ms / 1000) % 60].map(n => String(Math.max(0, n)).padStart(2, '0')).join(':')
 
-/** 14:05, in the time of this computer */
-export const clock = (at: string | number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+/** All of us read the time of London, here and on our pages. */
+const london = { timeZone: 'Europe/London' }
+/** 14:05 */
+export const clock = (at: string | number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...london })
 
 /** today, yesterday, or 4 March, with the year when it is another one */
 export function day(at: string | number, now = Date.now()): string {
-  const midnight = (n: string | number) => new Date(n).setHours(0, 0, 0, 0)
-  const days = Math.round((midnight(now) - midnight(at)) / 86_400_000)
+  const date = (n: string | number) => new Date(n).toLocaleDateString('sv-SE', london) // 2027-03-04
+  const days = (Date.parse(date(now)) - Date.parse(date(at))) / 86_400_000
   if (days === 0) return 'today'
   if (days === 1) return 'yesterday'
-  const other = new Date(at).getFullYear() !== new Date(now).getFullYear()
-  return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(other ? { year: 'numeric' } : {}) })
+  return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(date(at).slice(0, 4) !== date(now).slice(0, 4) ? { year: 'numeric' } : {}), ...london })
 }
 
 /** 14:05 today, 03:12 yesterday, 16:30 on 6 September */

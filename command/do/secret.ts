@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { appName } from '../app-file.ts'
 import { places, type Input, type Output } from '../commands.ts'
-import { ours, yours } from '../ends.ts'
+import { no, ours, yours } from '../ends.ts'
 import { get } from '../pave.ts'
 import { hidden, need } from '../questions.ts'
 import { meant } from '../read.ts'
@@ -16,7 +16,7 @@ type Secrets = { secrets: { component: string, name: string, places?: Record<str
 
 /** The public key of a place. It is built into the command, so nobody on the way can put in another one. */
 function keyOf(place: string): string {
-  const file = join(process.env.PAVE_LETTERS ?? join(import.meta.dirname, 'letters'), `${place}.pub`)
+  const file = join(process.env.PAVE_LETTERS ?? join(import.meta.dirname, '../letters'), `${place}.pub`)
   if (!existsSync(file)) throw ours(`This version of pave has no key for ${place} yet, so it can't seal a value for it.`, 'Take the newest version: pave doctor tells you how.')
   return readFileSync(file, 'utf8')
 }
@@ -30,17 +30,17 @@ export async function set(input: Input): Promise<Output> {
   const names = [...new Set(secrets.map(s => s.name))], who = secrets.filter(s => s.name === name).map(s => s.component)
   if (!who.length) {
     const near = names.find(known => known.toLowerCase() === name.toLowerCase()) ?? names.find(known => known.endsWith(name.slice(name.lastIndexOf('_')))) ?? meant(name.toLowerCase(), names.map(known => known.toLowerCase()))?.toUpperCase()
-    throw yours(`${app} has no secret called ${name}.${near ? ` Did you mean ${near}?` : ''}`, near ? undefined : names.length ? `It has ${listed(names)}.` : `Write the name into app.yaml first, under secrets of the component that needs it, and merge it.`)
+    throw yours(`${app} has no secret called ${name}.${near ? ` Did you mean ${near}?` : ''}`, near ? undefined : names.length ? `It has ${listed(names)}.` : `Write the name into app.yaml first, under secrets of the component that needs it, and merge it.`, no('not-found'))
   }
   const component = input.flags.component ?? (who.length === 1 ? who[0] : undefined)
-  if (!component || !who.includes(component)) throw yours(component ? `${component} has no secret called ${name}.` : `${listed(who)} both list ${name}.`, `Say which one: --component ${who.join(' or --component ')}`)
+  if (!component || !who.includes(component)) throw yours(component ? `${component} has no secret called ${name}.` : `${listed(who)} both list ${name}.`, `Say which one: --component ${who.join(' or --component ')}`, no('not-found'))
 
-  const body = { app, component, name, environment, reason: input.flags.reason }
-  if (input.plan) return planned('/v1/secrets', body)
-  const key = keyOf(environment)
+  const body = { app, component, name, environment, reason: input.flags.reason }, key = keyOf(environment), place = { environment, app, component, name }
+  // Nobody has to type a value to see a plan. An invented one is sealed in its place.
+  if (input.plan) return planned('/v1/secrets', { ...body, sealed: seal('only a plan', key, place) }, step => !/\bseal\b/.test(step))
   const value = await hidden(`Value of ${name} for ${environment}, you will not see it:`)
   if (!value) throw yours('That was empty. Nothing was changed.')
-  const sealed = seal(value, key, { environment, app, component, name })
+  const sealed = seal(value, key, place)
   if (environment === 'production') input.say(`Whoever says yes sees these 16 letters too. Compare them: ${digestOf(sealed).slice(7, 23)}`)
   return asked(input, '/v1/secrets', { ...body, sealed }, {
     again: `pave secret list ${app}`,

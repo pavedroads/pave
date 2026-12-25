@@ -1,8 +1,9 @@
 // The commands about yourself.
 import { issuer } from '../address.ts'
 import type { Input, Output } from '../commands.ts'
+import { step, type RunRecord } from '../follow.ts'
 import { get } from '../pave.ts'
-import { clock, columns, day, dim, list, pounds, title } from '../say.ts'
+import { clock, columns, day, dim, list, person, pounds, sinceStart, title } from '../say.ts'
 import { remember } from '../seen.ts'
 import * as signIn from '../sign-in.ts'
 
@@ -54,9 +55,28 @@ type Reason = {
   cost?: number, team?: string, backup?: { every: string, tested?: string }, used?: string, records: string[]
 }
 export async function why({ args, flags }: Input): Promise<Output> {
+  if (/^(R|P|E|INC)-\d+$/i.test(args.thing ?? '')) return record(args.thing!.toUpperCase())
   const place = flags.env ? `&environment=${flags.env}` : ''
   const said = await get<{ parts: Reason[] }>(`/v1/records?about=${encodeURIComponent(args.thing!)}${place}`)
   return { body: said, lines: said.parts.flatMap((part, k) => [...(k ? [''] : []), ...reason(part)]) }
+}
+
+/** One run record, from the ask to its end. */
+async function record(number: string): Promise<Output> {
+  const it = await get<RunRecord>(`/v1/records/${number}`), start = Date.parse(it.asked.at)
+  const ends = { open: `waits for ${it.waitsFor ?? 'its next step'}`, done: 'done', refused: 'refused', 'taken-back': 'taken back', failed: 'failed', 'gone-back': 'went back' }
+  return {
+    body: it,
+    lines: [
+      `${title(it.ask)} ${number}${it.app ? `, ${it.app}` : ''}: ${ends[it.state]}`, '',
+      ...columns([
+        ...(it.reason ? [['Why', it.reason]] : []),
+        ['Asked', `${person(it.asked.person)}, ${day(it.asked.at)} ${clock(it.asked.at)}`],
+        ...(it.agreed ?? []).map(yes => ['Agreed', `${person(yes.person)}, ${day(yes.at)} ${clock(yes.at)}${yes.note ? `, ${yes.note}` : ''}`]),
+      ]), '',
+      ...it.entries.filter(entry => entry.what !== 'asked').map(entry => `${sinceStart(Date.parse(entry.at) - start)} ${step(entry)}`),
+    ],
+  }
 }
 
 function reason(r: Reason): string[] {

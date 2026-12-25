@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parse } from 'yaml'
-import { yours } from './ends.ts'
+import { no, yours } from './ends.ts'
 
 export type Component = {
   type: string, schedule?: string, calls?: string[], uses?: string[], settings?: Record<string, string>, secrets?: string[]
@@ -24,7 +24,7 @@ export const readApp = (text: string): App => parse(text, { schema: 'failsafe', 
 
 export function appHere(): { folder: string, file: string, text: string, app: App } {
   const folder = appFolder()
-  if (!folder) throw yours('There is no app.yaml in this folder.', 'Go into the folder of your app first, or begin one: pave app create')
+  if (!folder) throw yours('There is no app.yaml in this folder.', 'Go into the folder of your app first, or begin one: pave app create', no('not-found'))
   const file = join(folder, 'app.yaml'), text = readFileSync(file, 'utf8')
   let app: App | undefined
   try { app = readApp(text) } catch { /* said below */ }

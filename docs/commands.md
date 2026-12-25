@@ -370,18 +370,32 @@ pave team move owen-price --team settlement
 
 ### pave team remove
 
-A person out of the team. For engineers and approvers.
+Somebody leaves us for good. Their account goes too, and every door is closed within five minutes. To another team they go with pave team move. For engineers and approvers.
 
 ```sh
 pave team remove owen-price
-pave team remove owen-price --leaves
 ```
 
 | | |
 |---|---|
 | `person` | their name on GitHub |
 | `--team TEAM` | Needed only when you are in several teams |
-| `--leaves` | they leave us for good: their account goes too |
+
+### pave team away
+
+Somebody is away, or back again. Every door is closed while they are away, and their place in the team is kept. Everybody can say it for themselves. For somebody else a second person has to agree.
+
+```sh
+pave team away --until 2027-01-04
+pave team away --back
+```
+
+| | |
+|---|---|
+| `person` | their name on GitHub. Without it: you |
+| `--until DAY` | the first day back, such as 2027-01-04 |
+| `--back` | here again |
+| `--team TEAM` | Needed only when you are in several teams |
 
 ### pave team status
 

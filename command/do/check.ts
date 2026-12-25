@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { checkChange, checkFile, companyOnMain, Unreadable } from '@pavedroads/specs'
+import { pageAt } from '../address.ts'
 import { appHere, readApp } from '../app-file.ts'
 import { changes } from '../changes.ts'
 import type { Input, Output } from '../commands.ts'
@@ -21,7 +22,7 @@ export function compared({ folder, text, app }: ReturnType<typeof appHere>, main
   return {
     body: { ok: ok && !wrong.length, problems: wrong, notes: mine(notes), changes: will, comparedWithMain: !!main },
     lines: [
-      ...wrong.flatMap(p => [red(`${p.file} line ${p.line}: ${firstSentence(p.message)[0]}`), ...firstSentence(p.message)[1], ...(p.about ? [p.about] : []), ...(p.page ? [dim(`More: ${p.page}`)] : [])]),
+      ...wrong.flatMap(p => [red(`${p.file} line ${p.line}: ${firstSentence(p.message)[0]}`), ...firstSentence(p.message)[1], ...(p.about ? [p.about] : []), ...(p.page ? [dim(`More: ${pageAt(p.page)}`)] : [])]),
       ...(wrong.length ? ['Nothing was changed.'] : [`${green('No rule says no.')} The pull request runs the same check.`]),
       ...mine(notes).map(note => `${yellow('note')} app.yaml line ${note.line}: ${note.message}`),
       ...(will.length ? ['', main?.[own] ? 'What will change, compared with main:' : 'What this app will have:', ...will] : main && !wrong.length ? ['Nothing changes, compared with main.'] : []),

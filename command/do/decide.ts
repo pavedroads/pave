@@ -5,11 +5,12 @@ import type { Input, Output } from '../commands.ts'
 import { yours } from '../ends.ts'
 import { change, type Accepted } from '../pave.ts'
 import { need } from '../questions.ts'
+import { clock, person } from '../say.ts'
 import { asked, show } from './app.ts'
 
 const recordForm = /^(R|P|E|INC)-[1-9]\d*$/
 
-const sent = (to: string) => (said: Accepted) => [`Sent to ${said.owner ?? to} as ${said.record}.${said.usually ? ` ${said.usually}` : ''}`]
+const sent = (to: string) => (said: Accepted) => [`Sent to ${to} as ${said.record}.`]
 
 export async function partner(input: Input): Promise<Output> {
   const partner = input.args.partner
@@ -42,7 +43,7 @@ export async function access(input: Input): Promise<Output> {
   return asked(input, '/v1/access', { app, environment: input.flags.env ?? 'production', minutes, reason }, {
     again: 'pave todo',
     done: record => [
-      `${record.agreed?.at(-1)?.person ?? 'Somebody'} agreed.${record.until ? ` Open until ${new Date(record.until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.` : ''}`,
+      `${record.agreed?.length ? person(record.agreed.at(-1)!.person) : 'Somebody'} agreed.${record.until ? ` Open until ${clock(record.until)}.` : ''}`,
       ...(record.address ? [record.address] : []),
       'Every command is recorded, and the database password is changed when it closes.',
     ],

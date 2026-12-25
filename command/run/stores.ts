@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { App } from '../app-file.ts'
-import { yours } from '../ends.ts'
+import { no, onLaptop, yours } from '../ends.ts'
 import { consumer, speaks, stream } from './nats.ts'
 
 export type Store = { name: string, type: string, container: string, url: string, fresh: boolean }
@@ -54,7 +54,7 @@ export const containerOf = (app: string, name: string) => `pave-${app}-${name}`
 
 export function needsDocker(): void {
   const { error, status } = docker('version', '--format', '{{.Server.Version}}')
-  if (error || status !== 0) throw yours(error ? 'This app keeps data, and there is no Docker on this laptop.' : 'This app keeps data, and Docker does not run.', error ? 'Get it: https://docs.docker.com/get-started/get-docker/' : 'Start Docker, then type pave app run again.')
+  if (error || status !== 0) throw onLaptop(error ? 'This app keeps data, and there is no Docker on this laptop.' : 'This app keeps data, and Docker does not run.', error ? 'Get it: https://docs.docker.com/get-started/get-docker/' : 'Start Docker, then type pave app run again.')
 }
 
 /** Our image, or the same bytes from its maker. The first time this takes a minute. */
@@ -63,7 +63,7 @@ async function imageFor(type: string, say: (line: string) => void): Promise<stri
   if (here) return here
   say(`Fetching the image for ${type === 'files' ? 'files' : `a ${type}`}, only this once.`)
   for (const image of images[type]) if (await new Promise(done => spawn('docker', ['pull', '--quiet', image], { stdio: 'ignore' }).on('close', code => done(code === 0)).on('error', () => done(false)))) return image
-  throw yours(`We could not fetch the image for ${type}.`, 'Is this laptop online? Then type pave app run again.')
+  throw onLaptop(`We could not fetch the image for ${type}.`, 'Is this laptop online? Then type pave app run again.')
 }
 
 /** Starts one store. What an earlier run left behind goes first, unless that run still lives. */
@@ -72,7 +72,7 @@ export async function start(app: App, name: string, say: (line: string) => void)
   const word = randomBytes(18).toString('base64url')
   const image = await imageFor(type, say)
   const pid = Number(docker('inspect', '--format', '{{index .Config.Labels "dev.pavedroads.pid"}}', container).stdout.trim())
-  if (pid && lives(pid)) throw yours(`${app.name} runs already in another terminal of this laptop.`, 'Stop it there with Ctrl+C.')
+  if (pid && lives(pid)) throw yours(`${app.name} runs already in another terminal of this laptop.`, 'Stop it there with Ctrl+C.', no('already-under-way'))
   docker('rm', '--force', container)
   const fresh = docker('volume', 'inspect', volume).status !== 0
   const ran = spawnSync('docker', [
@@ -82,7 +82,7 @@ export async function start(app: App, name: string, say: (line: string) => void)
     '--publish', `127.0.0.1::${how.port}`, '--volume', `${volume}:${how.data}`, '--env', 'WORD', '--env', `USERS=${users(app, name).join(' ')}`,
     ...how.args.map(arg => arg === 'IMAGE' ? image : arg),
   ], { encoding: 'utf8', env: { ...process.env, WORD: word } })
-  if (ran.status !== 0) throw yours(`Docker could not start ${name}: ${ran.stderr.trim().split('\n').at(-1)}`)
+  if (ran.status !== 0) throw onLaptop(`Docker could not start ${name}: ${ran.stderr.trim().split('\n').at(-1)}`)
   const at = docker('port', container, `${how.port}/tcp`).stdout.trim().split('\n')[0]
   const store = { name, type, container: ran.stdout.trim(), url: how.url(at, word), fresh }
   await ready(store, at)
@@ -97,11 +97,11 @@ async function ready(store: Store, at: string): Promise<void> {
     files: () => fetch(`http://${at}/healthz`, { signal: AbortSignal.timeout(1000) }).then(answer => answer.ok, () => false),
   }
   for (let tries = 0; tries < 120; tries++) {
-    if (docker('inspect', '--format', '{{.State.Running}}', store.container).stdout.trim() !== 'true') throw yours(`${store.name} stopped right after its start.`, `Begin with new data: pave app run --fresh`)
+    if (docker('inspect', '--format', '{{.State.Running}}', store.container).stdout.trim() !== 'true') throw onLaptop(`${store.name} stopped right after its start.`, `Begin with new data: pave app run --fresh`)
     if (await answers[store.type]()) return
     await new Promise(done => setTimeout(done, 250))
   }
-  throw yours(`${store.name} did not start within 30 seconds.`, 'Is this laptop very busy? Try again, or begin with new data: pave app run --fresh')
+  throw onLaptop(`${store.name} did not start within 30 seconds.`, 'Is this laptop very busy? Try again, or begin with new data: pave app run --fresh')
 }
 
 /** As in our clusters, each component has a login of its own for a topic, and the place of a worker in the topic is called like its login. */
@@ -127,7 +127,7 @@ export function testData(folder: string, store: Store): boolean {
   const psql = (input: string) => spawnSync('docker', ['exec', '--interactive', '--env', 'PGPASSWORD', store.container, 'psql', '--host', '127.0.0.1', '--username', username, '--dbname', 'app', '--quiet', '--tuples-only', '--no-align', '--set', 'ON_ERROR_STOP=1', '--single-transaction'], { input, encoding: 'utf8', env: { ...process.env, PGPASSWORD: password } })
   if (psql("SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = 'app'").stdout.trim() === 'has test data') return false
   const { status, stderr } = psql(`${readFileSync(file, 'utf8')}\n;COMMENT ON DATABASE app IS 'has test data';`)
-  if (status !== 0) throw yours(`tables/test-data.sql does not fit the tables: ${stderr.trim().split('\n')[0]}`, 'Mend it, then: pave app run --fresh')
+  if (status !== 0) throw onLaptop(`tables/test-data.sql does not fit the tables: ${stderr.trim().split('\n')[0]}`, 'Mend it, then: pave app run --fresh')
   return true
 }
 

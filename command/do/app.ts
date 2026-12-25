@@ -4,8 +4,8 @@ import { existsSync } from 'node:fs'
 import { addressOf, appAddress, github } from '../address.ts'
 import { appName } from '../app-file.ts'
 import type { Input, Output } from '../commands.ts'
-import { End, yours } from '../ends.ts'
-import { acceptedLines, follow, type RunRecord } from '../follow.ts'
+import { End, no, yours } from '../ends.ts'
+import { acceptedLines, facts, follow, type RunRecord } from '../follow.ts'
 import { change, get, type Accepted } from '../pave.ts'
 import { line, need, yes } from '../questions.ts'
 import { bold, clock, columns, day, dim, green, pounds, red, title, took, yellow } from '../say.ts'
@@ -16,9 +16,9 @@ import { whichType } from './add.ts'
 type Plan = { would: string[] }
 
 /** What would happen, for --plan. */
-export async function planned(path: string, body: object): Promise<Output> {
-  const { body: plan } = await change<Plan>(path, body, { plan: true })
-  return { body: plan, lines: [...plan.would.map(step => `+ ${step}`), 'Nothing was changed.'] }
+export async function planned(path: string, body: object, matters = (_step: string) => true): Promise<Output> {
+  const { body: { would } } = await change<Plan>(path, body, { plan: true }), steps = would.filter(matters)
+  return { body: { would: steps }, lines: [...steps.map(step => `+ ${step}`), 'Nothing was changed.'] }
 }
 
 /** Asks, and with --wait stays until it is over. */
@@ -29,7 +29,7 @@ export async function asked(input: Input, path: string, body: object, words: { a
   for (const text of words.now?.(said) ?? []) input.say(text)
   if (!input.wait && !words.wait) return ready ? { body: said, lines: words.now ? [] : ['Done.'] } : { body: said, lines: acceptedLines(said, words.again), exit: 10 }
   const record = await follow(said, input.say)
-  return { body: record, lines: words.done(record) }
+  return { body: record, lines: words.done(facts(record)) }
 }
 
 /** The team of the person, when there is only one. */
@@ -69,7 +69,7 @@ export async function create(input: Input): Promise<Output> {
     copied ||= /repository ready/.test(text) && copy(name)
     say(copied && /repository ready/.test(text) ? `${text}, and copied to ./${name}` : text)
   })
-  const address = record.address ?? appAddress(name, 'development')
+  const address = facts(record).address ?? said.address ?? appAddress(name, 'development')
   const ended = record.entries.at(-1), asked = Date.parse(record.asked.at)
   return {
     body: record,
@@ -160,7 +160,7 @@ export function show(address: string): Output {
 /** payouts/payout-file is one part of payouts. */
 function parted(typed: string | undefined, forExample: string): { app: string, component?: string } {
   const [name, component, more] = (typed ?? appName(undefined, forExample)).split('/')
-  if (!name || more !== undefined) throw yours(`${typed} is no app and no part of one.`, `For example: ${forExample}`)
+  if (!name || more !== undefined) throw yours(`${typed} is no app and no part of one.`, `For example: ${forExample}`, no('not-found'))
   return { app: name, ...(component ? { component } : {}) }
 }
 

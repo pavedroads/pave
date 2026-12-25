@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { addBlock, appHere } from '../app-file.ts'
 import { inWords, nextInWords } from '../clock.ts'
 import type { Input, Output } from '../commands.ts'
-import { yours } from '../ends.ts'
+import { no, yours } from '../ends.ts'
 import { choose, line, need } from '../questions.ts'
 import { list } from '../say.ts'
 
@@ -23,8 +23,8 @@ export async function add(input: Input): Promise<Output> {
   const type = await whichType(input)
   const name = input.args.name ?? (input.asks ? await line('What is its name?') : undefined)
   if (!name) throw yours('What is its name?', 'For example: pave app add db --type database')
-  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name) || name.length > 20) throw yours(`${name}: use lower case, digits and hyphens, at most 20.`, undefined, { page: 'https://pavedroads.dev/no/name-does-not-fit/' })
-  if (app.components?.[name] || app.resources?.[name]) throw yours(`${name} stands in app.yaml already.`, 'Take another name, or change it there.')
+  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name) || name.length > 20) throw yours(`${name}: use lower case, digits and hyphens, at most 20.`, undefined, no('name-does-not-fit'))
+  if (app.components?.[name] || app.resources?.[name]) throw yours(`${name} stands in app.yaml already.`, 'Take another name, or change it there.', no('name-is-taken'))
 
   const said: string[] = [], part = [...kept, 'topic'].includes(type) ? 'resources' : 'components'
   const block = [`${name}:`, `  type: ${type}`]
