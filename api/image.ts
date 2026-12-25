@@ -2,7 +2,7 @@
 import { request as httpRequest } from 'node:http'
 import { parse } from 'yaml'
 import { placeOf } from '../cells/cells.ts'
-import { bring } from './changes.ts'
+import { bring, close } from './changes.ts'
 import { cellOf, cellText } from './cell.ts'
 import { Silent } from './github.ts'
 import { runsHere } from './maps.ts'
@@ -10,7 +10,7 @@ import type { Take } from './news.ts'
 import { cellPath, type Pave } from './pave.ts'
 import { BUILD_RECORD, PARTS_LIST, READY, besideImage, workflow } from './proofs.ts'
 import { called } from './rights.ts'
-import { saidOf } from './porthos.ts'
+import { notSigned, saidOf } from './porthos.ts'
 import { End, type Handler, type Job, type Turn } from './steps.ts'
 
 const MINUTE = 60_000
@@ -77,7 +77,9 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
   /** Another image of this app came after this one. Pave never puts an older one over a newer one. */
   const older = async (job: Job): Promise<void> => {
     const [newer] = await pave.records.sql<{ record: string }[]>`select record from records where ask = 'image' and app = ${job.row.app} and asked_at > ${job.row.asked_at} and record <> ${job.record} order by asked_at limit 1`
-    if (newer) throw new End('taken-back', `A newer build came: ${newer.record}`, { newer: newer.record })
+    if (!newer) return
+    await close(pave.github, job.record, 'deployments', `a newer build came, and ${newer.record} goes on`)
+    throw new End('taken-back', `A newer build came: ${newer.record}`, { newer: newer.record })
   }
 
   const proofs: Handler = async job => {
@@ -136,7 +138,11 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
     // A no is an answer too, and so is "I could not look". The clocks of GitHub and ours may differ by a moment.
     const asked = Date.parse(job.results.look.at ?? new Date(Date.now()).toISOString()), said = await saidOf(pave, job.row.app!, job.input.image, asked - MINUTE)
     if (said?.answer === 'holds') { job.say('porthos', 'holds', {}); return { done: { holds: true } } }
-    if (said?.answer !== 'not-looked' && Date.now() - asked < 30 * MINUTE) return { wait: 15, for: 'Porthos' }
+    if (Date.now() - asked < 30 * MINUTE) {
+      const sent: number = job.kept?.sent ?? asked
+      if (notSigned(said) && Date.now() - sent > 5 * MINUTE) { await askPorthos(pave, job); return { wait: 15, for: 'Porthos, which looks once more', keep: { sent: Date.now() } } }
+      if (notSigned(said) || said?.answer !== 'not-looked') return { wait: 15, for: 'Porthos', keep: { sent } }
+    }
     job.say('pave', 'waits', { for: `Porthos ${said ? 'could not look' : 'does not answer'}. Two people may sign in its place, one of them from Security` })
     return { done: { silent: true } }
   }

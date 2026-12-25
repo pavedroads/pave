@@ -1,6 +1,7 @@
 // What happened to an ask, in words. The command, the portal and `pave why` show this sentence, so nobody reads a word of ours such as `name-is-yours`.
 // It is written together with the entry, as the contract of `specs` shows it (data.says), and never changed afterwards.
 import { called } from './rights.ts'
+import { TASK_SAYS } from './tasks-say.ts'
 
 type Data = Record<string, any>
 type Say = (data: Data, who: string) => string | undefined
@@ -19,6 +20,7 @@ const CALLS: Record<string, (data: Data) => string> = {
 }
 
 export const SAYS: Record<string, Say> = {
+  ...TASK_SAYS,
   // a new app
   'name-is-yours': () => 'the name is yours',
   'repository-ready': ({ repository }) => `repository ready: ${repository}`,

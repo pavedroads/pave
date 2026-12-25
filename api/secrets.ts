@@ -16,7 +16,8 @@ export const numberOf = (seal: string): string => seal.slice(7, 23)
 /** Every secret that app.yaml lists, with its components. */
 export const listed = (file: AppFile): { component: string; name: string }[] => Object.entries(file.components).flatMap(([component, part]) => (part.secrets ?? []).map(name => ({ component, name })))
 
-export function readSecret(app: string, file: AppFile, body: any): Secret {
+/** `plan`: nothing is sealed yet, because nobody typed a value yet. */
+export function readSecret(app: string, file: AppFile, body: any, plan = false): Secret {
   const { component, name, environment, sealed } = body ?? {}, all = listed(file)
   if ('value' in (body ?? {})) throw wrong('Never send the value. The command seals it on your laptop: pave secret set', '/no/looks-like-a-secret/')
   if (!all.some(one => one.name === name)) {
@@ -26,6 +27,7 @@ export function readSecret(app: string, file: AppFile, body: any): Secret {
   const parts = all.filter(one => one.name === name).map(one => one.component)
   if (!parts.includes(component)) throw wrong(`${name} belongs to ${list(parts)}, not to ${component}`, '/no/not-found/')
   if (!['development', 'staging', 'production'].includes(environment)) throw wrong('Say where: development, staging or production')
+  if (plan && sealed === undefined) return { component, name, environment, sealed: '' }
   // 32 bytes of a fresh public key, 12 to begin with, 16 to check it, and at least one letter between them.
   if (typeof sealed !== 'string' || !/^[A-Za-z0-9_-]{82,90000}$/.test(sealed)) throw wrong('This is not a sealed value. Update the command, then try again: pave secret set')
   return { component, name, environment, sealed }

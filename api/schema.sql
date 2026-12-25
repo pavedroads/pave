@@ -117,3 +117,6 @@ grant select, insert on entries to app;
 grant select, insert, update on records, steps, keys, seen, letters, looks, look_words to app;
 grant delete on look_words to app;
 grant usage on sequence seq_r, seq_p, seq_e, seq_inc to app;
+
+-- When a second factor was asked for matters for a moment. The program itself may take nothing out, so it happens here, at each start.
+delete from seen where source like 'asked:%' and at < now() - interval '1 day';

@@ -53,7 +53,7 @@ export class Records {
       const record = open?.record ?? await this.number(sql, ask.prefix ?? 'R')
       if (!open) {
         await sql`insert into records ${sql({ record, ask: ask.ask, app: ask.app ?? null, team: ask.team ?? null, person: ask.person, reason: ask.reason ?? null })}`
-        await this.add(sql, record, ask.person, 'asked', ask.what)
+        await this.add(sql, record, ask.person, 'asked', { ...ask.what, ...(ask.reason ? { reason: ask.reason } : {}) })     // the entries say all that the top says, so nobody can change it unseen
         await this.plan(sql, record, typeof ask.steps === 'function' ? ask.steps(record) : ask.steps)
         await ask.also?.(sql, record)
       }

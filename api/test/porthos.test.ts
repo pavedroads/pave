@@ -10,7 +10,7 @@ const issue = (w: World, title: string, labels: string[], said: object, by = BOT
 const flaw = (image: string, more: object = {}) => ({ key: 'CVE-2026-1111 xz', kind: 'flaw', what: null, id: 'CVE-2026-1111', package: 'xz', serious: true, attacked: false, fix: '5.8.2', since: '2026-12-01', lastDay: '2026-12-15', holds: [image], images: { [short(image)]: { version: '5.8.1', in: 'app', holds: true, exception: null }, 'payouts@000000000000': { version: '5.8.1', in: 'app', holds: false, exception: null } }, exceptions: {}, ...more })
 /** What Pave asked of Porthos about one image. The daily round asks about all. */
 const looks = (w: World) => w.github.repo('porthos').events.filter(one => one.payload.app)
-const answered = (w: World, image: string, answer: string) => issue(w, 'What Porthos said last', ['answers'], { [short(image)]: { image, answer, why: null, looked: new Date(Date.now() + 1000).toISOString(), until: null, ready: null } })
+const answered = (w: World, image: string, answer: string, why: string | null = null) => issue(w, 'What Porthos said last', ['answers'], { [short(image)]: { image, answer, why, looked: new Date(Date.now() + 1000).toISOString(), until: null, ready: null } })
 
 async function scene(t: TestContext) {
   const w = await world(t)
@@ -34,6 +34,32 @@ test('Porthos says no: the record says so at once, the team reads the rule and t
   const { porthos, findings, rules } = await read('leila-haddad')
   assert.deepEqual([porthos.ready, porthos.version, findings.list.map((one: any) => [one.rule, one.lastDay, one.owner]), rules.list.find((one: any) => one.rule === 'SEC-04')?.answer], [false, 'v1.0.0', [['SEC-04', '2026-12-15', 'Checkout']], 'open'])
   assert.doesNotMatch(JSON.stringify(await read('ravi-shah')), /CVE|xz/)
+})
+
+test('Each image has its own fix and last day: refunds never reads those of another app', async t => {
+  const { w, program, image, end } = await scene(t), mine = { version: '5.8.1-r0', in: 'app', serious: true, attacked: false, fix: '5.8.1-r1', since: '2026-12-20', lastDay: '2027-01-03', holds: true, exception: null }
+  // At the top stands the image whose day comes first, and here that is one of payouts.
+  issue(w, 'CVE-2026-1111 in xz, in refunds and payouts', ['finding', 'holds'], flaw(image, { fix: '5.4.1-0.2', lastDay: '2026-12-26', images: { [short(image)]: mine, 'refunds@111111111111': { ...mine, fix: '5.8.1-r1', lastDay: '2027-01-09' }, 'payouts@000000000000': { ...mine, fix: '5.4.1-0.2', lastDay: '2026-12-26' } } }))
+  issue(w, 'Porthos could not look for keys everywhere', ['finding'], { ...flaw(image), kind: 'blind', holds: [], images: { 'code/refunds': { ...mine, fix: null, lastDay: null } } })
+  answered(w, image, 'holds')
+  await end()
+  const no = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
+  assert.deepEqual([no.status, no.body.fix, no.body.limit], [422, 'Take xz 5.8.1-r1, then merge', 'Its last day was 2027-01-03'])
+  const { findings } = (await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refunds/security')).body
+  assert.deepEqual(findings.list.map((one: any) => [one.lastDay, one.fix]), [['2027-01-03', 'xz 5.8.1-r1']])
+})
+
+test('Porthos looked and could not sign: Pave asks once more after five minutes, and nobody has to stand in', async t => {
+  const { w, image, entries, end } = await scene(t), real = Date.now
+  answered(w, image, 'not-looked', 'not-signed')
+  await new Promise(done => setTimeout(done, 400))
+  assert.deepEqual([looks(w).length, (await entries()).at(-1)], [1, 'asked-porthos'])
+  t.after(() => { Date.now = real })
+  Date.now = () => real() + 6 * 60_000
+  await w.until('it asked again', () => looks(w).length === 2)
+  w.porthos()
+  await end()
+  assert.deepEqual([looks(w).length, (await entries()).slice(-2)], [2, ['ready', 'done']])
 })
 
 test('Porthos could not look: Pave does not wait for 30 minutes, and says who can stand in', async t => {

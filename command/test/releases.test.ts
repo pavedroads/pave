@@ -97,6 +97,14 @@ test('A release Leila did not ask for', async t => {
   assert.match(ran.out, /R-1077 stops\. Security is told/)
 })
 
+test('Leila does not want it any more: her own ask ends', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  const ran = await pave('refuse R-1077 --take-back')
+  assert.deepEqual([ran.exit, ran.out], [0, 'R-1077 ends. Nobody has to answer it any more.'])
+  assert.equal(it.asked.at(-1)!.path, '/v1/records/R-1077/take-back')
+})
+
 test('An ask for an exception and for a partner carry all that Security needs', async t => {
   const { it, pave } = await platform(t)
   await pave('login')
@@ -105,6 +113,8 @@ test('An ask for an exception and for a partner carry all that Security needs', 
   const ran = await pave('partner request identity-check --app merchant-app --reason "Check a business is real" --sends "name, address, company number"')
   assert.match(ran.out, /^Sent to Security as P-17\./)
   assert.deepEqual(it.asked.at(-1)!.body, { partner: 'identity-check', app: 'merchant-app', reason: 'Check a business is real', sends: ['name', 'address', 'company-number'] })
+  await pave('partner request card-processor --app refunds --reason "Give the money back" --sends "amount, token" --answers')
+  assert.deepEqual(it.asked.at(-1)!.body, { partner: 'card-processor', app: 'refunds', reason: 'Give the money back', sends: ['amount', 'token'], answers: true })
   assert.match((await pave('exception request SEC-04 --app payouts --reason x --protects y --until tomorrow')).err, /tomorrow is not a day/)
 })
 

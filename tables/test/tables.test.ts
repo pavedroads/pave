@@ -19,7 +19,9 @@ test('A new version of Pave starts on a database that stands: every record is st
   const { url, admin } = await database(t), sql = openDatabase(url), root = open(admin), records = new Records(sql)
   t.after(() => Promise.all([sql.end(), root.end()]))
   const { record } = await records.begin({ ask: 'create', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: {}, caller: 'leila-haddad', key: 'one', steps: [{ name: 'line' }] })
+  await sql`insert into seen (source, mark, at) values ('asked:leila-haddad:old', 'x', now() - interval '2 days'), ('asked:leila-haddad:new', 'x', now()), ('image:refunds', 'x', now() - interval '2 days')`
   await Promise.all([makeTables(root), makeTables(root)])
+  assert.deepEqual((await sql`select source from seen order by 1`).map(row => row.source), ['asked:leila-haddad:new', 'image:refunds'], 'only what nobody needs any more goes')
   assert.equal((await records.entries(record)).length, 1)
   assert.equal((await records.begin({ ask: 'create', app: 'fees', team: 'checkout', person: 'leila-haddad', what: {}, caller: 'leila-haddad', key: 'two', steps: [{ name: 'line' }] })).record, 'R-1002', 'and the numbers go on')
 })

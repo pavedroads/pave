@@ -183,11 +183,11 @@ export class StandIn {
 
   /** What the command asks GitHub: the versions of itself, and the files of others on main. They are those of the example company in specs. */
   private gitHubSays(path: string): { status: number, body: any } {
-    const company = join(import.meta.dirname, '../../node_modules/@pavedroads/specs/company'), [repository, what, , file] = path.split('/')
-    const mine = join(this.repositories, `${repository}.git`)
-    if (what === 'info') return { status: 200, body: ['v1.0.0', 'v1.1.0', 'v1.2.0'].map((tag, k) => `003d${'abc'[k].repeat(40)} refs/tags/${tag}\n`).join('') }
-    if (what === 'main') return existsSync(mine) ? { status: 200, body: execFileSync('git', ['--git-dir', mine, 'show', 'main:app.yaml']) } : existsSync(join(company, repository, 'app.yaml')) ? { status: 200, body: readFileSync(join(company, repository, 'app.yaml')) } : { status: 404, body: '' }
-    if (what !== 'tar.gz' || !existsSync(join(company, repository))) return { status: 404, body: `${file} is not here` }
+    const company = join(import.meta.dirname, '../../node_modules/@pavedroads/specs/company'), [repository, what, commit] = path.split('/')
+    const mine = join(this.repositories, `${repository}.git`), main = createHash('sha1').update(repository).digest('hex')
+    if (what === 'info') return existsSync(mine) || existsSync(join(company, repository)) || repository === 'pave' ? { status: 200, body: [`003d${main} refs/heads/main`, ...['v1.0.0', 'v1.1.0', 'v1.2.0'].map((tag, k) => `003d${'abc'[k].repeat(40)} refs/tags/${tag}`), ''].join('\n') } : { status: 401, body: 'Repository not found.' }
+    if (what === main) return existsSync(mine) ? { status: 200, body: execFileSync('git', ['--git-dir', mine, 'show', 'main:app.yaml']) } : existsSync(join(company, repository, 'app.yaml')) ? { status: 200, body: readFileSync(join(company, repository, 'app.yaml')) } : { status: 404, body: '' }
+    if (what !== 'tar.gz' || commit !== main || !existsSync(join(company, repository))) return { status: 404, body: `${path} is not here` }
     const work = mkdtempSync(join(tmpdir(), 'pave-company-'))
     cpSync(join(company, repository), join(work, repository), { recursive: true })
     if (repository === 'org') appendFileSync(join(work, 'org/repositories.yaml'), Object.entries(this.apps).filter(([name]) => !apps[name]).map(([name, app]) => `${name}: ${app.team}\n`).join(''))

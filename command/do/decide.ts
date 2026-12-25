@@ -19,10 +19,10 @@ export async function partner(input: Input): Promise<Output> {
   const app = input.flags.app ?? appName(undefined, `pave partner request ${partner} --app merchant-app`)
   const reason = await need(input, 'reason', 'Why do you need it?')
   const sends = (await need(input, 'sends', 'What data leaves us?')).split(',').map(word => word.trim().replaceAll(' ', '-')).filter(Boolean)
-  const ask = { partner, app, reason, sends }
+  const ask = { partner, app, reason, sends, ...(input.flags.answers ? { answers: true } : {}) }
   return asked(input, '/v1/partners', { ...ask, ...await aboutThem(input, ask) }, {
     again: said => `pave why ${said.record}`, now: sent('Security'),
-    done: () => [`Security said yes. Now add partner/${partner} to calls in app.yaml.`],
+    done: () => [`Security said yes. Now add partner/${partner} to calls in app.yaml${input.flags.answers ? ', and to openTo of the component that they call back' : ''}.`],
   })
 }
 
@@ -88,6 +88,10 @@ export async function refuse(input: Input): Promise<Output> {
   if ('not-me' in input.flags) {
     const { body } = await change(`/v1/records/${record}/not-me`, {})
     return { body, lines: [`${record} stops. Security is told, and you are signed out everywhere.`, 'Somebody else may have your sign-in. Security calls you now.'] }
+  }
+  if ('take-back' in input.flags) {
+    const { body } = await change(`/v1/records/${record}/take-back`, {})
+    return { body, lines: [`${record} ends. Nobody has to answer it any more.`] }
   }
   const page = `${addressOf('approve')}/requests/${record}`
   return { ...show(page, input), lines: ['Say why, and touch your key:', page, 'It names you, and it was not you? Type: pave refuse ' + record + ' --not-me'] }

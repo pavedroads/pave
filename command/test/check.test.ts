@@ -68,6 +68,13 @@ test('Without GitHub the file alone is looked at, and the command says so', () =
   assert.match(lines.at(-1)!, /^GitHub did not answer, so we looked at this file alone/)
 })
 
+test('The command compares with main as GitHub says it is now, and in a test it asks nobody else', async t => {
+  const { pave, write } = await platform(t)
+  write('app.yaml', refunds)
+  assert.match((await pave('app check')).out, /^No rule says no\./)
+  assert.ok(!(await pave('app check')).out.includes('GitHub did not answer'), 'every address of GitHub leads to the stand-in here')
+})
+
 test('No app.yaml in this folder', async t => {
   const { pave } = await platform(t)
   const ran = await pave('app check')

@@ -39,7 +39,7 @@ export class StandInGitHub {
   /** Called after a change was done and before the answer goes out. `true`: the answer is lost, as when whoever asked was killed. */
   changed: ((method: string, path: string, body: string) => boolean) | undefined
   /** Which check has to be green before a pull request into `main` can be merged, and which App has to have set it. */
-  rule: { check: string; app: number } | undefined
+  rule: { check: string; app: number; also?: string[] } | undefined
   count = 1000
   close = async () => {}
 
@@ -206,7 +206,10 @@ export class StandInGitHub {
       hit[1]!.startsWith('heads/') ? this.move(repo, hit[1]!.slice(6), body.sha) : repo.refs.set(hit[1]!, body.sha)
       return ok({ ref: `refs/${hit[1]}`, object: { sha: body.sha } })
     }
-    if ((hit = on('/git/trees/(.+)')) && method === 'GET') { const commit = repo.commits.get(repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!); return commit ? ok({ sha: commit.sha, truncated: false, tree: [...commit.tree].map(([path, text]) => ({ path, mode: '100644', type: 'blob', sha: sha1(text) })) }) : no(404, 'Not Found') }
+    if ((hit = on('/git/trees/(.+)')) && method === 'GET') {
+      const at = repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!, tree = repo.commits.get(at)?.tree ?? repo.trees.get(at)
+      return tree ? ok({ sha: at, truncated: false, tree: [...tree].map(([path, text]) => { repo.blobs.set(sha1(text), text); return { path, mode: '100644', type: 'blob', sha: sha1(text), size: Buffer.byteLength(text) } }) }) : no(404, 'Not Found')
+    }
     if (rest === '/dependabot/updates' && method === 'POST') {
       if (!repo.commits.get(repo.refs.get('heads/main')!)?.tree.get('.github/dependabot.yml')?.includes(`package-ecosystem: ${body.package_ecosystem}`)) return no(422, "Dependabot version updates aren't configured for this repository.")
       repo.events.push({ type: 'dependabot', payload: body, by })
@@ -229,6 +232,7 @@ export class StandInGitHub {
       if (!tree) return no(422, 'Tree SHA does not exist')
       return ok({ sha: this.keep(repo, { tree, parents: body.parents ?? [], message: body.message, by }).sha }, 201)
     }
+    if ((hit = on('/git/blobs/([0-9a-f]{40})'))) { const text = repo.blobs.get(hit[1]!); return text === undefined ? no(404, 'Not Found') : ok({ sha: hit[1], encoding: 'base64', content: Buffer.from(text).toString('base64') }) }
     if ((hit = on('/git/commits/([0-9a-f]{40})'))) {
       const c = repo.commits.get(hit[1]!)
       if (!c) return no(404, 'Not Found')
@@ -330,6 +334,7 @@ export class StandInGitHub {
     const no = (status: number, message: string) => ({ status, body: { message } }), head = this.headOf(repo, pull)
     if (pull.state !== 'open') return no(405, 'Pull Request is not mergeable')
     if (sha && sha !== head) return no(409, 'Head branch was modified. Review and try the merge again.')
+    for (const name of this.rule?.also ?? []) if (repo.checks.filter(c => c.head === head && c.name === name).at(-1)?.conclusion !== 'success') return no(405, `Repository rule violations found\n\nRequired status check "${name}" is failing.`)
     if (this.rule) { const last = repo.checks.filter(c => c.head === head && c.name === this.rule!.check && c.app === this.rule!.app).at(-1); if (!['success', 'neutral', 'skipped'].includes(last?.conclusion ?? '')) return no(405, `Required status check "${this.rule.check}" is expected.`) }
     const start = repo.commits.get(this.start(repo, head))!, top = this.main(repo.name), mine = repo.commits.get(head)!, tree = new Map(top.tree)
     for (const { filename } of this.changes(repo, pull)) {
@@ -353,7 +358,7 @@ export class StandInGitHub {
   private pullOf(repo: Repo, p: Pull): unknown {
     const head = (p as any).last ?? this.headOf(repo, p)
     return {
-      number: p.number, title: p.title, body: p.body, state: p.state, merged: p.merged !== null, merged_at: p.merged ? p.updated : null, merge_commit_sha: p.merged, updated_at: p.updated, draft: false, user: { login: p.by }, labels: p.labels.map(name => ({ name })),
+      number: p.number, title: p.title, body: p.body, state: p.state, merged: p.merged !== null, merged_at: p.merged ? p.updated : null, created_at: p.updated, merge_commit_sha: p.merged, updated_at: p.updated, draft: false, user: { login: p.by }, labels: p.labels.map(name => ({ name })),
       head: { ref: p.head, sha: head, repo: { name: p.from, full_name: `${p.from === repo.name ? 'pavedroads' : 'somebody'}/${repo.name}` } }, base: { ref: p.base }, html_url: `https://github.com/pavedroads/${repo.name}/pull/${p.number}`,
     }
   }
