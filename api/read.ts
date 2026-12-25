@@ -89,10 +89,10 @@ const placesOf = (stands: Map<string, Stand>, does?: Does, cell?: Cell): object[
   return stand ? runsNow(stand, live ? firstLine(does) : undefined).map(one => ({ environment, ...one, ...(alone && one.share === 100 && one.healthy && !one.says && !one.waitsFor ? { says: alone } : {}) })) : [{ environment, waitsFor: live ? 'the first release' : 'the first version' }]
 })
 
-/** The open asks of an app: "Accepted 1 min 20 s ago, not ready. Waiting for: the database." */
+/** The open asks of an app: "Accepted 1 min 20 s ago, not ready. Waiting for: the database." `since` is when it began to wait for this one thing, and a release waits for many, one after the other. */
 async function openAsks(pave: Pave, app: string): Promise<object[]> {
   const rows = await pave.records.sql<Row[]>`select * from records where app = ${app} and state = 'open' and ask <> 'alarm' order by asked_at desc limit 20`
-  return Promise.all(rows.map(async row => { const waits = await pave.steps.waitsFor(row.record); return { record: row.record, ask: row.ask, waitsFor: waits?.for ?? '', since: waits?.since ?? row.asked_at.toISOString(), usually: waits?.failing ? '' : await usually(pave, row, waits?.for), page: pave.page(row.record) } }))
+  return Promise.all(rows.map(async row => { const waits = await pave.steps.waitsFor(row.record); return { record: row.record, ask: row.ask, waitsFor: waits?.for ?? '', asked: row.asked_at.toISOString(), since: waits?.since ?? row.asked_at.toISOString(), usually: waits?.failing ? '' : await usually(pave, row, waits?.for), page: pave.page(row.record) } }))
 }
 /** What the person was told when they asked. While something is silent nobody knows how long it takes, so no usual time stands there. The first version of an app goes live faster than a later one, and an open look waits for no yes any more. */
 const usually = async (pave: Pave, row: Row, waits = ''): Promise<string> =>

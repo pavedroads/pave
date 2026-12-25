@@ -98,7 +98,7 @@ export async function list({ flags }: Input): Promise<Output> {
 }
 
 type Goal = { what: string, goal: number, is?: number, allowed?: number, used?: number }
-type Waits = { record: string, ask?: string, waitsFor: string, since: string, usually?: string }
+type Waits = { record: string, ask?: string, waitsFor: string, asked?: string, since: string, usually?: string }
 type Place = { environment: string, version?: string, healthy?: boolean, waitsFor?: string, says?: string, share?: number }
 export type Status = {
   name: string, team: string
@@ -127,7 +127,7 @@ const brings = (app: Status): Waits | undefined => app.open?.find(one => BRINGS.
 
 /** Accepted is not ready: since when, for what, and how long that usually takes. */
 export const waitingLines = (waits: Waits, wait: string) => [
-  yellow(`Accepted ${took(Date.now() - Date.parse(waits.since))} ago, not ready.`),
+  yellow(`Accepted ${took(Date.now() - Date.parse(waits.asked ?? waits.since))} ago, not ready.`),
   `Waiting for: ${waits.waitsFor}`, ...(waits.usually ? [`Usually takes: ${waits.usually}`] : []), `Or wait here: ${wait}`,
 ]
 

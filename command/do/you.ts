@@ -64,7 +64,8 @@ export async function why({ args, flags }: Input): Promise<Output> {
 /** One run record, from the ask to its end. */
 async function record(number: string): Promise<Output> {
   const it = await get<RunRecord>(`/v1/records/${number}`), start = Date.parse(it.asked.at)
-  const ends = { open: `waits for ${it.waitsFor ?? 'its next step'}`, done: 'done', refused: 'refused', 'taken-back': 'taken back', failed: 'failed', 'gone-back': 'went back' }
+  // What begins with a version is a sentence already: "v1.1.0 gets 10 of 100 calls".
+  const ends = { open: /^v\d/.test(it.waitsFor ?? '') ? it.waitsFor : `waits for ${it.waitsFor ?? 'its next step'}`, done: 'done', refused: 'refused', 'taken-back': 'taken back', failed: 'failed', 'gone-back': 'went back' }
   return {
     body: it,
     lines: [
