@@ -24,11 +24,11 @@ The sign-in SHALL ask GitHub who a real person is, then ask for their second fac
 - **THEN** nothing opens, and the page says whom to ask
 
 ### Requirement: Nobody stays in after they are out
-Every pass that a sign-in gives SHALL last a few minutes, and be renewed only while the person is signed in. When somebody leaves, changes team or is put out, every door SHALL close within five minutes.
+Every pass that a sign-in gives SHALL last a few minutes, and be renewed only while the person is signed in. When somebody leaves, changes team or is put out, every door SHALL close within ten minutes, which is how long one pass lasts. Pave itself asks the sign-in every 30 seconds.
 
 #### Scenario: Owen's laptop is stolen
 - **WHEN** Amara puts Owen's account out at 17:20
-- **THEN** by 17:25 no door opens for that laptop, and Owen's next sign-in needs a new second factor
+- **THEN** by 17:30 no door opens for that laptop, and Owen's next sign-in needs a new second factor
 
 ### Requirement: Rights come from the merged file
 What somebody may do SHALL come from the files on `main` in `org`, and never from a pull request, the sign-in or their own word.

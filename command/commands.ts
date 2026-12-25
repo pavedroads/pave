@@ -159,7 +159,7 @@ export const commands: Command[] = [
     example: 'pave team add owen-price --role engineer', run: async () => (await teams()).add,
   },
   { words: 'team move', says: 'a person to another team', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'person', what: 'their name on GitHub' }], flags: [team('where they go')], example: 'pave team move owen-price --team settlement', run: async () => (await teams()).move },
-  { words: 'team remove', says: 'somebody leaves us for good', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'person', what: 'their name on GitHub' }], flags: [team('Needed only when you are in several teams')], more: 'Their account goes too, and every door is closed within five minutes. To another team they go with pave team move.', example: 'pave team remove owen-price', run: async () => (await teams()).remove },
+  { words: 'team remove', says: 'somebody leaves us for good', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'person', what: 'their name on GitHub' }], flags: [team('Needed only when you are in several teams')], more: 'Their account goes too, and every door is closed within ten minutes. To another team they go with pave team move.', example: 'pave team remove owen-price', run: async () => (await teams()).remove },
   {
     words: 'team away', says: 'somebody is away, or back again', changes: 'pave', who: 'everybody', args: [{ name: 'person', what: 'their name on GitHub. Without it: you', optional: true }],
     flags: [{ name: 'until', value: 'DAY', what: 'the first day back, such as 2027-01-04' }, { name: 'back', what: 'here again' }, team('Needed only when you are in several teams')],
