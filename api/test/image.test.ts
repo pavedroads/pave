@@ -23,6 +23,22 @@ test('Ready before anybody asks: development, staging, and then Porthos looks', 
   assert.deepEqual(w.github.repo('porthos').events.filter(event => event.payload.app).map(event => [event.type, event.payload.app, event.payload.image]), [['look', 'refunds', built.image]])
 })
 
+test('While a place changes over, Pave speaks of the version that starts, not of the one before', async t => {
+  const w = await world(t)
+  withRefunds(w)
+  w.build('refunds', 'v1.0.0')
+  const { pave } = await w.start(), open = async () => (await pave.records.sql<{ record: string }[]>`select record from records where ask = 'image' and state = 'open'`)[0]?.record
+  await w.until('v1.0.0 is in staging', async () => image(w, 'staging') && !await open(), turn(w))
+  w.kube.state('refunds', 'development', {}, 'v1.0.0 is healthy')
+  w.github.commit('refunds', { 'src/main.ts': 'more' })
+  const next = w.build('refunds', 'v1.0.1'), waits = async () => { const record = await open(); return record && (await pave.steps.waitsFor(record))?.for }
+  await w.until('Git names it', () => image(w, 'development') === next.image, () => w.approve())
+  await w.until('v1.0.1 is spoken of', async () => await waits() === 'v1.0.1 starts in development')
+  w.kube.wish(parse(w.github.file('deployments', 'apps/refunds/development.yaml')!))
+  w.kube.state('refunds', 'development', (_, wish) => ({ main: wish, step: 'checking' }), 'api waits for its database')
+  await w.until('and then in the words of the release program', async () => await waits() === 'api waits for its database')
+})
+
 test('The build of refunds is started again: no second run record', async t => {
   const w = await world(t)
   withRefunds(w)

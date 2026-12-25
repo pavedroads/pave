@@ -50,6 +50,7 @@ test('A first release is closed until it was healthy for ten minutes', () => {
   equal(world.state.open, false)
   world.run(2)
   deepEqual([world.state.open, world.state.step, world.state.main!.version], [true, 'latest', 'v1.0.0'])
+  deepEqual(world.said, ['v1.0.0 starts. Nobody can call it until it was healthy for ten minutes', 'v1.0.0 runs. It stays closed for ten minutes, until 01:30, and then it gets every call', 'v1.0.0 was healthy for ten minutes. It is open now'])
 })
 
 test('A good release goes 10, 50, 100 and is Latest after half an hour more', () => {

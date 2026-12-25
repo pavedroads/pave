@@ -79,6 +79,6 @@ export function partsOf(cell: Cell | undefined, file: AppFile | undefined, bill:
     const paused = (part as Part).paused ?? cell?.paused
     return { name, type: kindOf(part), ...some({ healthy: paused ? undefined : works(name, part as Part), copies: kindOf(part) === 'job' ? undefined : now?.ready.get(name), size: (part as Part).size, cost: cost(name), paused }), ...(cell?.environment === 'production' && now ? { goals: goalsOf(name, part as Part, now) } : {}) }
   })
-  const kept = Object.entries(cell?.resources ?? file?.resources ?? {}).map(([name, store]) => { const ready = now?.ready.get(name); return { name, type: kindOf(store), ...some({ healthy: ready === undefined ? undefined : ready > 0, size: (store as { size?: string }).size, cost: cost(name) }) } })
+  const kept = Object.entries((cell ? cell.resources : file?.resources) ?? {}).map(([name, store]) => { const ready = now?.ready.get(name); return { name, type: kindOf(store), ...some({ healthy: ready === undefined ? undefined : ready > 0, size: (store as { size?: string }).size, cost: cost(name) }) } })
   return [...components, ...kept]
 }

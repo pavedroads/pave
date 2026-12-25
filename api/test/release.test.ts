@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { parse } from 'yaml'
 import type { Program } from '../program.ts'
+import { nobodyCalls, reached } from '../reach.ts'
 import { appFile } from './company.ts'
 import { world, type World } from './world.ts'
 
@@ -16,6 +17,7 @@ async function ready(t: TestContext) {
   w.kube.healthy('refunds', 'staging', 31)
   return { w, program, turn, first }
 }
+const NOBODY = 'Nobody can call refunds in production: its app.yaml opens api to nobody. For everybody, write openTo: [public] under api'
 const say = (w: World, program: Program, answer: 'yes' | 'no', record: string, by: string, more = {}) => w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record, answer, by, ...more })
 /** pave-approval: Sofia agreed. The check first, then the answer, as it does it. */
 const sofia = async (w: World, program: Program, record: string) => { w.approve(); await say(w, program, 'yes', record, 'sofia-marques', { note: 'rehearsal' }) }
@@ -38,7 +40,7 @@ async function second(t: TestContext) {
 
 test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what was built, Pre-release, and then Latest', async t => {
   const { w, program, next } = await second(t), said = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
-  assert.deepEqual([said.status, said.body.changes, said.body.asked, said.body.page], [202, ['api REFUND_WINDOW_DAYS: 90 to 120', 'api secrets: gone, was CARD_PROCESSOR_KEY', 'api copies: 2 to 3', 'It costs about £5 a month more', 'written by a-real-account'], ['Sofia', 'Yuki'], `http://approve.pavedroads.localhost:7080/requests/${said.body.record}`], JSON.stringify(said.body))
+  assert.deepEqual([said.status, said.body.changes, said.body.asked, said.body.page], [202, ['api REFUND_WINDOW_DAYS: 90 to 120', 'api secrets: gone, was CARD_PROCESSOR_KEY', 'api copies: 2 to 3', NOBODY, 'It costs about £5 a month more', 'written by a-real-account'], ['Sofia', 'Yuki'], `http://approve.pavedroads.localhost:7080/requests/${said.body.record}`], JSON.stringify(said.body))
   const { record } = said.body, pull = () => w.github.repo('deployments').pulls.at(-1)!
   await w.until('the request', () => pull().title === 'Release refunds v1.1.0 to production')
   assert.match(page(w, 'v1.1.0').body, new RegExp(`^Run record: ${record}$`, 'm'), 'the draft is frozen')
@@ -65,6 +67,7 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
   await w.until('Latest', async () => (await program.pave.records.row(record))!.state === 'done')
   assert.deepEqual([page(w, 'v1.1.0').prerelease, page(w, 'v1.1.0').make_latest], [false, 'true'])
   const read = (await w.call(program, 'yuki-tanaka', 'GET', `/v1/records/${record}`)).body
+  assert.equal(read.entries.find((entry: any) => entry.what === 'latest').data.says, `v1.1.0 is Latest. ${NOBODY}`)
   assert.deepEqual([read.state, read.asked.person, read.agreed.map((one: any) => [one.person, one.note]), read.wrote], ['done', 'leila-haddad', [['sofia-marques', 'rehearsal']], [{ person: 'a-real-account' }]])
 })
 
@@ -115,6 +118,42 @@ test('A first version is live after a quarter of an hour, a later one after almo
   assert.equal(said.usually, '53 minutes after the yes')
   assert.equal((await w.call(program, 'leila-haddad', 'GET', `/v1/records/${said.record}`)).body.usually, said.usually)
   assert.equal((await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refunds')).body.open.find((one: any) => one.record === said.record).usually, said.usually)
+})
+
+test('An approver who asks may say yes to it too, and Pave says so. An engineer may not', async t => {
+  const { w, program } = await ready(t), plan = async (who: string) => (await w.call(program, who, 'POST', '/v1/releases?plan=yes', { app: 'refunds' })).body.would.at(-1)
+  assert.deepEqual([await plan('sofia-marques'), await plan('yuki-tanaka'), await plan('leila-haddad')], ['needs a yes from you or Yuki', 'needs a yes from you or Sofia', 'needs a yes from Sofia or Yuki'])
+  const { body } = await w.call(program, 'sofia-marques', 'POST', '/v1/releases', { app: 'refunds' })
+  assert.deepEqual([body.asked, body.waitsFor], [['you', 'Yuki'], 'a yes from Sofia or Yuki'], 'the record says the same to everybody')
+})
+
+test('A first version: closed until it was healthy for ten minutes, and a word before and after when nobody can call it', async t => {
+  const { w, program } = await ready(t), get = async (path: string) => (await w.call(program, 'leila-haddad', 'GET', path)).body
+  assert.ok((await w.call(program, 'leila-haddad', 'POST', '/v1/releases?plan=yes', { app: 'refunds' })).body.would.includes(NOBODY))
+  const { record } = (await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body
+  await sofia(w, program, record)
+  await w.until('v1.0.0 is on its way', () => production(w), () => { w.approve(); w.deploy() })
+  w.deploy()
+  const closed = 'v1.0.0 runs. It stays closed for ten minutes, until 05:10, and then it gets every call'
+  w.kube.state('refunds', 'production', (_, wish) => ({ main: wish, step: 'closed', open: false }), closed)
+  const during = await w.until('the answer', async () => { const said = await get('/v1/apps/refunds/releases'); return said.next?.says === closed && said })
+  assert.deepEqual([during.versions[0]?.share, (await get('/v1/apps/refunds')).runs.places[0].says], [0, closed], 'it has no calls yet')
+  w.kube.healthy('refunds', 'production')
+  await w.until('Latest', async () => (await program.pave.records.row(record))!.state === 'done')
+  w.github.commit('refunds', { 'app.yaml': `${appFile()}  sender:\n    type: worker\n` }, 'A worker')
+  w.build('refunds', 'v1.1.0')
+  const early = (await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body
+  assert.deepEqual([early.message, early.fix], ['refunds v1.0.0 is in production already, and v1.1.0 is on its way to staging.', 'Ask again when it has been healthy there for 30 minutes. See how far it is: pave app status refunds'])
+  assert.deepEqual((await get('/v1/records?about=refunds')).parts.map((one: any) => [one.name, one.live?.version]), [['refunds', 'v1.0.0'], ['api', 'v1.0.0'], ['sender', undefined]], 'the worker never ran for customers')
+  assert.deepEqual([(await get('/v1/apps/refunds/releases')).versions[0].share, (await get('/v1/apps/refunds')).runs.places[0]], [100, { environment: 'production', version: 'v1.0.0', healthy: true, says: `v1.0.0 is healthy. ${NOBODY}` }])
+})
+
+test('Whom a version reaches: everybody, some of our apps, nobody, or nobody at all by design', () => {
+  const app = (openTo?: string[] | Record<string, string[]>, type = 'api 3.1.0') => ({ app: 'refunds', components: { api: { type, ...(openTo ? { openTo } : {}) }, sender: { type: 'worker 2.0.1' } } }) as any
+  assert.equal(reached(app(['public']), 'v1.0.0'), 'every customer has v1.0.0')
+  assert.equal(reached(app({ payments: ['pay'], 'partner/card-processor': ['answer'], staff: ['see'] }), 'v1.0.0'), 'Card Processor, payments and our own people can call v1.0.0 now. It has no public address, because app.yaml opens nothing to the public')
+  assert.deepEqual([reached(app(), 'v1.0.0'), nobodyCalls(app())], [NOBODY, NOBODY])
+  assert.deepEqual([reached(app(undefined, 'job 1.2.0'), 'v1.0.0'), nobodyCalls(app(undefined, 'job 1.2.0'))], ['v1.0.0 does its work now', undefined])
 })
 
 test('A yes of Porthos that has ended: it looks once more, and the release goes on by itself', async t => {

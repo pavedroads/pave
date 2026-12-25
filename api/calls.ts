@@ -4,7 +4,7 @@ import { access, answerLook, look, looks, word } from './access.ts'
 import { alarm } from './clock.ts'
 import { costLine, mayCreate, newApp } from './create.ts'
 import { numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
-import { agreed, somebodyElse, whoSaysYes } from './halt.ts'
+import { agreed, somebodyElse, toGoLive, whoIsAsked, whoSaysYes } from './halt.ts'
 import { mayStart, missed, target, whereBack } from './orders.ts'
 import { hurry } from './hurry.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
@@ -136,11 +136,11 @@ async function promote(call: Call): Promise<Answer> {
     if (had?.answer?.more?.version === newest?.version && !call.plan) return answered(pave, open.record, had!.answer!, true)
     throw new No(409, `${open.record} is on its way already. The next release waits for it`, '/no/already-under-way/', { owner: called(open.person) })
   }
-  const one = await candidate(pave, org, app), waits = isPractice(app) ? 'the check of pave-approval' : whoSaysYes(org, team, who.name), plan = planOf(org, app, team, who.name, one)
+  const one = await candidate(pave, org, app), waits = isPractice(app) ? 'the check of pave-approval' : toGoLive(org, team), plan = planOf(org, app, team, who.name, one)
   return begin(call, {
     ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: one.live ? '53 minutes after the yes' : '15 minutes after the yes', would: plan,
     steps: steps('look-once-more', 'freeze', 'production', 'publish', 'calls', 'latest', 'tell')({ again: one.again, image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
-    more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : [])], asked: approversOf(org, team).filter(name => name !== who.name).map(firstName) },
+    more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : [])], asked: whoIsAsked(org, team, who.name) },
   })
 }
 

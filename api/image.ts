@@ -116,7 +116,9 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
       job.say('pave-releases', 'healthy', { environment, version: job.results[environment].version, address: `http://${app}.${environment}.${pave.settings.base}` })
       return { done: { since: stand!.state!.since } }
     }
-    const why = runsHere(stand, image) ? `an answer from http://${app}.${environment}.${pave.settings.base}/health` : (await pave.maps.troubles())[cellPath(app, environment)] ?? stand?.says?.text ?? 'OpenRiti'
+    // Until the release program has seen this version, its last sentence is still about the one before.
+    const says = stand?.state?.main?.image === image ? stand.says?.text : undefined
+    const why = runsHere(stand, image) ? `an answer from http://${app}.${environment}.${pave.settings.base}/health` : (await pave.maps.troubles())[cellPath(app, environment)] ?? says ?? `${job.results[environment].version} starts in ${environment}`
     const turn = late(job, 24 * 60, why, new End('failed', `${app} was not healthy in ${environment} for a day: ${why}`)), since = 'wait' in turn ? turn.keep.since : 0
     if (Date.now() - since > 10 * MINUTE && !job.kept?.told && 'wait' in turn) { job.say('pave', 'waits', { environment, for: why }); return { ...turn, keep: { since, told: true } } }
     return turn

@@ -10,20 +10,23 @@ import { asked } from './app.ts'
 type Version = { version: string, word: string, what: string, wrote: string, read?: string, asked: string, agreed?: string, live: string, share: number, record: string, back?: { at: string, by: string, incident?: string } }
 type Releases = { next?: { version: string, says: string, record?: string, yes?: string, changes?: { what: string, wrote: string }[] }, versions: Version[] }
 
+/** "You and Ravi are asked." An approver who asks may say yes to it too. */
+const whoIsAsked = (names: string[] = []): string[] => (names.length ? [`${title(listed(names))} ${names.length > 1 || names[0] === 'you' ? 'are' : 'is'} asked.`] : [])
+
 export async function promote(input: Input): Promise<Output> {
   const app = appName(input.args.app, 'pave release promote refunds')
   if (input.flags['few-calls'] !== undefined) {
     const reason = await need(input, 'reason', 'Why? Such as: a quiet Sunday')
     return asked(input, `/v1/apps/${app}/go-on`, { reason }, {
       again: `pave release status ${app}`,
-      now: said => said.asked?.length ? [`${listed(said.asked)} ${said.asked.length > 1 ? 'are' : 'is'} asked.`] : [],
+      now: said => whoIsAsked(said.asked),
       done: () => [`${bold(app)} goes on with the calls it got. See how far it is: pave release status ${app}`],
     })
   }
   return asked(input, '/v1/releases', { app, ...(input.flags.reason ? { reason: input.flags.reason } : {}) }, {
     again: `pave release status ${app}`,
-    now: (said: Accepted) => said.changes?.length ? [said.changes.join(', '), ...(said.asked?.length ? [`${listed(said.asked)} ${said.asked.length > 1 ? 'are' : 'is'} asked.`] : [])] : [],
-    done: record => [`${bold(app)}: every customer has ${record.version ?? 'the new version'}.`],
+    now: (said: Accepted) => said.changes?.length ? [said.changes.join(', '), ...whoIsAsked(said.asked)] : [],
+    done: record => [`${bold(app)}: ${record.reach ?? `every customer has ${record.version ?? 'the new version'}`}.`],
   })
 }
 
@@ -34,7 +37,8 @@ export async function status(input: Input): Promise<Output> {
     await follow({ record: said.next.record }, input.say)
     said = await get<Releases>(`/v1/apps/${app}/releases`)
   }
-  const [now] = said.versions, { next } = said
+  // A first version is closed for ten minutes, and has no calls until then.
+  const now = said.versions.find(one => one.share !== 0), { next } = said
   return {
     body: said,
     lines: [

@@ -145,11 +145,13 @@ A job by hand, or an app that was stopped. For whoever is on call too.
 
 ```sh
 pave app start payouts/payout-file --reason "The bank asked for it again"
+pave app start payouts/payout-file --env staging
 ```
 
 | | |
 |---|---|
 | `app` | the app, or one job of it: payouts/payout-file |
+| `--env PLACE` | which place. Without it: production. One of: development, staging, production |
 
 ### pave app pause
 
@@ -162,6 +164,7 @@ pave app pause payouts/payout-file --reason "The bank asks us to wait"
 | | |
 |---|---|
 | `app` | the app, or one part of it: payouts/payout-file |
+| `--env PLACE` | which place. Without it: production. One of: development, staging, production |
 
 ### pave app resume
 
@@ -174,6 +177,7 @@ pave app resume payouts/payout-file
 | | |
 |---|---|
 | `app` | the app, or the part that was paused |
+| `--env PLACE` | which place. Without it: production. One of: development, staging, production |
 
 ### pave app move
 

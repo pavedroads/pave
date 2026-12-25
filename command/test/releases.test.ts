@@ -155,6 +155,48 @@ test('Sofia says no', async t => {
   }
 })
 
+test('An approver who asks hears that their own yes counts, and where to give it', async t => {
+  const { it, pave } = await platform(t), page = 'http://approve.pavedroads.localhost:7080/requests/R-1068', asked = { person: 'Marta Nowak', at: new Date().toISOString() }
+  await pave('login')
+  it.says['POST /v1/releases'] = () => ({ status: 202, body: { record: 'R-1068', page, waitsFor: 'a yes from Marta or Ravi', usually: '15 minutes after the yes', version: 'v1.0.0', changes: ['It costs about £15 a month more'], asked: ['you', 'Ravi'] } })
+  const states = [{ state: 'open', waitsFor: 'a yes from Marta or Ravi', yes: page }, { state: 'open', waitsFor: 'v1.0.0 runs. It stays closed for ten minutes, until 05:10, and then it gets every call' }, { state: 'done', entries: [{ n: 1, at: asked.at, who: 'pave', what: 'latest', data: { version: 'v1.0.0', reach: 'payments can call v1.0.0 now. It has no public address, because app.yaml opens nothing to the public', says: 'v1.0.0 is Latest' } }] }]
+  it.says['GET /v1/records/R-1068'] = () => ({ status: 200, body: { record: 'R-1068', ask: 'release', app: 'refunds', asked, entries: [], ...states.shift()! } })
+  const ran = await pave('release promote refunds --wait')
+  assert.deepEqual([ran.exit, ran.out.split('\n').map(line => line.trim()).filter(Boolean)], [0, [
+    'It costs about £15 a month more', 'You and Ravi are asked.', 'waiting for: a yes from Marta or Ravi', `the yes is given here: ${page}`,
+    'waiting for: v1.0.0 runs. It stays closed for ten minutes, until 05:10, and then it gets every call', '00:00 v1.0.0 is Latest',
+    'refunds: payments can call v1.0.0 now. It has no public address, because app.yaml opens nothing to the public.',
+  ]], ran.err)
+})
+
+test('While a first version is closed, no customer has it, and only one sentence says how it is', async t => {
+  const { it, pave } = await platform(t), says = 'v1.0.0 runs. It stays closed for ten minutes, until 05:10, and then it gets every call'
+  await pave('login')
+  it.says['GET /v1/apps/refunds/releases'] = () => ({ status: 200, body: { next: { version: 'v1.0.0', says, record: 'R-1068' }, versions: [{ version: 'v1.0.0', word: 'Pre-release', what: 'The first version', wrote: '', asked: 'Marta Nowak', live: '2026-12-25T04:58:30Z', share: 0, record: 'R-1068' }] } })
+  assert.deepEqual((await pave('release status refunds')).out.split('\n').slice(0, 3), ['No customer has refunds yet.', `v1.0.0: ${says}`, 'Run record R-1068'])
+})
+
+test('Why an app is here: each part begins with its name, and what never went to customers says so', async t => {
+  const { it, pave } = await platform(t), asked = { by: 'Ines Carvalho', at: '2024-03-04T03:41:00Z' }, records = ['R-1012']
+  await pave('login')
+  it.says['GET /v1/records'] = () => ({ status: 200, body: { parts: [{ name: 'merchant-app', what: 'The app', why: 'Shows a business its money', asked, live: { version: 'v1.0.0', asked: 'Ines Carvalho' }, records }, { name: 'web', what: 'A component of the type web', why: 'Shows a business its money', asked, records }] } })
+  assert.equal((await pave('why merchant-app')).out, `merchant-app, the app
+
+Why    Shows a business its money
+Asked  Ines Carvalho, 4 March 2024
+Live   v1.0.0, asked by Ines Carvalho
+
+Run records R-1012
+
+web, a component of the type web
+
+Why    Shows a business its money
+Asked  Ines Carvalho, 4 March 2024
+Live   not yet
+
+Run records R-1012`)
+})
+
 test('02:12 on Tuesday', async t => {
   const { it, pave } = await platform(t)
   await pave('login')

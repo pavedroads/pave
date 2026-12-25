@@ -5,6 +5,7 @@ import type { Cell } from '../../cells/cells.ts'
 import { cellNamespace } from '../../cells/names.ts'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { costOf } from '../costs.ts'
+import { partsOf } from '../goals.ts'
 import { StandInStore, ago } from './figures-store.ts'
 import { appFile, world } from './world.ts'
 
@@ -53,6 +54,12 @@ test('Owen looks at refunds: 99.98% of a goal of 99.9%, the calls of the last 24
   assert.deepEqual(app.parts.map((one: any) => [one.name, one.healthy, one.copies]), [['api', true, 4], ['sender', false, 0], ['tidy', undefined, undefined], ['db', true, undefined], ['refund-asked', true, undefined]])
   assert.equal(app.parts.find((one: any) => one.name === 'db').cost, costOf(cell).parts.find(one => one.name === 'db')!.pounds)
   assert.equal((await get('/v1/teams/checkout')).apps.find((one: any) => one.name === 'refunds').keepsPromise, true)
+})
+
+test('What an app is made of: the parts of the version that runs, and none that only main has', () => {
+  const main = readApp(appFile('refunds', 'checkout', MORE)), first = cellOf({ app: readApp(appFile()), environment: 'production', version: 'v1.0.0', image: IMAGE, record: 'R-1', versions: VERSIONS })
+  assert.deepEqual(partsOf(first, main, costOf(first)).map((one: any) => one.name), ['api'])
+  assert.deepEqual(partsOf(undefined, main, undefined).map((one: any) => one.name), ['api', 'sender', 'tidy', 'db', 'refund-asked'], 'before it runs anywhere: what main says')
 })
 
 test("Marta's morning: a message that failed five times stands on the list, and one from last month does not", async t => {

@@ -95,13 +95,15 @@ export const commands: Command[] = [
   { words: 'app open', says: 'its page in the portal, or its address', who: 'everybody', args: [app], flags: [env('open the app itself in this place')], example: 'pave app open refunds\npave app open refunds --env development', run: async () => (await apps()).open },
   {
     words: 'app start', says: 'a job by hand, or an app that was stopped', changes: 'pave', who: 'whoever is on call too', args: [{ name: 'app', what: 'the app, or one job of it: payouts/payout-file', next: 'apps' }],
-    example: 'pave app start payouts/payout-file --reason "The bank asked for it again"', run: async () => (await apps()).start,
+    flags: [env('which place. Without it: production')],
+    example: 'pave app start payouts/payout-file --reason "The bank asked for it again"\npave app start payouts/payout-file --env staging', run: async () => (await apps()).start,
   },
   {
     words: 'app pause', says: 'stop a job or an app, and keep it all', changes: 'pave', who: 'Security too', args: [{ name: 'app', what: 'the app, or one part of it: payouts/payout-file', next: 'apps' }],
+    flags: [env('which place. Without it: production')],
     more: 'One person alone may do it. It stays stopped, also in a new version, until a person types resume.', example: 'pave app pause payouts/payout-file --reason "The bank asks us to wait"', run: async () => (await apps()).pause,
   },
-  { words: 'app resume', says: 'go on after a pause', changes: 'pave', who: 'whoever is on call too', args: [{ name: 'app', what: 'the app, or the part that was paused', next: 'apps' }], example: 'pave app resume payouts/payout-file', run: async () => (await apps()).resume },
+  { words: 'app resume', says: 'go on after a pause', changes: 'pave', who: 'whoever is on call too', args: [{ name: 'app', what: 'the app, or the part that was paused', next: 'apps' }], flags: [env('which place. Without it: production')], example: 'pave app resume payouts/payout-file', run: async () => (await apps()).resume },
   { words: 'app move', says: 'to another team. Both teams agree', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'app', what: 'the app', next: 'apps' }], flags: [team('who gets it')], example: 'pave app move reports --team checkout --reason "They work on it already"', run: async () => (await apps()).move },
   {
     words: 'app retire', says: 'end it, once nobody calls it', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'app', what: 'the app', next: 'apps' }],

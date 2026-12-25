@@ -5,11 +5,12 @@ import { bring, type Change, close } from './changes.ts'
 import { cellOf, cellText, differences } from './cell.ts'
 import { costOf } from './costs.ts'
 import { Refused } from './github.ts'
-import { agreed, halted, request, whoSaysYes } from './halt.ts'
+import { agreed, halted, request, toGoLive } from './halt.ts'
 import { askPorthos, lastReady, lasts, late, readyOf, versions, type Draft } from './image.ts'
 import { healthyFor } from './maps.ts'
 import { PAGE, findingsOf, inWords, notSigned, ruleOf, saidOf } from './porthos.ts'
 import { limit, No } from './no.ts'
+import { nobodyCalls, reached } from './reach.ts'
 import { cellPath, isPractice, type Pave } from './pave.ts'
 import { called, list, short, type Org } from './rights.ts'
 import { End, type Handler, type Job } from './steps.ts'
@@ -25,8 +26,9 @@ export async function candidate(pave: Pave, org: Org, app: string): Promise<Cand
   const no = (message: string, page = '/no/not-healthy-yet/', more = {}) => limit(message, page, { owner: org.repositories.get(app)?.team, ...more })
   const [staging, live] = [await pave.cell(app, 'staging', true), await pave.cell(app, 'production', true)]
   if (!staging) throw no(`${app} does not run in staging yet`)
-  if (live?.image === staging.image) throw no(`${app} ${staging.version} is in production already. Merge a change first`)
   const { image } = staging, drafts = (await versions(pave, app)).filter(one => one.draft), draft = drafts.find(one => one.image === image)
+  if (live?.image === image && drafts[0]) throw no(`${app} ${staging.version} is in production already, and ${drafts[0].version} is on its way to staging`, '/no/not-healthy-yet/', { fix: `Ask again when it has been healthy there for 30 minutes. See how far it is: pave app status ${app}` })
+  if (live?.image === image) throw no(`${app} ${staging.version} is in production already. Merge a change first`)
   // The build of a newer change took the draft. So nobody waits for the minutes of a version that can't go on.
   if (!draft && drafts.length) throw no(`${staging.version} in staging is not the newest build any more. The next one is on its way there, and takes its place`, '/no/not-healthy-yet/', { fix: `See how far it is: pave app status ${app}` })
   const stand = await pave.maps.read(app, 'staging'), minutes = healthyFor(stand, image)
@@ -50,7 +52,7 @@ export async function candidate(pave: Pave, org: Org, app: string): Promise<Cand
   if (!file) throw no('There is no app.yaml at this commit')
   const next = cellOf({ app: file, environment: 'production', version: draft.version, image, record: 'R-0', versions: await pave.types(build), before: live }), change = costOf(next).total - (live ? costOf(live).total : 0)
   return {
-    image, version: draft.version, commit, build, draft, next, live, changes: differences(live, next).filter(line => !/^(version|image|components|resources)\b/.test(line)), ready: ready?.until, again: !!last && !lasts(last.until, HOURS),
+    image, version: draft.version, commit, build, draft, next, live, changes: [...differences(live, next).filter(line => !/^(version|image|components|resources)\b/.test(line)), ...[nobodyCalls(next)].filter(line => line !== undefined)], ready: ready?.until, again: !!last && !lasts(last.until, HOURS),
     money: change === 0 ? 'It costs as much as before' : `It costs about £${Math.abs(change)} a month ${change > 0 ? 'more' : 'less'}`, people: await wrote(pave, org, app, live, commit),
   }
 }
@@ -185,7 +187,8 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     const draft = await draftOf(job)
     if (!draft) return late(job, 60, 'the page of this version', new End('failed', 'The page of this version is gone'))
     if (draft.pre) await github(job.row.app!).patch(`/releases/${draft.id}`, { prerelease: false, make_latest: 'true' })
-    job.say('pave', 'latest', { version: job.input.version })
+    const cell = await pave.cell(job.row.app!, 'production'), reach = cell && reached(cell, job.input.version)
+    job.say('pave', 'latest', { version: job.input.version, ...(reach ? { reach } : {}) })
     return { done: {} }
   }
   return { 'look-once-more': lookOnceMore, freeze, production, publish, calls, latest, ...tellSteps(pave) }
@@ -235,5 +238,5 @@ async function cellWith(pave: Pave, path: string, image: string): Promise<Cell |
 
 /** What the person reads after `pave release promote`. */
 export const planOf = (org: Org, app: string, team: string, person: string, one: Candidate): string[] => [
-  `${app} ${one.version} to every customer`, ...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : []), ...(one.again ? ['Porthos looks once more first, because its last yes is too old. That takes about 5 minutes'] : one.ready ? [] : ['Porthos did not answer: two people have to agree, one from Security']), `needs ${whoSaysYes(org, team, person)}`,
+  `${app} ${one.version} to every customer`, ...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : []), ...(one.again ? ['Porthos looks once more first, because its last yes is too old. That takes about 5 minutes'] : one.ready ? [] : ['Porthos did not answer: two people have to agree, one from Security']), `needs ${toGoLive(org, team, person)}`,
 ]
