@@ -53,7 +53,7 @@ async function apps({ pave, org }: Call): Promise<Answer> {
   const partners = [...files.files].filter(([path]) => path.startsWith('partners/')).map(([, text]) => parse(text)), list = [...org.repositories].filter(([app, { retired }]) => !retired && (cells.has(app) || isApp(app)))
   const ways = [...cells.values()].flatMap(cell => [...new Set(Object.values(cell.components).flatMap(part => part.calls ?? []))].map(to => ({ from: cell.app, to }))).filter(({ from, to }) => {
     const partner = /^partner\/(.+)$/.exec(to)?.[1]
-    if (partner) return partners.some(one => one.name === partner && one.openTo?.[from])
+    if (partner) return partners.some(one => one.name === partner && Object.hasOwn(one.openTo ?? {}, from))
     return Object.values(cells.get(to)?.components ?? {}).some(part => (Array.isArray(part.openTo) ? part.openTo : Object.keys(part.openTo ?? {})).includes(from))
   })
   const purposes = new Map(await Promise.all(list.map(async ([app]) => [app, (await pave.appFile(app, 'main').catch(() => undefined))?.purpose ?? ''] as const)))

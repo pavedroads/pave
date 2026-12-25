@@ -1,7 +1,7 @@
 // Asks that change one of our own files: a partner, an exception, a team, its people, the owner of an app, and its end.
 // Each is a pull request that Pave opens for whoever asked. `pave-approval` knows who has to agree.
 import { Document, parseDocument, stringify } from 'yaml'
-import { bring, isMerged, type Change } from './changes.ts'
+import { bring, type Change } from './changes.ts'
 import { withLine } from './create.ts'
 import { request } from './halt.ts'
 import { late } from './image.ts'
@@ -182,23 +182,24 @@ export function formSteps(pave: Pave): Record<string, Handler> {
     return files
   }
 
-  /** The owner changes in org and in app.yaml. Neither is merged before both were let in. */
+  /** One ask, two files. The line in org comes first, with a yes from each team. Only then can the check of the app read it, and app.yaml follows by itself. */
   const move: Handler = async job => {
     const { app } = job.row, { from, to, waits } = job.input
-    const halves: Change[] = [{
-      repository: 'org', title: `${app} goes to ${called(to)}`, waits, text: [`${called(job.row.person)} asks that ${app} moves from ${called(from)} to ${called(to)}. The line in app.yaml changes with it.`],
+    const line = await request(pave, job, {
+      repository: 'org', title: `${app} goes to ${called(to)}`, waits, text: [`${called(job.row.person)} asks that ${app} moves from ${called(from)} to ${called(to)}. The line in app.yaml follows.`],
       files: async main => ({ 'repositories.yaml': (await main('repositories.yaml') ?? '').replace(new RegExp(`^${app}: .*$`, 'm'), `${app}: ${to}`) }),
-    }, {
-      repository: app!, title: `${app} belongs to ${called(to)}`, waits, text: ['The other half stands in org. Both are merged together.'],
-      files: async main => ({ 'app.yaml': (await main('app.yaml') ?? '').replace(/^owner: .*$/m, `owner: ${to}`) }),
-    }]
-    // Once one half is on main, the other one follows, whatever anybody says.
-    const ready = [], begun = await isMerged(pave.github, job.record, halves[0]!)
-    for (const half of halves) ready.push(await (begun ? bring(pave.github, job, { ...half, hold: true }) : request(pave, job, { ...half, hold: true })))
-    const open = ready.find(turn => 'wait' in turn && !turn.keep?.ready)
-    if (open) return open
-    for (const half of halves) { const turn = await bring(pave.github, job, half); if ('wait' in turn) return turn }
+    })
+    if ('wait' in line) return line
     await pave.ours.main('org', true)
+    try {
+      const file = await bring(pave.github, job, {
+        repository: app!, title: `${app} belongs to ${called(to)}`, waits: `the check of ${app}`, reads: 'org', text: ['org says so already, with a yes from each team. This is the second half.'],
+        files: async main => ({ 'app.yaml': (await main('app.yaml') ?? '').replace(/^owner: .*$/m, `owner: ${to}`) }),
+      })
+      if ('wait' in file) return file
+    } catch (error) {
+      throw error instanceof End ? new End('failed', `org says that ${app} belongs to ${called(to)}, and app.yaml still says ${called(from)}. Somebody of ${called(to)} has to change the line owner there`) : error
+    }
     job.say('pave', 'moved', { from, to })
     return { done: {} }
   }

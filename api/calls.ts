@@ -76,7 +76,7 @@ const steps = (...names: string[]) => (input: Record<string, any> = {}): Plan =>
 async function createApp(call: Call): Promise<Answer> {
   const { pave, org } = call, app = newApp(call.body), team = nameOfTeam(org, app.team)
   mine(call, team, `A new app of ${called(team)}`)
-  const [open] = await pave.records.sql<{ record: string; person: string; data: object }[]>`select r.record, r.person, e.data from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'create' and r.app = ${app.name} and r.state = 'open'`
+  const [open] = await pave.records.sql<{ record: string; person: string; data: object }[]>`select r.record, r.person, e.data - 'reason' as data from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'create' and r.app = ${app.name} and r.state = 'open'`
   if (open && sorted(open.data) !== sorted(app)) throw new No(409, `${app.name} is on its way already, with other answers: ${open.record}`, '/no/already-under-way/', { owner: called(open.person), record: open.record })
   const { pounds } = open ? { pounds: 0 } : await mayCreate(pave, org, app)
   return begin(call, {
@@ -208,18 +208,18 @@ async function people(call: Call): Promise<Answer> {
 }
 
 async function secret(call: Call): Promise<Answer> {
-  const { pave, org, who } = call, app = String(call.body.app ?? ''), team = teamOf(org, app)
+  const { pave, org, who, plan } = call, app = String(call.body.app ?? ''), team = teamOf(org, app)
   mine(call, team, app)
   const file = await pave.appFile(app, 'main')
   if (!file) throw notThere(`${app} has no app.yaml on main yet`)
-  const ask = readSecret(app, file, call.body), seal = sealOf(ask.sealed), live = ask.environment === 'production', waits = somebodyElse(org, team, who.name), thing = `${ask.component}/${ask.name}`
+  const ask = readSecret(app, file, call.body, plan), seal = sealOf(ask.sealed), live = ask.environment === 'production', waits = somebodyElse(org, team, who.name), thing = `${ask.component}/${ask.name}`
   const { sealed, ...open } = ask, what = { ...open, sealed: seal }
   const text = `${called(who.name)} sets ${ask.name} of ${app}/${ask.component} in ${ask.environment}. The number of the seal is ${numberOf(seal)}`
   return begin(call, {
     ask: 'secret', app, team, reason: why(call.body), what, steps: steps(...(live ? ['yes'] : []), 'letter')({ environment: ask.environment, waits, kind: 'secret', text }),
     // The sealed text never goes into the record. It lies in the box, and is gone once the letterbox took it.
     also: (sql, record) => sql`insert into letters ${sql({ record, environment: ask.environment, app, component: ask.component, name: ask.name, sealed, digest: seal })}`,
-    usually: live ? 'as long as the yes takes' : '1 minute', yes: live, more: { seal: numberOf(seal) }, would: [`${thing} gets a new value in ${ask.environment}`, `the number of the seal is ${numberOf(seal)}`, ...(live ? [`needs ${waits}`] : [])],
+    usually: live ? 'as long as the yes takes' : '1 minute', yes: live, more: { seal: numberOf(seal) }, would: [`${thing} gets a new value in ${ask.environment}`, ...(ask.sealed ? [`the number of the seal is ${numberOf(seal)}`] : []), ...(live ? [`needs ${waits}`] : [])],
   })
 }
 

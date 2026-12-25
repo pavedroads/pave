@@ -14,7 +14,7 @@ export type Change = {
   files: (main: Read) => Promise<Record<string, string | null>>            // each file as it has to be, made from `main` of now. null takes it out
   message?: () => Promise<string>                                          // what the merge leaves in Git
   waits?: string                                                           // whom we wait for, when the check does not say it
-  hold?: boolean                                                           // let in, and not merged yet: another request has to be let in too
+  reads?: string                                                           // another repository that its check reads: a red check may be green once that one has arrived everywhere
 }
 
 /** One step from the first look to the merge. `done.number` is the pull request, `done.nothing` says that main had it already. */
@@ -40,12 +40,14 @@ export async function bring(github: GitHub, job: Job, change: Change): Promise<T
   const stuck = async (reds = RED): Promise<Turn | undefined> => {
     const red = ((await repo.news(`/commits/${sha}/check-runs?filter=latest&per_page=100`)).data?.check_runs ?? []).find((one: any) => one.app?.id !== APPROVAL.app && reds.includes(one.conclusion))
     if (!red) return undefined
-    if (all.filter(pull => pull.title === `${change.title} ${WAS_RED}`).length < TRIES && (await places(repo, sha)).moved) return again(WAS_RED)
+    if (all.filter(pull => pull.title === `${change.title} ${WAS_RED}`).length < TRIES) {
+      if ((await places(repo, sha)).moved) return again(WAS_RED)
+      if (change.reads) { await again(WAS_RED); return { wait: 120, for: `the news from ${change.reads} to arrive. The check "${red.name}" did not know it yet` } }
+    }
     return { wait: 60, for: `Platform, because the check "${red.name}" on pull request ${number} in ${change.repository} is red`, keep: { number, sha, red: red.name, repository: change.repository } }
   }
   const wait: Turn = { wait: 10, for: check?.output?.title ? `pave-approval, which says: ${check.output.title}` : change.waits ?? `the check ${APPROVAL.check} on pull request ${number}`, keep: { number, sha } }
   if (!LET_IN.includes(check?.conclusion)) return await stuck() ?? wait
-  if (change.hold) return await stuck() ?? { wait: 5, for: 'the other half', keep: { number, sha, ready: true } }
   try {
     const done = await repo.put(`/pulls/${number}/merge`, { sha, merge_method: 'squash', commit_title: `${change.title} (#${number})`, commit_message: `${change.message ? await change.message() : ''}\n\nRun record: ${job.record}`.trim() })
     await drop(repo, branch)

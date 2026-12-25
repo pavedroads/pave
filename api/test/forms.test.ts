@@ -161,14 +161,18 @@ test('fees is still called: nothing goes. Then the line is gone, a second person
   assert.match((await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name: 'fees', team: 'checkout', type: 'api', purpose: 'Something new', tier: 'low', data: 'internal' })).body.message, /never given twice/)
 })
 
-test('reports goes to Checkout: neither half is merged before both were let in', async t => {
-  const { w, program, ended } = await scene(t), said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'checkout' })
+test('reports goes to Checkout: the line in org first, and then app.yaml, whose check reads it', async t => {
+  const { w, program, ended } = await scene(t), said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'checkout' }), pulls = () => w.github.repo('fees').pulls
   assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from an approver of Settlement and one of Checkout'], JSON.stringify(said.body))
-  await w.until('both requests', () => w.github.repo('fees').pulls.length === 1 && w.github.repo('org').pulls.length === 1, () => w.approve(title => /belongs to/.test(title)))
-  await new Promise(done => setTimeout(done, 300))
-  assert.equal(parse(w.github.file('org', 'repositories.yaml')!).fees, 'settlement', 'the first half waits for the second')
-  assert.equal(await ended(said.body.record), 'done')
+  await w.until('the first half', () => w.github.repo('org').pulls.length === 1)
+  await new Promise(done => setTimeout(done, 200))
+  assert.equal(pulls().length, 0, 'the second half waits for the first')
+  // The check of the app reads org, and did not know the new line yet. That is no reason to wait for a person.
+  await w.until('the second half', () => pulls().length === 1, () => w.approve(title => /^Fees belongs|^fees belongs/.test(title)))
   assert.equal(parse(w.github.file('org', 'repositories.yaml')!).fees, 'checkout')
+  w.github.check('fees', w.github.headOf(w.github.repo('fees'), pulls()[0]!), 'app / check', 'failure')
+  assert.equal(await ended(said.body.record, () => { if (pulls().length > 1) w.approve() }), 'done')
+  assert.deepEqual(pulls().map(pull => pull.title), ['fees belongs to Checkout (a check was red)', 'fees belongs to Checkout'])
   assert.equal(parse(w.github.file('fees', 'app.yaml')!).owner, 'checkout')
   assert.equal((await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'settlement' })).status, 403, 'Settlement can no longer change it')
 })

@@ -52,9 +52,9 @@ test('A partner, a team and somebody who changes the team, killed after each cha
 
 test('Pause, resume, a secret, a move and the end of an app, killed after each change: every order and every line once', async t => {
   const { w, life, records, killed, goes } = await scene(t), cell = () => file(w, 'deployments', 'apps/fees/production.yaml')
-  const stop = await goes('ravi-shah', '/v1/apps/fees/pause', { component: 'nightly', reason: 'The bank asks us to wait' }, ['ordered', 'done', 'stays-stopped'])
+  const stop = await goes('ravi-shah', '/v1/apps/fees/pause', { component: 'nightly', reason: 'The bank asks us to wait' }, ['ordered', 'done', 'not-told', 'stays-stopped'])     // no request brought fees here, so there is no page to tell it on
   assert.equal(cell().components.nightly.paused, stop)
-  await goes('ravi-shah', '/v1/apps/fees/resume', { component: 'nightly' }, ['ordered', 'done', 'goes-on'])
+  await goes('ravi-shah', '/v1/apps/fees/resume', { component: 'nightly' }, ['ordered', 'done', 'not-told', 'goes-on'])
   assert.equal(cell().components.nightly.paused, undefined)
 
   const sealed = randomBytes(90).toString('base64url'), said = await ask(w, life, 'ravi-shah', '/v1/secrets', { app: 'fees', component: 'api', name: 'BANK_KEY', environment: 'production', sealed }), { record } = said.body

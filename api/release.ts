@@ -59,7 +59,7 @@ async function doors(pave: Pave, app: string, cell: Cell, no: (message: string, 
   for (const other of new Set(Object.values(cell.components).flatMap(part => part.calls ?? []))) {
     const partner = /^partner\/(.+)$/.exec(other)?.[1]
     if (partner) {
-      const text = files.get(`partners/${partner}.yaml`), file = text === undefined ? undefined : parse(text), open = file?.openTo?.[app]
+      const text = files.get(`partners/${partner}.yaml`), file = text === undefined ? undefined : parse(text), open = Object.hasOwn(file?.openTo ?? {}, app) ? file.openTo[app] : undefined
       if (!open || String(open.ends) < today) throw no(`${called(partner)} is not open to ${app}${open ? ' any more' : ''}`, '/no/door-is-closed/', { fix: `pave partner request ${partner} --app ${app}`, ask: 'security' })
       if (!file.addresses?.production?.length) throw no(`${called(partner)} has no address in production yet`, '/no/door-is-closed/', { ask: 'security' })
       continue

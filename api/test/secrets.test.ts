@@ -38,6 +38,8 @@ test('A name app.yaml does not know, a value that is not sealed, somebody else, 
   assert.match(String((await says('leila-haddad', { value: 'hunter2', sealed: undefined }))[1]), /Never send the value/)
   assert.match(String((await says('leila-haddad', { sealed: 'hunter2' }))[1]), /no sealed value/)
   assert.equal((await says('ravi-shah', {}))[0], 403)
+  const plan = await w.call(program, 'leila-haddad', 'POST', '/v1/secrets?plan=yes', { app: 'refunds', component: 'api', name: 'CARD_PROCESSOR_KEY', environment: 'production' })
+  assert.deepEqual([plan.status, plan.body.would], [200, ['api/CARD_PROCESSOR_KEY gets a new value in production', 'needs a yes from Sofia, Yuki or Owen']], 'a plan needs no value')
   assert.equal((await w.call(program, 'leila-haddad', 'GET', '/v1/letters')).status, 403)
   assert.equal((await kept(w)).includes('hunter2'), false)
 })
