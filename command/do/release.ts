@@ -27,6 +27,13 @@ export async function promote(input: Input): Promise<Output> {
   })
 }
 
+/** The versions that have calls right now. While a release moves there are two, and after going back it is the older one. */
+function having(app: string, versions: Version[]): string[] {
+  const some = versions.filter(v => v.share > 0)
+  if (!some.length) return [versions.length > 1 ? `No call gets to ${app} right now. See why: pave app status ${app}` : `No customer has ${app} yet.`]
+  return some.map(v => `${v.version} ${v.share === 100 ? 'has every call' : `gets ${v.share} of 100 calls`}${v.word === 'Latest' && v.share === 100 ? `, since ${day(v.live)}` : ''}`)
+}
+
 export async function status(input: Input): Promise<Output> {
   const app = appName(input.args.app, 'pave release status refunds')
   let said = await get<Releases>(`/v1/apps/${app}/releases`)
@@ -34,11 +41,11 @@ export async function status(input: Input): Promise<Output> {
     await follow({ record: said.next.record }, input.say)
     said = await get<Releases>(`/v1/apps/${app}/releases`)
   }
-  const [now] = said.versions, { next } = said
+  const { next } = said
   return {
     body: said,
     lines: [
-      ...(now ? [`${now.version} ${now.word === 'Latest' ? 'has every call' : `gets ${now.share} of 100 calls`}, since ${day(now.live)}`] : [`No customer has ${app} yet.`]),
+      ...having(app, said.versions),
       ...(next ? [`${next.version}: ${next.says}`] : []),
       ...(next && /waits for calls|fewer than \d+ calls/.test(next.says) ? [`Too few call it? Another approver of your team can let it go on: pave release promote ${app} --few-calls`] : []),
       ...(next?.record ? [`Run record ${next.record}${next.yes ? `, decide at ${next.yes}` : ''}`, `Wait here: pave release status ${app} --wait`] : []),

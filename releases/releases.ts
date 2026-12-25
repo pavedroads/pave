@@ -54,7 +54,7 @@ function did(state: State, facts: Facts): Pick<State, 'was' | 'wasSlow'> {
 }
 
 /** Somebody goes back after a release had ended. Then the version in the second line is the good one, and it keeps every call. */
-const returns = (state: State) => !!state.next && state.healthy[0]?.id === state.next.id
+export const returns = (state: State) => !!state.next && state.healthy[0]?.id === state.next.id
 
 /** One look at a release in production, every few seconds. When nothing is to be done, the state comes back as it was. */
 export function production(state: State, wish: Release, facts: Facts): Turn {

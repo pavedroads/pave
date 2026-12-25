@@ -16,6 +16,7 @@ export type Does = {
   day: Map<string, Map<number, Count>>                // component -> its calls in each half hour
   minute: Map<string, number>                         // calls a minute, right now
   ready: Map<string, number>                          // copies that are ready, of a component or of a thing that the app keeps
+  first: Map<string, number>                          // the same of the first line alone: during a release that is the old version
   runs: Map<string, { began: number; good?: number }> // when the last run of a job began, and when the last good one ended
   oldest: Map<string, number>                         // how long the oldest message for a worker waits, in milliseconds
   aside: Map<string, number>                          // topic -> messages that failed five times in the last 7 days
@@ -101,7 +102,7 @@ export class Figures {
       kube('kube_cronjob_status_last_schedule_time'), kube('kube_cronjob_status_last_successful_time'), this.ask(`jetstream_consumer_num_pending{${here}} + jetstream_consumer_num_ack_pending{${here}}`, at), kube('jetstream_consumer_ack_floor_stream_seq'),
       this.ask(`sum by (pod) (${grew(`jetstream_stream_last_seq{${here},stream_name="put-aside"}`, '7d')})`, at),
     ])
-    const does: Does = { at, ...(silent ? { silent: true as const } : {}), ...month, halves: [...new Set(arrived.flatMap(({ points }) => points.map(([end]) => end - HALF)))].sort((a, b) => a - b), day: new Map(), minute: new Map(minute.map(line => [own(line.labels.component), last(line) / 5])), ready: new Map(), runs: new Map(), oldest: new Map(), aside: new Map() }
+    const does: Does = { at, ...(silent ? { silent: true as const } : {}), ...month, halves: [...new Set(arrived.flatMap(({ points }) => points.map(([end]) => end - HALF)))].sort((a, b) => a - b), day: new Map(), minute: new Map(minute.map(line => [own(line.labels.component), last(line) / 5])), ready: new Map(), first: new Map(), runs: new Map(), oldest: new Map(), aside: new Map() }
     for (const { labels, points } of short) {
       const name = own(labels.component), halves = does.day.get(name) ?? new Map<number, Count>()
       does.day.set(name, halves)
@@ -110,7 +111,7 @@ export class Figures {
 
     // The old and the new version of a component count together. A database has no Deployment, so its pods tell: refunds-db-1.
     const add = (name: string, n: number) => does.ready.set(name, (does.ready.get(name) ?? 0) + n)
-    for (const line of copies) add(own(line.labels.deployment).replace(/-next$/, ''), last(line))
+    for (const line of copies) { const name = own(line.labels.deployment); if (!name.endsWith('-next')) does.first.set(name, last(line)); add(name.replace(/-next$/, ''), last(line)) }
     for (const line of sets) add(own(line.labels.statefulset), last(line))
     for (const line of pods) { const store = /^(.+)-\d+$/.exec(own(line.labels.pod))?.[1]; if (store && !sets.some(set => own(set.labels.statefulset) === store)) add(store, last(line)) }
     for (const line of began) { const name = own(line.labels.cronjob), end = good.find(one => own(one.labels.cronjob) === name); does.runs.set(name, { began: last(line) * 1000, ...(end ? { good: last(end) * 1000 } : {}) }) }

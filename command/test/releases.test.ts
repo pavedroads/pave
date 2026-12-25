@@ -49,6 +49,17 @@ test('03:12', async t => {
   assert.deepEqual(it.asked.find(a => a.method === 'POST')!.body, { version: 'v1.1.0', reason: 'INC-209' })
 })
 
+test('After going back, and while a release moves, the command names the versions that have the calls', async t => {
+  const { it, pave } = await platform(t), live = new Date().toISOString(), one = { what: 'A change', wrote: 'Owen Price', asked: 'Owen Price', live, record: 'R-1077' }
+  await pave('login')
+  const says = async (versions: object[]) => { it.says['GET /v1/apps/refunds/releases'] = () => ({ status: 200, body: { versions } }); return (await pave('release status refunds')).out }
+  assert.equal(await says([{ ...one, version: 'v1.2.0', word: 'Pre-release', share: 0, back: { at: live, by: 'Chloe Dubois' } }, { ...one, version: 'v1.1.0', word: 'Latest', share: 100 }]), 'v1.1.0 has every call, since today')
+  assert.equal(await says([{ ...one, version: 'v1.2.0', word: 'Pre-release', share: 10 }, { ...one, version: 'v1.1.0', word: 'Latest', share: 90 }]), 'v1.2.0 gets 10 of 100 calls\nv1.1.0 gets 90 of 100 calls')
+  assert.equal(await says([{ ...one, version: 'v1.2.0', word: 'Pre-release', share: 100 }, { ...one, version: 'v1.1.0', word: 'Latest', share: 0 }]), 'v1.2.0 has every call')
+  assert.equal(await says([{ ...one, version: 'v1.0.0', word: 'Pre-release', share: 0 }]), 'No customer has refunds yet.', 'a first version is closed for ten minutes')
+  assert.equal(await says([{ ...one, version: 'v1.2.0', word: 'Latest', share: 0 }, { ...one, version: 'v1.1.0', word: 'Older', share: 0 }]), 'No call gets to refunds right now. See why: pave app status refunds', 'somebody stopped it')
+})
+
 test('GitHub lets nobody comment at 03:12: the command does not claim that Checkout was told', async t => {
   const { it, pave } = await platform(t), at = new Date().toISOString()
   it.person = 'owen-price'

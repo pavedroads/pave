@@ -225,11 +225,15 @@ test('03:12: Chloe, on call, goes back alone, while GitHub and the approval mach
   const back = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/refunds/rollback', { reason: 'INC-209' })
   assert.deepEqual([back.status, back.body.from, back.body.to], [202, 'v1.1.0', 'v1.0.0'], JSON.stringify(back.body))
   assert.deepEqual({ ...w.kube.order('refunds', 'production'), id: '' }, { id: '', do: 'rollback', by: 'chloe-dubois' })
-  w.kube.state('refunds', 'production', state => ({ step: 'returned', share: 100, next: state.healthy[1], held: true, asked: w.kube.order('refunds', 'production').id }))
+  w.kube.state('refunds', 'production', state => ({ step: 'returned', share: 100, next: state.healthy[1], healthy: [state.healthy[1]!], held: true, asked: w.kube.order('refunds', 'production').id }))
   await w.until('the calls are back', async () => (await program.pave.records.entries(back.body.record)).some(entry => entry.what === 'calls-went-back'))
   w.github.mood = 'well'
   await w.until('it ends', async () => (await program.pave.records.row(back.body.record))!.state === 'done', () => w.approve())
   assert.deepEqual([production(w).version, production(w).image], ['v1.0.0', first.image])
+  // Hours after the release had ended the tab still says what was taken back, when, and by whom.
+  const [taken, good] = (await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refunds/releases')).body.versions
+  assert.deepEqual([taken.version, taken.share, taken.back.by, taken.back.record, taken.back.incident], ['v1.1.0', 0, 'Chloe Dubois', back.body.record, 'INC-209'])
+  assert.deepEqual([good.version, good.word, good.share, good.back], ['v1.0.0', 'Latest', 100, undefined])
   assert.deepEqual([page(w, 'v1.0.0').make_latest, page(w, 'v1.1.0').prerelease], ['true', true])
   assert.match(page(w, 'v1.1.0').body, new RegExp(`\\nWent back: \\d\\d:\\d\\d, ${back.body.record}$`))
   assert.doesNotMatch([...w.github.repos.values()].flatMap(repo => [...repo.commits.values()].map(c => c.message).concat(repo.pulls.map(p => p.body))).join('\n'), /INC-209/, 'the reason stays in the record')

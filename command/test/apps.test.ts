@@ -165,7 +165,7 @@ Or wait here: pave app status refunds --wait`])
 test('A place says what happens there, in the words of the release', async t => {
   const { it, pave } = await platform(t)
   await pave('login')
-  const places = [{ environment: 'staging', version: 'v1.0.0', healthy: false, waitsFor: 'v1.0.0 starts', says: 'v1.0.0 starts' }, { environment: 'development', version: 'v1.0.0', healthy: false, waitsFor: 'OpenRiti', says: 'OpenRiti says nothing about this app' }, { environment: 'production', waitsFor: 'the first release' }]
+  const places = [{ environment: 'staging', version: 'v1.0.0', says: 'v1.0.0 starts' }, { environment: 'development', version: 'v1.0.0', says: 'OpenRiti says nothing about this app' }, { environment: 'production', waitsFor: 'the first release' }]
   it.says['GET /v1/apps/refunds'] = () => ({ status: 200, body: { name: 'refunds', team: 'checkout', runs: { places } } })
   assert.equal((await pave('app status refunds')).out, `production   waits for the first release
 staging      v1.0.0 starts
