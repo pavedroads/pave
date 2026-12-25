@@ -101,8 +101,11 @@ const orderCall = (what: 'pause' | 'resume' | 'start' | 'stop') => async (call: 
   const { pave, org, body, who } = call, [app = ''] = call.params, team = teamOf(org, app), environment = String(body.environment ?? 'production')
   if (!['development', 'staging', 'production'].includes(environment)) throw wrong(`There is no environment ${environment}`)
   const stops = what === 'pause' || what === 'stop', part: string | undefined = body.component === undefined ? undefined : String(body.component)
-  mine(call, team, app, { onCall: true, security: stops || who.security })
+  mine(call, team, app, { onCall: true, security: true })
   const { stand, cell } = await target(pave, app, environment, part), reason = body.reason === undefined && !stops ? undefined : sentence(body.reason, 'why')
+  // Security stops every app and lets it go on. What stands still for nobody is started by the team, or by whoever is on call.
+  const stopped = [...stand.wish.paused, ...stand.state?.paused ?? []].some(one => !part || one === '*' || one === part)
+  if (what === 'start' && !stopped) mine(call, team, app, { onCall: true })
   if (environment === 'production') await again(call)
   const thing = part ? `${app}/${part}` : app, isJob = !!part && stand.wish.release.parts[part]?.kind === 'job'
   if (what === 'start' && isJob && !stand.wish.paused.includes(part!) && !stand.state?.paused.includes(part!)) {
