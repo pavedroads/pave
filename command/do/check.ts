@@ -1,9 +1,9 @@
 // pave app check: the same check as on the pull request, and what the change would do.
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { checkChange, checkFile, companyOnMain, Unreadable } from '@pavedroads/specs'
 import { pageAt } from '../address.ts'
-import { appHere, readApp } from '../app-file.ts'
+import { fileHere, readApp, type App } from '../app-file.ts'
 import { changes } from '../changes.ts'
 import type { Input, Output } from '../commands.ts'
 import { checkDockerfile } from '../dockerfile.ts'
@@ -11,10 +11,12 @@ import { dim, green, red, yellow } from '../say.ts'
 
 type Remark = { file: string, line: number, message: string, about?: string, page?: string }
 
-export const check = async (_input: Input): Promise<Output> => compared(appHere(), await onMain())
+export const check = async (_input: Input): Promise<Output> => compared(fileHere(), await onMain())
 
-export function compared({ folder, text, app }: ReturnType<typeof appHere>, main: Record<string, string> | undefined): Output {
-  const own = `${app.name}/app.yaml`
+export function compared({ folder, text }: { folder: string, text: string }, main: Record<string, string> | undefined): Output {
+  let app = {} as App
+  try { app = readApp(text) ?? app } catch { /* the check below names the line */ }
+  const own = `${typeof app.name === 'string' ? app.name : basename(folder)}/app.yaml`
   const { ok, problems, notes } = main ? checkChange(main, { ...main, [own]: text }) : checkFile(own, text)
   const mine = (list: Remark[]) => list.filter(remark => remark.file === own).map(remark => ({ ...remark, file: 'app.yaml' }))
   const wrong: Remark[] = [...problems.map(p => ({ ...p, file: p.file === own ? 'app.yaml' : p.file })), ...theDockerfile(folder, Object.values(app.components ?? {}).some(c => c?.type === 'custom'), main)]

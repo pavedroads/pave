@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, readFileSync, statSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { platform } from './help.ts'
@@ -20,6 +22,15 @@ test('Over SSH a code does it, and no window opens', async t => {
   assert.equal(ran.exit, 0, ran.err)
   assert.match(ran.out, /The page has to show this code: ABCD-EFGH/)
   assert.equal(existsSync(join(folder, '.opened')), false)
+})
+
+test('Something else answers where the sign-in should be', async t => {
+  const other = createServer((_, answer) => answer.setHeader('content-type', 'application/json').end(JSON.stringify({ issuer: `http://login.${at}/realms/pavedroads` })))
+  await new Promise<void>(done => other.listen(0, '127.0.0.1', done))
+  t.after(() => other.close())
+  const at = `pavedroads.localhost:${(other.address() as AddressInfo).port}`, { pave } = await platform(t)
+  const ran = await pave('login --code', { more: { PAVE_ADDRESS: at } })
+  assert.deepEqual([ran.exit, ran.err], [9, `Something answers at login.${at}, but it is not our sign-in.\nLook what is wrong: pave doctor. PAVE_ADDRESS says where the platform is.`])
 })
 
 test("An agent on Chloe's laptop", async t => {

@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { readCompany } from '@pavedroads/specs'
-import { readApp } from '../app-file.ts'
+import { parse } from 'yaml'
 import { compared } from '../do/check.ts'
 import { platform } from './help.ts'
 
 // The example company of specs: the same apps and teams as on our slides.
 const company: Record<string, string> = readCompany(join(import.meta.dirname, '../../node_modules/@pavedroads/specs/company'))
 const refunds = company['refunds/app.yaml']
-const check = (text: string, main: Record<string, string> | undefined = company) => compared({ folder: '/nowhere', file: '', text, app: readApp(text) }, main)
+const check = (text: string, main: Record<string, string> | undefined = company) => compared({ folder: '/nowhere/refunds', text }, main)
 
 test('A typing mistake', () => {
   const line = refunds.split('\n').findIndex(text => /openTo:/.test(text)) + 1
@@ -17,6 +18,29 @@ test('A typing mistake', () => {
   assert.equal(exit, 3)
   assert.deepEqual(lines.slice(0, 2), [`app.yaml line ${line}: openFor is not a key.`, 'Did you mean openTo?'])
   assert.equal(lines.at(-1), 'Nothing was changed.')
+})
+
+type Mistake = { what: string, file: string, from: string, to: string, says?: string[] }
+const mistakes: Mistake[] = parse(readFileSync(join(import.meta.dirname, '../../node_modules/@pavedroads/specs/contracts/app-file/v1/mistakes.yaml'), 'utf8'))
+
+test('The example lines of specs get the same answer here as on a pull request', () => {
+  assert.ok(mistakes.length >= 47)
+  for (const { what, file, from, to, says = [] } of mistakes) {
+    assert.ok(company[file].includes(from), what)
+    const { exit, lines } = compared({ folder: `/nowhere/${file.split('/')[0]}`, text: company[file].replace(from, () => to) }, company)
+    // Here the first sentence and the rest stand on lines of their own, because a person reads them.
+    const said = lines.filter(line => !line.startsWith('More: ')).join(' ')
+    for (const line of says) assert.ok(said.includes(`app.yaml ${line}`), `${what}\nspecs:   ${line}\nhere:    ${said}`)
+    assert.equal(exit, says.length ? 3 : 0, `${what}: ${said}`)
+  }
+})
+
+test('A file that nobody can read', async t => {
+  const { pave, write } = await platform(t)
+  write('app.yaml', 'name: refunds\n  owner: checkout\n')
+  const ran = await pave('app check')
+  assert.equal(ran.exit, 3)
+  assert.match(ran.out, /^app\.yaml line \d+: /)
 })
 
 test('No rule says no', () => {
@@ -33,7 +57,7 @@ test('What will change', () => {
 })
 
 test('Without GitHub the file alone is looked at, and the command says so', () => {
-  const { exit, lines } = compared({ folder: '/nowhere', file: '', text: refunds, app: readApp(refunds) }, undefined)
+  const { exit, lines } = compared({ folder: '/nowhere/refunds', text: refunds }, undefined)
   assert.equal(exit, 0, lines.join('\n'))
   assert.match(lines.at(-1)!, /^GitHub did not answer, so we looked at this file alone/)
 })

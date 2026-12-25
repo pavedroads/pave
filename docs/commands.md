@@ -476,19 +476,20 @@ pave agent list
 
 ### pave agent pause
 
-Stop an agent at once. For everybody of ours.
+Stop an agent at once, or all of them. For everybody of ours.
 
 ```sh
 pave agent pause upkeep --reason "Too many pull requests"
+pave agent pause all --reason INC-231
 ```
 
 | | |
 |---|---|
-| `agent` | its name |
+| `agent` | its name, or all |
 
 ### pave agent resume
 
-Let it go on. For everybody of ours.
+Let it go on, after a yes from a second person. For everybody of ours.
 
 ```sh
 pave agent resume upkeep
@@ -496,7 +497,7 @@ pave agent resume upkeep
 
 | | |
 |---|---|
-| `agent` | its name |
+| `agent` | its name, or all |
 
 ## You
 

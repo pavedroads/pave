@@ -12,10 +12,13 @@ const here = import.meta.dirname, root = join(here, '..'), dist = join(root, 'di
 const systems: Record<string, string> = { 'linux-x64': 'linux-x64', 'linux-arm64': 'linux-arm64', 'macos-x64': 'darwin-x64', 'macos-arm64': 'darwin-arm64', 'windows-x64': 'win-x64', 'windows-arm64': 'win-arm64' }
 const mine = Object.keys(systems).find(name => systems[name] === `${process.platform === 'win32' ? 'win' : process.platform}-${process.arch}`)
 
-const words = process.argv.slice(2), at = words.indexOf('--version'), version = at < 0 ? '' : words.splice(at, 2)[1]
+const words = process.argv.slice(2), at = words.indexOf('--version'), told = at < 0 ? undefined : words.splice(at, 2)[1]
 const wanted = words.length ? words : [mine ?? '']
 for (const name of wanted) if (!systems[name]) throw new Error(`${name || 'This computer'} is none of ${Object.keys(systems).join(', ')}`)
+/** Pave starts the build of a version and says which one. By hand nobody knows it yet, and then the commit leads to it. */
+const version = told ?? (process.env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).client_payload?.version : undefined) ?? ''
 if (version && !/^v\d+\.\d+\.\d+$/.test(version)) throw new Error('--version looks like v1.0.0')
+const commit = process.env.GITHUB_SHA ?? execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
 
 /** The packages that the command needs, with theirs: from package-lock.json, so the same on every computer. */
 function packages(): string[] {
@@ -31,8 +34,9 @@ function parts(work: string): Record<string, string> {
   const code = files(here).filter(path => !/[\\/]test[\\/]|build\.ts$/.test(path) && /\.(ts|pub)$/.test(path))
   const theirs = packages().flatMap(name => files(join(root, 'node_modules', name))).filter(path => /\.(c|m)?js$|\.json$|\.yaml$|LICEN[CS]E/i.test(path) && !/[\\/](test|company|browser|openspec|\.github)[\\/]/.test(path))
   writeFileSync(join(work, 'version.txt'), version)
+  writeFileSync(join(work, 'commit.txt'), commit)
   writeFileSync(join(work, 'LICENSE'), readFileSync(join(root, 'LICENSE')))
-  return { ...Object.fromEntries([...code, ...theirs].map(path => [inside(path), path])), 'command/version.txt': join(work, 'version.txt'), LICENSE: join(work, 'LICENSE') }
+  return { ...Object.fromEntries([...code, ...theirs].map(path => [inside(path), path])), 'command/version.txt': join(work, 'version.txt'), 'command/commit.txt': join(work, 'commit.txt'), LICENSE: join(work, 'LICENSE') }
 }
 
 /** Node for another system, from nodejs.org, checked against the list of its makers. It stays in node_modules/.cache for the next time. */

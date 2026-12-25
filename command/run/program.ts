@@ -41,13 +41,16 @@ export function build(folder: string, say: (line: string) => void): void {
   }
 }
 
+/** A laptop often has more than one Java. JAVA_HOME names the one that Maven takes too. */
+export const javaHome = (program: string): string => program === 'java' && process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', 'java') : program
+
 export type Running = { name: string, child: ChildProcess, ended: Promise<number>, stop: () => Promise<unknown> }
 
 /** Starts one component. Each line it prints comes out with its name before it. */
 export function start(folder: string, name: string, command: string[], env: Record<string, string>, print: (line: string) => void): Running {
   const [program, ...args] = command
   // In a group of its own, so that Ctrl+C reaches only us, and it hears once that it has to stop, as in our clusters.
-  const child = spawn(program, args, { cwd: folder, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', process.stderr.isTTY ? 'inherit' : 'pipe'], windowsHide: true, detached: !windows })
+  const child = spawn(javaHome(program), args, { cwd: folder, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', process.stderr.isTTY ? 'inherit' : 'pipe'], windowsHide: true, detached: !windows })
   for (const pipe of [child.stdout, child.stderr]) if (pipe) createInterface({ input: pipe }).on('line', print)
   const ended = new Promise<number>(done => {
     child.on('error', () => { print(`${program} is not on this laptop. pave doctor says where to get it.`); done(127) })

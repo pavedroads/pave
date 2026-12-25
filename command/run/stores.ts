@@ -16,7 +16,7 @@ const images: Record<string, string[]> = {
   files: ['ghcr.io/pavedroads/images/seaweedfs@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef', 'docker.io/chrislusf/seaweedfs@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef'],
 }
 
-// How each of them starts: its port, where its data lies, and its own start command.
+// How each of them starts: its port, where its data lies, and its own start command, as whoever owns that place in the image.
 const starts: Record<string, { port: number, data: string, args: string[], url: (at: string, word: string) => string }> = {
   database: {
     port: 5432, data: '/var/lib/postgresql', url: (at, word) => `postgresql://app:${word}@${at}/app?sslmode=disable`,
@@ -42,7 +42,7 @@ exec nats-server --config /tmp/nats.conf`],
   },
   files: {
     port: 8333, data: '/data', url: (at, word) => `http://app:${word}@${at}/files`,
-    args: ['--entrypoint', 'sh', 'IMAGE', '-c', `set -eu
+    args: ['--user', '1000:1000', '--entrypoint', 'sh', 'IMAGE', '-c', `set -eu
 printf '{"identities":[{"name":"app","credentials":[{"accessKey":"app","secretKey":"%s"}],"actions":["Admin"]}]}' "$WORD" > /tmp/s3.json
 ( until echo 's3.bucket.create -name files' | weed shell > /dev/null 2>&1; do sleep 1; done ) &
 exec weed -logtostderr=true server -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -volume.max=4 -master.volumeSizeLimitMB=64 -filer -s3 -s3.port=8333 -s3.config=/tmp/s3.json`],

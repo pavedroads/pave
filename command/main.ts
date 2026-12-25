@@ -37,6 +37,7 @@ async function start(words: string[]): Promise<number> {
   if (typed.version) return print([version]), 0
   if (typed.help) return print(help(typed.command, typed.topic)), 0
   const run = await typed.command!.run()
+  if (typed.json) (await import('./pave.ts')).nobodyIsThere()
   const output: Output = await run({
     args: typed.args,
     flags: typed.flags,

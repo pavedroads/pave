@@ -127,6 +127,23 @@ test('A worker of our starter code finds its place in the topic', { skip: !docke
   assert.equal(await run.stop(), 0)
 })
 
+test('An app that keeps files finds a place for them', { skip: !docker && 'needs Docker', timeout: 60_000 }, async t => {
+  const { until, write } = await platform(t)
+  t.after(() => forget('try-files', 'papers'))
+  write('app.yaml', file('try-files', '    uses: [papers]\nresources:\n  papers: {type: files, purpose: Try, keep: 1 day}\n'))
+  write('Dockerfile', dockerfile)
+  write('build/app/package.json', '{"type":"module"}')
+  write('build/app/main.js', `import { createServer } from 'node:http'
+const url = new URL(process.env.PAPERS_URL)
+createServer(async (q, a) => { if (q.url === '/health') return a.end(); const got = await fetch(url.origin + url.pathname); a.end(JSON.stringify({ path: url.pathname, status: got.status })) }).listen(process.env.PORT)`)
+  const run = await until('app run', /Stop it with/)
+  // 403 and not 404: the place is there, and nobody reads it without the login.
+  let got = { path: '', status: 0 }
+  for (let tries = 0; tries < 20 && got.status !== 403; tries++) { got = await asked(/running api (\S+)/.exec(run.said())![1]); await new Promise(done => setTimeout(done, 500)) }
+  assert.deepEqual(got, { path: '/files', status: 403 })
+  await run.stop()
+})
+
 test('Small things of the run', () => {
   assert.ok(fits('/refunds/{id}/lines', '/refunds/17/lines'))
   assert.ok(!fits('/refunds/{id}', '/refunds/'))

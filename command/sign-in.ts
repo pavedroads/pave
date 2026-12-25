@@ -64,7 +64,8 @@ const forgetAll = () => { forget('session'); forget('pass') }
 export async function login(issuer: string, how: How = {}): Promise<Who> {
   const say = how.say ?? (line => console.error(line))
   const { status, said: place } = await ask(`${issuer}/.well-known/openid-configuration`)
-  if (status !== 200 || place.issuer !== issuer) throw ours('The sign-in does not answer as it should. It is not you.', 'Look what is wrong: pave doctor')
+  const addresses = [place.authorization_endpoint, place.token_endpoint, place.device_authorization_endpoint]
+  if (status !== 200 || place.issuer !== issuer || !addresses.every(address => URL.canParse(address))) throw ours(`Something answers at ${new URL(issuer).host}, but it is not our sign-in.`, 'Look what is wrong: pave doctor. PAVE_ADDRESS says where the platform is.')
   const verifier = random()
   const proof = { code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' }
   const got = how.code ?? noBrowser() ? await withCode(place, verifier, proof, say) : await withBrowser(place, verifier, proof, how, say)

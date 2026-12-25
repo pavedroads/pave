@@ -6,9 +6,10 @@ import { addressOf, github, isHere } from '../address.ts'
 import { appFolder, readApp, type App } from '../app-file.ts'
 import type { Output } from '../commands.ts'
 import { send, Silent } from '../http.ts'
+import { javaHome } from '../run/program.ts'
 import { bold, clock, columns, green, red, yellow } from '../say.ts'
 import { signedIn } from '../sign-in.ts'
-import { version } from '../version.ts'
+import { commit, version } from '../version.ts'
 
 /** well: good. soon: it works, but do something soon. ill: something will not work. */
 type Finding = { what: string, how: 'well' | 'soon' | 'ill', says: string, do?: string, ours?: true }
@@ -29,19 +30,21 @@ export async function doctor(): Promise<Output> {
   }
 }
 
-/** Every version that has a tag, the newest first. `refs` is what GitHub tells every git. */
-export const versionsIn = (refs: string): string[] => [...new Set([...refs.matchAll(/refs\/tags\/(v\d+\.\d+\.\d+)(?=\s|\^|$)/g)].map(found => found[1]))]
-  .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+/** Every version that has a tag, the newest first, with its commit. `refs` is what GitHub tells every git. */
+export function versionsIn(refs: string): { version: string, commit: string }[] {
+  const found = new Map<string, string>()
+  // A tag can stand there twice. The second time, with ^{} behind it, it names the commit itself.
+  for (const [, commit, version] of refs.matchAll(/([0-9a-f]{40}) refs\/tags\/(v\d+\.\d+\.\d+)(?:\^\{\})?(?=\s|$)/g)) found.set(version, commit)
+  return [...found].map(([version, commit]) => ({ version, commit })).sort((a, b) => b.version.localeCompare(a.version, 'en', { numeric: true }))
+}
 
-function theCommand(refs: string | undefined): Finding {
-  const what = 'pave', behind = versionsIn(refs ?? '').indexOf(version)
-  if (behind < 1) return { what, how: 'well', says: version }
-  const [newest] = versionsIn(refs!), file = `${process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux'}-${process.arch}`
-  const from = `https://github.com/pavedroads/pave/releases/latest/download/pave-${file}`
-  return {
-    what, how: 'soon', says: `${version} is ${behind === 1 ? 'one version' : `${behind} versions`} old`,
-    do: `Take ${newest}:\n  ${process.platform === 'win32' ? `Invoke-WebRequest ${from}.exe -OutFile pave.exe` : `curl -fsSL ${from}.gz | gunzip > pave && chmod +x pave && mv pave ${process.execPath}`}`,
-  }
+function theCommand(refs = ''): Finding {
+  const what = 'pave', all = versionsIn(refs), behind = all.findIndex(one => one.version === version || one.commit === commit)
+  if (behind < 1) return { what, how: 'well', says: all[behind]?.version ?? version }
+  const from = 'https://github.com/pavedroads/pave/releases/latest/download/pave-', here = `${process.platform}-${process.arch}`
+  const how = process.platform === 'linux' ? `curl -fsSL ${from}${here}.gz | gunzip > pave && chmod +x pave && mv pave ${process.execPath}`
+    : process.platform === 'win32' ? `Invoke-WebRequest ${from}windows-x64.exe -OutFile pave.exe` : 'https://github.com/pavedroads/pave/blob/main/docs/install.md'
+  return { what, how: 'soon', says: `${all[behind].version} is ${behind === 1 ? 'one version' : `${behind} versions`} old`, do: `Take ${all[0].version}:\n  ${how}` }
 }
 
 function theSignIn(): Finding {
@@ -73,7 +76,7 @@ function theTools(): Finding[] {
   }
   if (has('pom.xml')) {
     const wanted = Number(/<(?:maven\.compiler\.release|java\.version)>(\d+)</.exec(text('pom.xml'))?.[1] ?? 25)
-    found.push(tool('Java', wanted, versionOf('java', '--version'), 'https://adoptium.net', 'this app'), tool('Maven', 3, versionOf('mvn', '--version'), 'https://maven.apache.org/download.cgi', 'this app'))
+    found.push(tool('Java', wanted, versionOf(javaHome('java'), '--version'), 'https://adoptium.net', 'this app'), tool('Maven', 3, versionOf('mvn', '--version'), 'https://maven.apache.org/download.cgi', 'this app'))
   }
   let app: App | undefined
   try { app = readApp(text('app.yaml')) } catch { /* pave app check names the line */ }
