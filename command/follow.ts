@@ -54,7 +54,7 @@ export async function follow(accepted: Accepted, say: (line: string) => void): P
       if (bad) throw new End(bad, { message: `${title(now.ask)} ${now.record}: ${now.entries.at(-1) ? step(now.entries.at(-1)!) : now.state}`, page: now.page, incident: now.incident })
       return now
     }
-    if (now.waitsFor && now.waitsFor !== waits) say(`      waiting for: ${waits = now.waitsFor}${now.usually ? `, usually ${now.usually}` : ''}`)
+    if (now.waitsFor && now.waitsFor !== waits) say(`      waiting for: ${waits = now.waitsFor}${!now.usually ? '' : /[.!?]$/.test(waits) ? ` Usually ${now.usually}.` : `, usually ${now.usually}`}`)
     await new Promise(done => setTimeout(done, seconds * 1000))
   }
 }
