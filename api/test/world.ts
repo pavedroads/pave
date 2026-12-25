@@ -1,6 +1,9 @@
 // Everything around Pave, played: GitHub with its registry, the key service, the approval machine, Flux with the cell maker, the release controller and the sign-in.
+import { spawn, type ChildProcess } from 'node:child_process'
 import type { TestContext } from 'node:test'
 import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { parse } from 'yaml'
 import { StandInGitHub, standInKeyService } from '../../test/github.ts'
 import type { Cell } from '../../cells/cells.ts'
@@ -29,7 +32,7 @@ export async function world(t: TestContext) {
   github.addRepo('org', ORG); github.addRepo('deployments', { 'README.md': 'What runs where' }); github.addRepo('guardrails', GUARDRAILS); github.addRepo('golden-paths', GOLDEN); github.addRepo('porthos', {})
   github.rule = { check: APPROVAL.check, app: APPROVAL.app }
   const doors = await door(), parts: Parts = {
-    settings: { base: 'pavedroads.localhost:7080', handbook: 'https://handbook', images: 'ghcr.io/pavedroads', doors: { development: doors.url, staging: doors.url } }, database: database_, github: { app: app.number, url: github.url, sign: keyService(keys.url, 'pave', async () => 'let-me-sign') },
+    settings: { base: 'pavedroads.localhost:7080', handbook: 'https://handbook', images: 'ghcr.io/pavedroads', people: 'http://127.0.0.1:1', doors: { development: doors.url, staging: doors.url } }, database: database_, github: { app: app.number, url: github.url, sign: keyService(keys.url, 'pave', async () => 'let-me-sign') },
     maps: new Maps(kube.url, () => 'of-the-pod'), registry: registry.registry, proofs: fakeProofs, signIn: signIn.settings, port: 0, fresh: 0, pace: 0.02, log: line => { if (process.env.LOUD) console.log(JSON.stringify(line)) },
   }
   ends.push(() => Promise.all([github, kube, registry, signIn, keys, doors].map(one => one.close())), async () => { for (const one of made) { await one.steps.stop(); await one.records.sql.end({ timeout: 1 }) } }, async () => { for (const one of programs) await one.stop() })
@@ -40,6 +43,20 @@ export async function world(t: TestContext) {
     pave: (): { pave: Pave; news: News } => { const one = putTogether(parts); made.push(one.pave); return one },
     /** The whole program, as it runs in the cluster. */
     start: async (): Promise<Program> => { const one = await start(parts); programs.push(one); return one },
+    /** The whole program as a process of its own. Whenever it is killed it starts again, as in the cluster. */
+    lives: async (): Promise<Life> => {
+      const { settings, database, signIn, fresh, pace, outside } = parts, about = JSON.stringify({ settings, database, signIn, fresh, pace, outside, port: 0, github: { app: app.number, url: github.url }, keys: keys.url, kube: kube.url, registry: registry.url })
+      let child: ChildProcess, over = false
+      const life: Life = { port: 0, kills: 0, kill: () => { life.kills++; life.port = 0; child.kill('SIGKILL') } }
+      const begin = () => new Promise<void>(done => {
+        child = spawn(process.execPath, [new URL('./program.ts', import.meta.url).pathname, about], { stdio: ['ignore', 'pipe', process.env.LOUD ? 'inherit' : 'ignore'], env: { ...process.env, NODE_COMPILE_CACHE: join(tmpdir(), 'pave-test-cache') } })
+        child.stdout!.once('data', text => { life.port = Number(text); done() })
+        child.once('exit', () => { life.port = 0; if (!over) void begin().then(done) })
+      })
+      await begin()
+      ends.push(async () => { over = true; if (child.exitCode === null && child.signalCode === null) await new Promise<void>(done => { child.once('exit', () => done()); child.kill('SIGKILL') }) })
+      return life
+    },
     /** pave-approval lets everything in that is open, except what the test names. */
     approve: (but: (title: string) => boolean = () => false) => {
       for (const repo of github.repos.values()) for (const pull of repo.pulls) if (pull.state === 'open' && !but(pull.title) && !repo.checks.some(c => c.app === APPROVAL.app && c.head === github.headOf(repo, pull))) github.check(repo.name, github.headOf(repo, pull), APPROVAL.check, 'success', APPROVAL.app)
@@ -81,7 +98,7 @@ export async function world(t: TestContext) {
       }
     },
     /** One call as this person. A POST gets a key of its own, unless the test names one. */
-    call: async (program: Program, who: string, method: string, path: string, body?: object, { key = randomUUID() as string, minutesAgo = 0 } = {}) => {
+    call: async (program: { port: number }, who: string, method: string, path: string, body?: object, { key = randomUUID() as string, minutesAgo = 0 } = {}) => {
       const text = body === undefined ? undefined : JSON.stringify(body)
       const pass = who === 'pave-approval' ? signIn.approval(method, path, text) : who.startsWith('letterbox') ? signIn.program(who.endsWith('production') ? 'production' : 'nonprod', who.replace('letterbox', 'write')) : signIn.person(who, minutesAgo)
       const answer = await fetch(`http://127.0.0.1:${program.port}${path}`, { method, headers: { authorization: pass, ...(method === 'POST' ? { 'idempotency-key': key } : {}) }, ...(text === undefined ? {} : { body: text }) })
@@ -98,6 +115,7 @@ export async function world(t: TestContext) {
   return it
 }
 export type World = Awaited<ReturnType<typeof world>>
+export type Life = { port: number; kills: number; kill: () => void }
 
 /** Behind it every app answers its /health, unless the test says that it does not. */
 async function door() {

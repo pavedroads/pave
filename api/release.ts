@@ -9,7 +9,7 @@ import { agreed, request, whoSaysYes } from './halt.ts'
 import { late, readyOf, versions, type Draft } from './image.ts'
 import { healthyFor } from './maps.ts'
 import { limit, No } from './no.ts'
-import { cellPath, type Pave } from './pave.ts'
+import { cellPath, isPractice, type Pave } from './pave.ts'
 import { called, list, short, type Org } from './rights.ts'
 import { End, type Handler, type Job } from './steps.ts'
 
@@ -99,11 +99,13 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
         return { [path]: before?.image === image ? text! : cellText(cellOf({ app: file, environment: 'production', version, image, record: job.record, versions: types, before })) }
       },
       message: async () => {
-        const yes = await agreed(pave, job.record)
+        // pave-approval sets the check first and says who agreed right after. The merge waits a moment for the name.
+        let yes = await agreed(pave, job.record)
+        for (let tries = 0; !yes && tries < 20 && !isPractice(app); tries++) { await new Promise(done => setTimeout(done, 500 * pave.steps.pace)); yes = await agreed(pave, job.record) }
         return `Asked by ${called(job.row.person)}. ${yes ? `Read and approved by ${called(yes.who)}${yes.data.note ? ` (${yes.data.note})` : ''}. ` : ''}Image ${image}. Run record ${job.record}.`
       },
     }, () => unfreeze(job))
-    if ('done' in turn) await job.say('pave', 'agreed-and-merged', { version, ...turn.done })
+    if ('done' in turn) job.say('pave', 'agreed-and-merged', { version, ...turn.done })
     return turn
   }
 
@@ -117,7 +119,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     }
     const draft = await draftOf(job)
     if (draft?.draft) await repo.patch(`/releases/${draft.id}`, { tag_name: version, target_commitish: commit, draft: false, prerelease: true, make_latest: 'false' })
-    await job.say('pave', 'published', { version, commit })
+    job.say('pave', 'published', { version, commit })
     return { done: { page: draft?.page } }
   }
 
@@ -125,7 +127,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
   const calls: Handler = async job => {
     const app = job.row.app!, { image, version } = job.input, stand = await pave.maps.read(app, 'production'), state = stand?.state, kept = job.kept ?? {}
     const now = state && `${state.step} ${state.share}`, ours = !!state && (state.main?.image === image || state.next?.image === image)
-    if (state && ours && now !== kept.now) await job.say('pave-releases', 'calls', { version, step: state.step, share: state.main?.image === image && !state.next ? 100 : state.share, ...(stand?.says ? { text: stand.says.text } : {}) })
+    if (state && ours && now !== kept.now) job.say('pave-releases', 'calls', { version, step: state.step, share: state.main?.image === image && !state.next ? 100 : state.share, ...(stand?.says ? { text: stand.says.text } : {}) })
     if (state?.step === 'latest' && state.main?.image === image) return { done: {} }
     if (state?.held && state.main && state.main.image !== image) {
       const [byHand] = await pave.records.sql<{ record: string }[]>`select record from records where ask = 'rollback' and app = ${app} and asked_at > ${job.row.asked_at} order by asked_at desc limit 1`
@@ -141,7 +143,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     const draft = await draftOf(job)
     if (!draft) return late(job, 60, 'the page of this version', new End('failed', 'The page of this version is gone'))
     if (draft.pre) await github(job.row.app!).patch(`/releases/${draft.id}`, { prerelease: false, make_latest: 'true' })
-    await job.say('pave', 'latest', { version: job.input.version })
+    job.say('pave', 'latest', { version: job.input.version })
     return { done: {} }
   }
   return { freeze, production, publish, calls, latest }

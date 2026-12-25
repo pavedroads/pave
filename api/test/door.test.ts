@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
 import { test, type TestContext } from 'node:test'
 import { broken } from '../records.ts'
 import { appFile } from './company.ts'
@@ -7,7 +8,7 @@ import { world } from './world.ts'
 async function scene(t: TestContext) {
   const w = await world(t)
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {})
+  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('clusters', {})
   const program = await w.start(), image = w.build('refunds')
   await w.until('it is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(); w.deploy(); w.porthos() })
   return { w, program, image }
@@ -71,7 +72,28 @@ test('That was not me: what waits is refused, the image is blocked, and Security
   await w.until('it is refused', async () => (await program.pave.records.row(record))!.state === 'refused')
   assert.equal(w.github.repo('deployments').pulls.at(-1)!.state, 'closed')
   await w.until('the image is blocked', () => w.github.file('guardrails', 'blocked.yaml')!.includes(image.image), () => w.approve())
+  const out = await w.call(program, 'leila-haddad', 'GET', '/v1/me', undefined, { minutesAgo: 1 })
+  assert.deepEqual([out.status, out.body.message], [401, 'You said "that was not me", so every sign-in of yours has ended. Sign in again'])
+  await w.until('Security hears', () => w.github.repo('clusters').issues[0])
+  assert.match(w.github.repo('clusters').issues[0]!.body, new RegExp(`^Somebody says ${record} was not them\\. Security has to look`))
+  await new Promise(done => setTimeout(done, 1100))                                              // signed in anew
   assert.match((await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body.message, /blocked/)
+})
+
+test('Somebody has to go at once: Pave carries the order of pave-approval to the sign-in, also when that was away for a moment', async t => {
+  const w = await world(t), papers: string[] = []
+  let mood = 503
+  const people = createServer(async (ask, answer) => { let text = ''; for await (const piece of ask) text += piece; if (mood === 200) papers.push(`${ask.method} ${ask.url} ${text}`); answer.writeHead(mood).end('{}') })
+  await new Promise<void>(done => people.listen(0, '127.0.0.1', done))
+  t.after(() => { people.closeAllConnections(); people.close() })
+  w.parts.settings.people = `http://127.0.0.1:${(people.address() as { port: number }).port}`
+  const program = await w.start(), said = await w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper: 'one.signed.paper' })
+  assert.deepEqual([said.status, said.body.carried], [202, false])
+  mood = 200
+  await w.until('it is there', () => papers.length)
+  const two = await w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper: 'another.signed.paper' })
+  assert.deepEqual([two.status, two.body.carried, papers], [200, true, ['POST /v1/orders one.signed.paper', 'POST /v1/orders another.signed.paper']], 'each one once')
+  assert.equal((await w.call(program, 'daniel-okafor', 'POST', '/v1/approval/orders', { paper: 'one.of.mine' })).status, 403)
 })
 
 test('What the portal and the command read: people, apps, a team, costs, and why something is here', async t => {

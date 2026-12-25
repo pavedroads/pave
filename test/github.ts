@@ -31,6 +31,8 @@ export class StandInGitHub {
   mood: 'well' | 'off' | 'broken' | 'limit' = 'well'
   /** Does the work and then loses the answer, once: the worst moment for whoever asks. */
   loses: { method: string; path: RegExp } | undefined
+  /** Called after a change was done and before the answer goes out. `true`: the answer is lost, as when whoever asked was killed. */
+  changed: ((method: string, path: string, body: string) => boolean) | undefined
   /** Which check has to be green before a pull request into `main` can be merged, and which App has to have set it. */
   rule: { check: string; app: number } | undefined
   count = 1000
@@ -117,6 +119,7 @@ export class StandInGitHub {
       this.asked.push({ method: ask.method!, path: ask.url!, status, app: this.tokens.get(bearer(ask))?.app.slug })
       const lost = this.loses
       if (lost && lost.method === ask.method && lost.path.test(path)) { this.loses = undefined; return ask.socket.destroy() }
+      if (ask.method !== 'GET' && status < 300 && !path.startsWith('/app/') && this.changed?.(ask.method!, path, text)) return ask.socket.destroy()
       const bytes = Buffer.isBuffer(body) ? body : body === undefined ? Buffer.alloc(0) : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body))
       const etag = `"${sha1(bytes.toString('latin1'))}"`
       if (status === 200 && ask.method === 'GET' && ask.headers['if-none-match'] === etag) { this.asked.at(-1)!.status = 304; return answer.writeHead(304, { etag }).end() }

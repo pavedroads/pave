@@ -39,6 +39,30 @@ export function lastDue({ every, at = '00:00', on }: Timed, now: number): number
   throw new Error(`nobody knows when ${every} at ${at} is`)
 }
 
+const RANGE = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 7]] as const, DAY = 24 * HOUR
+const numbers = (field: string, [low, high]: readonly [number, number]): Set<number> => new Set(field.split(',').flatMap(piece => {
+  const [, from, to, step] = /^(?:\*|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/.exec(piece) ?? [], first = Number(from ?? low), last = Number(to ?? (from && !step ? from : high)), all = []
+  for (let n = first; n <= last; n += Number(step ?? 1) || 1) all.push(n)
+  return all
+}))
+/** The last time between two moments at which a job was due: the five fields of cron, in London time. */
+export function dueBetween(schedule: string, from: number, to: number): number | undefined {
+  const fields = schedule.trim().split(/\s+/)
+  if (fields.length !== 5) return undefined                                                      // by hand
+  const [minutes, hours, days, months, weekdays] = fields.map((field, i) => numbers(field, RANGE[i]!)) as [Set<number>, Set<number>, Set<number>, Set<number>, Set<number>]
+  let last: number | undefined
+  for (let near = to; near > from - DAY && last === undefined; near -= DAY / 2) {
+    const { day, weekday } = london(near), [, month, date] = day.split('-').map(Number) as [number, number, number]
+    const inMonth = days.has(date), inWeek = weekdays.has(weekday) || (weekday === 0 && weekdays.has(7)), fits = fields[2] === '*' ? inWeek : fields[4] === '*' ? inMonth : inMonth || inWeek
+    if (!months.has(month) || !fits) continue
+    for (const hour of hours) for (const minute of minutes) for (const summer of [0, HOUR]) {
+      const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`, then = Date.parse(`${day}T${time}:00Z`) - summer, here = london(then)
+      if (then > from && then <= to && here.day === day && here.time === time && then > (last ?? 0)) last = then
+    }
+  }
+  return last
+}
+
 /** Starts what is due, looks how the last runs ended, and does our own nightly work. */
 export async function turnClock(pave: Pave, own: { name: string; at: string; work: () => Promise<unknown> }[] = [], list = TIMED): Promise<string[]> {
   const { sql } = pave.records, started: string[] = [], now = Date.now()
@@ -92,7 +116,7 @@ export function alarmSteps(pave: Pave): Record<string, Handler> {
       if (!soon && !working(Date.now())) return { wait: 300, for: 'nine in the morning' }
       const last = `Run record: ${job.record}`, had = (await issues().get('/issues?labels=alarm&state=all&per_page=100') as any[] ?? []).find(one => one.body?.includes(last))
       const made = had ?? await issues().post('/issues', { title: text, labels: ['alarm'], body: [`${text}. ${called(team)} has to look.`, ...lines.map((line: string) => `- ${line}`), ...(page ? ['', page] : []), '', last].join('\n') })
-      await job.say('pave', 'told', { issue: made.number })
+      job.say('pave', 'told', { issue: made.number })
       return { done: { issue: made.number } }
     },
     'alarm-over': async job => {

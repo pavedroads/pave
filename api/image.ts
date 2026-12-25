@@ -72,7 +72,7 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
   const proofs: Handler = async job => {
     await older(job)
     try { await provenBuild(pave, job.row.app!, job.input) } catch (error: any) { if (error.status === 422) throw new End('refused', error.message); throw error }
-    await job.say('pave', 'proofs-count', { image: job.input.image })
+    job.say('pave', 'proofs-count', { image: job.input.image })
     return { done: {} }
   }
 
@@ -92,7 +92,7 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
       },
       message: async () => `Image ${image}`,
     })
-    if ('done' in turn) await job.say('pave', `asked-for-${environment}`, { version: draft.version, ...turn.done })
+    if ('done' in turn) job.say('pave', `asked-for-${environment}`, { version: draft.version, ...turn.done })
     return 'done' in turn ? { done: { ...turn.done, version: draft.version } } : turn
   }
 
@@ -100,29 +100,30 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
     await older(job)
     const app = job.row.app!, { image } = job.input as Built, stand = await pave.maps.read(app, environment)
     if (runsHere(stand, image) && await answers(pave, app, environment)) {
-      await job.say('pave-releases', 'healthy', { environment, version: job.results[environment].version, address: `http://${app}.${environment}.${pave.settings.base}` })
+      job.say('pave-releases', 'healthy', { environment, version: job.results[environment].version, address: `http://${app}.${environment}.${pave.settings.base}` })
       return { done: { since: stand!.state!.since } }
     }
     const why = runsHere(stand, image) ? `an answer from http://${app}.${environment}.${pave.settings.base}/health` : (await pave.maps.troubles())[`${app}/${environment}`] ?? stand?.says?.text ?? 'OpenRiti'
     const turn = late(job, 24 * 60, why, new End('failed', `${app} was not healthy in ${environment} for a day: ${why}`)), since = 'wait' in turn ? turn.keep.since : 0
-    if (Date.now() - since > 10 * MINUTE && !job.kept?.told && 'wait' in turn) { await job.say('pave', 'waits', { environment, for: why }); return { ...turn, keep: { since, told: true } } }
+    if (Date.now() - since > 10 * MINUTE && !job.kept?.told && 'wait' in turn) { job.say('pave', 'waits', { environment, for: why }); return { ...turn, keep: { since, told: true } } }
     return turn
   }
 
   /** Porthos looks at this image. When Pave dies right after the call, a second look begins. It changes nothing. */
   const look: Handler = async job => {
-    if (await readyOf(pave, job.row.app!, job.input.image)) return { done: {} }
+    const had = await readyOf(pave, job.row.app!, job.input.image)
+    if (!had && !job.kept) { job.say('pave', 'asked-porthos', {}); return { wait: 0, for: 'Porthos', keep: { asked: true } } }     // written first, so the record knows it also when Pave dies now
+    if (had) return { done: {} }
     await pave.github.with('porthos', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: job.row.app, image: job.input.image, record: job.record } })
-    await job.say('pave', 'asked-porthos', {})
     return { done: { at: new Date(Date.now()).toISOString() } }
   }
 
   const ready: Handler = async job => {
     await older(job)
     const yes = await readyOf(pave, job.row.app!, job.input.image)
-    if (yes) { await job.say('porthos', 'ready', yes); return { done: yes } }
+    if (yes) { job.say('porthos', 'ready', yes); return { done: yes } }
     if (Date.now() - Date.parse(job.results.look.at ?? new Date(Date.now()).toISOString()) < 30 * MINUTE) return { wait: 15, for: 'Porthos' }
-    await job.say('pave', 'waits', { for: 'Porthos does not answer. Two people may sign in its place, one of them from Security' })
+    job.say('pave', 'waits', { for: 'Porthos does not answer. Two people may sign in its place, one of them from Security' })
     return { done: { silent: true } }
   }
 
