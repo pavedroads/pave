@@ -261,7 +261,7 @@ const begun = (asOf: string): App => ({
   runs: { places: [{ environment: 'production', waitsFor: 'the first release' }, { environment: 'staging', waitsFor: 'the first version' }, { environment: 'development', waitsFor: 'the first version' }] },
   promise: { waitsFor: 'the first version' }, calls: { waitsFor: 'the first call' }, cost: { waitsFor: 'the first version' }, lastChange: { waitsFor: 'the first release' }, porthos: { waitsFor: 'the first version in staging' },
   parts: [], partners: [], links: { code: 'https://github.com/pavedroads/letters' },
-  open: [{ record: 'R-1043', waitsFor: 'the repository', since: '2027-03-04T09:07:00Z', usually: '10 minutes' }],
+  open: [{ record: 'R-1043', ask: 'create', waitsFor: 'the repository', since: '2027-03-04T09:07:00Z', usually: '10 minutes' }],
 })
 
 export function pave(check: (pass: string) => Pass | undefined) {

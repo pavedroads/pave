@@ -1,5 +1,6 @@
 // The yes and the no come from `pave-approval`, never from here. Pave writes down what it said, and the steps read it.
 import { bring, close, isMerged, type Change } from './changes.ts'
+import { ours } from './no.ts'
 import type { Pave } from './pave.ts'
 import type { Entry } from './records.ts'
 import { called, list, approversOf, firstName, type Org } from './rights.ts'
@@ -33,6 +34,13 @@ export const aYes = (pave: Pave): Handler => async job => {
   if (no) throw no
   const yes = await agreed(pave, job.record)
   return yes ? { done: { by: yes.who, ...yes.data } } : { wait: 60, for: job.input.waits ?? 'a yes' }
+}
+
+export const SILENT = 3 * 60_000
+/** A look and a production secret need a permit, and only the approval machine makes one. While it is silent nobody can agree, so nothing is written down, and going back needs nobody. */
+export function mustAnswer(pave: Pave, app: string): void {
+  // A Pave that has just started has heard nobody yet. Its three minutes count from the start.
+  if (Date.now() - (pave.good.get('approval') ?? pave.began) > SILENT) throw ours(`The approval machine does not answer. Platform is on it. Going back still works: pave release rollback ${app}`)
 }
 
 /** For a look, a secret or one more run it is enough that somebody else who works on the code agrees: in the team, or in its buddy team (`other` in guardrails/approval/asks.ts). */

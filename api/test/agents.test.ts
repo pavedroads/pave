@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test, type TestContext } from 'node:test'
 import { broken } from '../records.ts'
-import { AGENTS } from './our-agents.ts'
+import { wakeAgents } from '../wakes.ts'
+import { AGENTS, card } from './our-agents.ts'
 import { world } from './world.ts'
 
 async function scene(t: TestContext) {
@@ -115,7 +116,7 @@ test('One agent and all of them are two switches: letting all go on starts none 
 })
 
 test('One person is enough: Chloe calls a mistake serious, and upkeep is at 0 in every team although its card still says 3', async t => {
-  const { button, agents, records } = await scene(t), no = await button('mateo-ruiz', 'upkeep', 'pause', { reason: 'It merged a change that no test had run', serious: true })
+  const { w, program, button, agents, records } = await scene(t), no = await button('mateo-ruiz', 'upkeep', 'pause', { reason: 'It merged a change that no test had run', serious: true })
   assert.deepEqual([no.status, no.body.message, no.body.hint], [403, 'Only a team that uses upkeep, or Security, can call this serious.', 'Leave --serious out, and it stops at once all the same.'])
   assert.deepEqual([(await agents())[0].level, (await agents())[0].paused], [3, undefined], 'nothing was stopped by it')
   const said = await button('chloe-dubois', 'upkeep', 'pause', { reason: 'payouts went back because of it', serious: true }), [one] = await agents()
@@ -124,6 +125,12 @@ test('One person is enough: Chloe calls a mistake serious, and upkeep is at 0 in
   await button('chloe-dubois', 'upkeep', 'resume')
   await button('daniel-okafor', 'upkeep', 'resume')
   assert.deepEqual([(await agents())[0].level, (await agents())[0].paused], [0, undefined], 'it goes on, and climbs again step by step')
+
+  // Its card says 0 for one team only, so Pave holds on. When it says 0 for all of them, the card alone counts again, and one team may ask for 1.
+  const says = async (levels: string) => { w.github.commit('agents', { 'upkeep/agent.yaml': card('upkeep', { levels: `{update-dependencies: ${levels}}` }) }); await wakeAgents(program.pave); return (await agents())[0].levels['update-dependencies'] }
+  assert.deepEqual(await says('{checkout: 0, settlement: 2}'), { checkout: 0, settlement: 0 })
+  assert.deepEqual(await says('{checkout: 0, settlement: 0}'), { checkout: 0, settlement: 0 })
+  assert.deepEqual(await says('{checkout: 1, settlement: 0}'), { checkout: 1, settlement: 0 })
 })
 
 test('Two stop it at the same moment, and both reasons count', async t => {

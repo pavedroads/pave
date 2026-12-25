@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { askedBy, clock, count, date, day, duration, ending, goal, large, lastDay, list, moment, noNewer, percent, person, plain, pounds, program, sentence, shortMoment, since, takenBack, title, waiting, waits, wellIn, whoSays } from '../plugin/src/words.ts'
+import { about, askedBy, clock, count, date, day, duration, ending, goal, hours, large, lastDay, list, moment, noNewer, percent, person, plain, pounds, program, sentence, shortMoment, since, takenBack, title, waiting, waits, wellIn, whoSays } from '../plugin/src/words.ts'
 
 test('A promise that was not kept is never rounded up to one that was', () => {
   assert.equal(percent(99.982), '99.98%')
@@ -74,7 +74,8 @@ test('Pave hands on what a check says, and the page still speaks in sentences', 
   assert.equal(waiting('v1.1.0 gets 10 of 100 calls'), 'v1.1.0 gets 10 of 100 calls.')
   assert.equal(waiting('pave-approval, which says: Leila asked for it. Sofia can say yes.', '04:08 today'), 'Waits for the approval page, since 04:08 today. It says: Leila asked for it. Sofia can say yes.')
   assert.equal(whoSays(['Security and from Ravi']), 'Security and Ravi')
-  assert.deepEqual([wellIn({ healthy: false, says: 'v1.0.0 starts' }), wellIn({ healthy: false, says: 'v1.0.0 does not start: it finds no database' }), wellIn({ healthy: true })], [undefined, false, true])
+  for (const says of ['v1.0.0 starts', 'v1.0.0 starts, and nobody can call it yet', 'v1.0.1 starts beside v1.0.0']) assert.equal(wellIn({ healthy: false, says }), undefined, says)
+  assert.deepEqual([wellIn({ healthy: false, says: 'v1.0.0 is blocked: no cluster starts it any more' }), wellIn({ healthy: false, says: 'v1.0.0 does not start: it finds no database' }), wellIn({ healthy: true })], [false, false, true])
   assert.equal(whoSays(['Sofia Marques', 'Yuki Tanaka']), 'Sofia Marques or Yuki Tanaka')
   assert.equal(whoSays(['Security', 'Sofia or Yuki']), 'Security and Sofia or Yuki', 'both of them, not one of the three')
   assert.equal(whoSays(['Security', 'Yuki']), 'Security and Yuki')
@@ -87,6 +88,22 @@ test('Names', () => {
   assert.equal(title('checkout'), 'Checkout')
   assert.equal(person('leila-haddad'), 'Leila Haddad')
   assert.deepEqual([program('letterbox-production'), program('org-admin'), program('leila-haddad')], ['The letterbox of production', 'The program of org', undefined])
+  assert.deepEqual([program('look-door'), program('pave-approval'), program('pave-releases')], ['The door for looks', 'The approval page', 'Pave'])
   assert.equal(list(['a', 'b', 'c']), 'a, b and c')
   assert.equal(list(['a', 'b'], 'or'), 'a or b')
+})
+
+test('What is under way says first what it is', () => {
+  assert.equal(about('preview') + waiting('room for one more test copy', '05:40 today'), 'Test copy: Waits for room for one more test copy, since 05:40 today.')
+  assert.equal(about('something-new') + about(undefined), '', 'an ask without a word here goes without')
+})
+
+test('The times below a chart stand at their place, whatever minute the points begin at', () => {
+  const every = (from: string, many: number) => Array.from({ length: many }, (_, n) => ({ at: new Date(Date.parse(from) + n * 30 * 60_000).toISOString() }))
+  assert.deepEqual(hours(every('2026-12-25T01:57:37Z', 8)), [{ n: 0, says: '01:57' }, { n: 7, says: '05:27' }], 'too young for two of them: when it begins and ends')
+  const day = hours(every('2026-12-25T07:15:00Z', 48))
+  assert.deepEqual(day.map(mark => mark.says), ['12:00', '18:00', '00:00', '06:00'])
+  assert.equal(day[0].n, 9.5, 'noon is half way from 11:45 to 12:15')
+  assert.deepEqual(hours(every('2027-06-01T07:00:00Z', 48)).map(mark => mark.says), ['12:00', '18:00', '00:00', '06:00'], 'in summer too, in London time')
+  assert.deepEqual(hours([]), [])
 })

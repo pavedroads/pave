@@ -3,8 +3,8 @@
 import { callFor, wrongWithAsk } from '@pavedroads/specs/api'
 import { begin, mine, teamOf } from './calls.ts'
 import { sentence } from './forms.ts'
-import { halted, somebodyElse } from './halt.ts'
-import { limit, No, notThere, notYou, ours, wrong } from './no.ts'
+import { halted, mustAnswer, SILENT, somebodyElse } from './halt.ts'
+import { limit, No, notThere, notYou, wrong } from './no.ts'
 import { target } from './orders.ts'
 import type { Pave } from './pave.ts'
 import { called, firstName } from './rights.ts'
@@ -15,7 +15,7 @@ import { tooPrivate } from './words.ts'
 type Row = { record: string; app: string; environment: string; component: string; minutes: number; person: string; state: string; permit: object | null; until: Date | null; over: string | null }
 /** Which places a door for looks may open: only those of its own cluster. */
 const PLACES: Record<string, string[]> = { nonprod: ['development', 'staging'], production: ['production'] }
-const MOST_WORDS = 500, SILENT = 3 * 60_000, LATE = 90_000
+const MOST_WORDS = 500, LATE = 90_000
 /** The tool shows no password and has no way into the database, so nobody has learned one. The record says that it stays. */
 const STAYS = 'The tool shows no password and has no way into the database, so its password stays as it is'
 const OVER: Record<string, string> = { time: 'its time has come', end: 'it was ended', gone: 'the copy of the app that it looked into has stopped', silence: 'the cluster heard nothing from Pave for a minute, and what can\'t be written down doesn\'t happen' }
@@ -30,10 +30,7 @@ export async function access(call: Call): Promise<Answer> {
   const reason = sentence(body.reason, 'why, such as INC-209'), { stand } = await target(pave, app, environment, body.component), parts = Object.entries(stand.wish.release.parts).filter(([, part]) => part.kind !== 'job').map(([name]) => name)
   const component = body.component === undefined ? ['api', 'web'].find(name => parts.includes(name)) ?? parts[0] : String(body.component)
   if (!component || !parts.includes(component)) throw wrong(`${app}/${component ?? ''} runs only at its times, so there is nothing to look into. Its lines: pave app logs ${app}`)
-  // The permit comes from the approval machine, in every environment. While it is silent nobody can agree, and going back needs nobody.
-  // A Pave that has just started has heard nobody yet. Three minutes count from its start.
-  const heard = pave.good.get('approval') ?? pave.began
-  if (Date.now() - heard > SILENT) throw ours(`The approval machine does not answer. Platform is on it. Going back still works: pave release rollback ${app}`)
+  mustAnswer(pave, app)                                                                    // the permit comes from there in every environment
   // One look at a time in one place. Whoever asks again gets into the look they have.
   const [open] = await pave.records.sql<Row[]>`select l.*, r.person, r.state from looks l join records r using (record) where l.app = ${app} and l.environment = ${environment} and r.state = 'open'`
   if (open && open.person !== who.name) throw new No(409, `${called(open.person)} ${open.until ? `looks into ${app} in ${environment} until ${clock(open.until)}` : `has asked to look into ${app} in ${environment} already`}. One look at a time`, '/no/already-under-way/', { owner: called(open.person), record: open.record })

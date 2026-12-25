@@ -4,7 +4,7 @@ import { access, answerLook, look, looks, word } from './access.ts'
 import { alarm } from './clock.ts'
 import { costLine, mayCreate, newApp } from './create.ts'
 import { numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
-import { agreed, somebodyElse, toGoLive, whoIsAsked, whoSaysYes } from './halt.ts'
+import { agreed, mustAnswer, somebodyElse, toGoLive, whoIsAsked, whoSaysYes } from './halt.ts'
 import { mayStart, missed, target, whereBack } from './orders.ts'
 import { hurry } from './hurry.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
@@ -19,6 +19,7 @@ import { answerLetter, letters, numberOf, readSecret, sealOf } from './secrets.t
 import { path, type Answer, type Call, type Route } from './server.ts'
 import { isTool, newVersion, versionAsks } from './tools.ts'
 import { meant } from './words.ts'
+import { pageOfTask } from './tasks-say.ts'
 
 /** The team of an app, or a no that helps. */
 export function teamOf(org: Org, app: string): string {
@@ -223,6 +224,7 @@ async function secret(call: Call): Promise<Answer> {
   const file = await pave.appFile(app, 'main')
   if (!file) throw notThere(`${app} has no app.yaml on main yet`)
   const ask = readSecret(app, file, call.body, plan), seal = sealOf(ask.sealed), live = ask.environment === 'production', waits = somebodyElse(org, team, who.name), thing = `${ask.component}/${ask.name}`
+  if (live) mustAnswer(pave, app)
   const { sealed, ...open } = ask, what = { ...open, sealed: seal }
   const text = `${called(who.name)} sets ${ask.name} of ${app}/${ask.component} in ${ask.environment}. The number of the seal is ${numberOf(seal)}`
   return begin(call, {
@@ -280,7 +282,8 @@ async function yes(call: Call): Promise<Answer> {
   if (!row) throw notThere(`There is no record ${call.params[0]}`)
   if (row.state !== 'open') throw new No(409, `${row.record} has ended: ${row.state}`, '/no/already-under-way/')
   if (row.person === call.who.name) throw notYou('You asked for this. Somebody else has to agree')
-  // An agent goes on when a second person types the same command. The approval page knows nothing about it.
+  // What an agent wrote is read on the approval page, like any other change. An agent goes on when a second person types the same command: that page knows nothing about it.
+  if (row.ask === 'agent-task') return { body: { page: pageOfTask(call.pave, row, await call.pave.records.entries(row.record)) } }
   return { body: { page: row.ask.startsWith('agent-') ? call.pave.page(row.record) : call.pave.yesPage(row.record) } }
 }
 /** Whoever asked does not want it any more. It ends at once, unless somebody agreed already: then it is on its way. */

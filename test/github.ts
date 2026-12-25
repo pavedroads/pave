@@ -221,7 +221,7 @@ export class StandInGitHub {
       const tree = new Map(base ?? [])
       for (const one of body.tree) {
         if (one.path.startsWith('.github/workflows/') && given?.may.workflows !== 'write') return shut
-        one.sha === null ? tree.delete(one.path) : tree.set(one.path, one.content)
+        one.sha === null ? tree.delete(one.path) : tree.set(one.path, one.content ?? repo.blobs.get(one.sha))
       }
       const sha = sha1(JSON.stringify([...tree]))
       repo.trees.set(sha, tree)
@@ -336,9 +336,9 @@ export class StandInGitHub {
     if (sha && sha !== head) return no(409, 'Head branch was modified. Review and try the merge again.')
     for (const name of this.rule?.also ?? []) if (repo.checks.filter(c => c.head === head && c.name === name).at(-1)?.conclusion !== 'success') return no(405, `Repository rule violations found\n\nRequired status check "${name}" is failing.`)
     if (this.rule) { const last = repo.checks.filter(c => c.head === head && c.name === this.rule!.check && c.app === this.rule!.app).at(-1); if (!['success', 'neutral', 'skipped'].includes(last?.conclusion ?? '')) return no(405, `Required status check "${this.rule.check}" is expected.`) }
-    const start = repo.commits.get(this.start(repo, head))!, top = this.main(repo.name), mine = repo.commits.get(head)!, tree = new Map(top.tree)
+    const top = this.main(repo.name), mine = repo.commits.get(head)!, tree = new Map(top.tree)
+    if (this.collides(repo, pull)) return no(405, 'Pull Request has merge conflicts')
     for (const { filename } of this.changes(repo, pull)) {
-      if (top.tree.get(filename) !== start.tree.get(filename)) return no(405, 'Pull Request has merge conflicts')
       mine.tree.has(filename) ? tree.set(filename, mine.tree.get(filename)!) : tree.delete(filename)
     }
     const commit = this.keep(repo, { tree, parents: [top.sha], message: title ?? `${pull.title} (#${pull.number})`, by });
@@ -346,6 +346,12 @@ export class StandInGitHub {
     this.move(repo, 'main', commit.sha)
     Object.assign(pull, { state: 'closed', merged: commit.sha, updated: now() })
     return { status: 200, body: { sha: commit.sha, merged: true } }
+  }
+
+  /** Did somebody change one of its files on main since it began? The real one looks at lines. */
+  private collides(repo: Repo, pull: Pull): boolean {
+    const start = repo.commits.get(this.start(repo, this.headOf(repo, pull)))!, top = this.main(repo.name)
+    return this.changes(repo, pull).some(({ filename }) => top.tree.get(filename) !== start.tree.get(filename))
   }
 
   private appOf(jwt: string): App | undefined {
@@ -360,6 +366,7 @@ export class StandInGitHub {
     return {
       number: p.number, title: p.title, body: p.body, state: p.state, merged: p.merged !== null, merged_at: p.merged ? p.updated : null, created_at: p.updated, merge_commit_sha: p.merged, updated_at: p.updated, draft: false, user: { login: p.by }, labels: p.labels.map(name => ({ name })),
       head: { ref: p.head, sha: head, repo: { name: p.from, full_name: `${p.from === repo.name ? 'pavedroads' : 'somebody'}/${repo.name}` } }, base: { ref: p.base }, html_url: `https://github.com/pavedroads/${repo.name}/pull/${p.number}`,
+      mergeable_state: p.state === 'open' && p.from === repo.name && this.collides(repo, p) ? 'dirty' : 'unknown',
     }
   }
   private runOf(repo: Repo, r: Run): unknown {

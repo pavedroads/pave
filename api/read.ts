@@ -20,7 +20,7 @@ import { PLACES, type Pave } from './pave.ts'
 import { findingsOf, inWords, ruleOf, saidOf } from './porthos.ts'
 import { nobodyCalls } from './reach.ts'
 import type { Entry, Row } from './records.ts'
-import { called, isApp, type Org, type Somebody } from './rights.ts'
+import { called, isApp, worksFor, type Org, type Somebody } from './rights.ts'
 import { secretsOf } from './secrets.ts'
 import { NOBODY_KNOWS, latestOf, runsInShort, runsNow, sharesOf } from './stands.ts'
 import { path, type Answer, type Call, type Route } from './server.ts'
@@ -93,7 +93,7 @@ async function openAsks(pave: Pave, app: string): Promise<object[]> {
 /** What the person was told when they asked. The first version of an app goes live faster than a later one, and an open look waits for no yes any more. */
 const usually = async (pave: Pave, row: Row, waits = ''): Promise<string> =>
   /^the end of the look/.test(waits) ? '5 to 60 minutes' : (await pave.records.known({ record: row.record }))?.answer?.usually ?? USUALLY[row.ask] ?? ''
-const USUALLY: Record<string, string> = { create: '10 minutes', image: '10 minutes', release: '53 minutes after the yes', rollback: 'under 5 minutes', pause: '1 minute', resume: '1 minute', partner: '1 working day', exception: '1 working day', secret: '1 minute', access: 'as long as the yes takes', alarm: 'as long as the trouble lasts', version: '10 minutes, and then as long as the yes takes' }
+const USUALLY: Record<string, string> = { create: '10 minutes', image: '10 minutes', release: '53 minutes after the yes', rollback: 'under 5 minutes', pause: '1 minute', resume: '1 minute', partner: '1 working day', exception: '1 working day', secret: '1 minute', access: 'as long as the yes takes', alarm: 'as long as the trouble lasts', 'agent-task': 'as long as its card says, and then as long as the reading takes', 'agent-pause': '1 minute', 'agent-resume': 'as long as the yes takes', version: '10 minutes, and then as long as the yes takes' }
 
 /** Asked for, and its line in `org` is not on main yet: in its first minutes an app is known by its open ask. */
 async function begun(pave: Pave, org: Org, app: string): Promise<{ team: string; purpose: string; tier: string } | undefined> {
@@ -113,13 +113,15 @@ async function app(call: Call): Promise<Answer> {
     porthos: await porthosOn(pave, app),
     partners: [...new Set(Object.values(cell?.components ?? {}).flatMap(part => part.calls ?? []))].filter(to => to.startsWith('partner/')).map(to => ({ name: to })),
     links: { code: `https://github.com/pavedroads/${app}`, wiki: `https://github.com/pavedroads/team-${team}/wiki`, runbook: `https://github.com/pavedroads/${app}/blob/main/docs/when-it-fails.md` }, open: await openAsks(pave, app),
-    ...(mayReadLogs(call, team) ? {} : { logs: { no: `Logs of ${app} are for ${called(team)} and who is on call` } }),
+    ...(mayReadLogs(call, team) ? {} : { logs: { no: notForYou(call, app, team) } }),
   } }
 }
-const mayReadLogs = ({ who }: { who: Somebody }, team: string): boolean => who.onCall || who.teams.some(t => t.team === team)
+/** As the contract says: an engineer or an approver of the team, and whoever is on call. Somebody from Product has the pages, and no line. */
+const mayReadLogs = ({ who }: { who: Somebody }, team: string): boolean => who.onCall || worksFor(who, team)
+const notForYou = ({ who }: { who: Somebody }, app: string, team: string): string => `Logs of ${app} are for ${who.teams.some(t => t.team === team) ? 'the engineers and approvers of ' : ''}${called(team)} and who is on call`
 async function logs(call: Call): Promise<Answer> {
   const { pave, org, params, query } = call, app = params[0]!, team = teamOf(org, app), ask = (name: string) => query.get(name) || undefined, environment = ask('environment') ?? 'production', text = ask('text')
-  if (!mayReadLogs(call, team)) throw notYou(`Logs of ${app} are for ${called(team)} and who is on call`, { ask: team })
+  if (!mayReadLogs(call, team)) throw notYou(notForYou(call, app, team), { ask: team })
   if (!PLACES.includes(environment as typeof PLACES[number])) throw notThere(`There is no environment called ${environment}. We have ${PLACES.join(', ')}`)
   if (text && text.length > 200) throw notThere('A text to look for has at most 200 letters')
   const cell = await pave.cell(app, environment)
@@ -195,7 +197,7 @@ async function objectives({ pave, org, params }: Call): Promise<Answer> {
   } }
 }
 async function security({ pave, org, params, who }: Call): Promise<Answer> {
-  const app = params[0]!, team = teamOf(org, app), { files } = await pave.guardrails(), today = now().slice(0, 10), may = who.security || !!who.guest || who.teams.some(t => t.team === team)
+  const app = params[0]!, team = teamOf(org, app), { files } = await pave.guardrails(), today = now().slice(0, 10), may = who.security || who.teams.some(t => t.team === team)
   const exceptions = [...files].filter(([path]) => path.startsWith('exceptions/')).map(([, text]) => parse(text)).filter(one => one.app === app && String(one.ends) >= today)
   const porthos = await porthosOn(pave, app), open = await findingsOf(pave, app).catch(() => undefined), looked = 'looked' in porthos, rules = [...files].filter(([path]) => path.startsWith('rules/')).map(([, text]) => parse(text))
   const answer = (rule: string) => (open?.some(one => ruleOf(one.kind) === rule && one.holds.length > 0) ? 'open' : exceptions.some(one => one.rule === rule) ? 'exception' : 'passed')
@@ -270,7 +272,9 @@ export const reading: Route[] = [
   ['GET', path('/v1/images'), 'person', async ({ pave, org, who }) => ({ body: await imagesOf(pave, who, [...org.repositories].filter(([app, { retired }]) => !retired && isApp(app)).map(([app, { team }]) => ({ app, team }))) })],
   ['GET', path('/v1/records'), 'guest', async call => { const [app = '', part] = (call.query.get('about') ?? '').split('/'); return { body: await why(call, app, part) } }],
   ['GET', path('/v1/secrets'), 'person', async call => {
-    const app = call.query.get('app') ?? '', file = (teamOf(call.org, app), await call.pave.appFile(app, 'main'))
+    const app = call.query.get('app') ?? '', team = teamOf(call.org, app)
+    if (!worksFor(call.who, team)) throw notYou(`The list of secrets of ${app} is for the engineers and approvers of ${called(team)}`, { ask: team })
+    const file = await call.pave.appFile(app, 'main')
     if (!file) throw notThere(`${app} has no app.yaml on main yet`)
     return { body: { secrets: await secretsOf(call.pave, app, file) } }
   }],
