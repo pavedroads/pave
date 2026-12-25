@@ -130,6 +130,7 @@ export function check(cell: Cell, shared: Shared): void {
     if (!shared.types[`${stemOf(part)} ${part.type.split(' ')[1]}`]) no(`${name}: there is no type "${part.type}"`)
     if (`${cell.app}-pr-99999-${name}-next`.length > 52 || TAKEN.test(name)) no(`${name}: take a shorter name that does not end in -next, -rw, -ro or -r`)
     if (cell.resources?.[name]) no(`${name} is a component and a resource. One of them needs another name`)
+    if ((staff(part) ?? '').length > 63) no(`${name}: openTo names too many teams for one label. Take staff, or fewer teams`)
     for (const other of part.uses ?? []) {
       if (cell.resources?.[other]) continue
       if (!cell.components[other] || other === name) no(`${name} uses "${other}", which is not in this app`)
@@ -153,7 +154,11 @@ const callersOf = (cell: Cell, name: string, part: Part) => [
   ...(Object.values(cell.components).some(({ uses }) => uses?.includes(name)) ? [cell.app] : [])
 ].sort()
 const partners = (part: Part) => Object.keys(doors(part)).filter(who => who.startsWith('partner/')).map(who => who.slice(8)).sort()
-const staff = (part: Part) => Object.keys(doors(part)).find(who => who === 'staff' || who.startsWith('team/'))
+/** Who of ours may come in, as one word for the label of the route: staff, or the teams, such as team-checkout.team-settlement. */
+const staff = (part: Part) => {
+  const who = Object.keys(doors(part)).filter(who => who === 'staff' || who.startsWith('team/')).map(who => who.replace('/', '-')).sort()
+  return who.includes('staff') ? 'staff' : who.join('.') || undefined
+}
 
 const answers = (part: Part) => ['answers', 'custom'].includes(stemOf(part))
 
@@ -282,7 +287,7 @@ function doorsOf(name: string, part: Part, place: Place): Door[] {
   return [
     inside,
     ...('public' in doors(part) || 'agents' in doors(part) || (place.look && name === place.front) ? [door('public', '-public', 'external', 'http', { host })] : []),
-    ...(who ? [door('staff', '-staff', 'internal', 'http', { host, who: who.replace('/', '-') })] : []),
+    ...(who ? [door('staff', '-staff', 'internal', 'http', { host, who })] : []),
     ...partners(part).map(partner => door('partner-callback', `-${partner}`, 'external', 'callback', { host, partner }))
   ]
 }
