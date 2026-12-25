@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { askedBy, clock, count, date, day, duration, ending, goal, large, lastDay, list, moment, noNewer, percent, person, plain, pounds, program, sentence, shortMoment, since, takenBack, title, waiting, waits, whoSays } from '../plugin/src/words.ts'
+import { askedBy, clock, count, date, day, duration, ending, goal, large, lastDay, list, moment, noNewer, percent, person, plain, pounds, program, sentence, shortMoment, since, takenBack, title, waiting, waits, wellIn, whoSays } from '../plugin/src/words.ts'
 
 test('A promise that was not kept is never rounded up to one that was', () => {
   assert.equal(percent(99.982), '99.98%')
@@ -74,6 +74,7 @@ test('Pave hands on what a check says, and the page still speaks in sentences', 
   assert.equal(waiting('v1.1.0 gets 10 of 100 calls'), 'v1.1.0 gets 10 of 100 calls.')
   assert.equal(waiting('pave-approval, which says: Leila asked for it. Sofia can say yes.', '04:08 today'), 'Waits for pave-approval, since 04:08 today. It says: Leila asked for it. Sofia can say yes.')
   assert.equal(whoSays(['Security and from Ravi']), 'Security and Ravi')
+  assert.deepEqual([wellIn({ healthy: false, says: 'v1.0.0 starts' }), wellIn({ healthy: false, says: 'v1.0.0 does not start: it finds no database' }), wellIn({ healthy: true })], [undefined, false, true])
   assert.equal(whoSays(['Sofia Marques', 'Yuki Tanaka']), 'Sofia Marques or Yuki Tanaka')
   assert.equal(lastDay('2027-09-17'), 'Last day: 17 September 2027.')
   assert.equal(lastDay('no fix yet, so no last day'), 'No fix yet, so no last day.')

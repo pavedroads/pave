@@ -85,21 +85,26 @@ const menu = createFrontendModule({
   extensions: [NavContentBlueprint.make({ params: { component: SideMenu } })],
 })
 
-// OpenRiti's Logs tab stays as it is. In front of it stands the answer of Pave: may this person read them?
-const behindTheDoor = (id: 'entity-content:openriti-observability/project-runtime-logs' | 'entity-content:openriti-observability/runtime-logs') =>
+// OpenRiti's Logs, Metrics and Traces stay as they are. In front of them stands the answer of Pave: may this person read them?
+// OpenRiti refuses too, but says "contact your administrator", and nobody here has one.
+const theirSignals = 'entity-content:openriti-observability/' as const
+const behindTheDoor = (id: `${typeof theirSignals}${'project-runtime-logs' | 'runtime-logs' | 'project-metrics' | 'metrics' | 'traces'}`, what: 'Logs' | 'Metrics' | 'Traces') =>
   observability.getExtension(id).override({
     *factory(original) {
       const output = original()
       yield* output
-      yield coreExtensionData.reactElement(<LogsDoor>{output.get(coreExtensionData.reactElement)}</LogsDoor>)
+      yield coreExtensionData.reactElement(<LogsDoor what={what}>{output.get(coreExtensionData.reactElement)}</LogsDoor>)
     },
   })
-const logs = createFrontendModule({
+const signals = createFrontendModule({
   pluginId: 'openriti-observability',
   extensions: [
-    behindTheDoor('entity-content:openriti-observability/project-runtime-logs'),
-    behindTheDoor('entity-content:openriti-observability/runtime-logs'),
+    behindTheDoor(`${theirSignals}project-runtime-logs`, 'Logs'),
+    behindTheDoor(`${theirSignals}runtime-logs`, 'Logs'),
+    behindTheDoor(`${theirSignals}project-metrics`, 'Metrics'),
+    behindTheDoor(`${theirSignals}metrics`, 'Metrics'),
+    behindTheDoor(`${theirSignals}traces`, 'Traces'),
   ],
 })
 
-export default createFrontendFeatureLoader({ loader: () => [pages, overviews, create, home, logs, menu] })
+export default createFrontendFeatureLoader({ loader: () => [pages, overviews, create, home, signals, menu] })

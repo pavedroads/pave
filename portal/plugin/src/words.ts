@@ -92,6 +92,9 @@ export const sentence = (text: string) => (/[.?!]$/.test(text) ? text : `${text}
 /** "Waits for the database". What begins with a version is a sentence already: "v1.1.0 gets 10 of 100 calls". */
 export const waits = (what: string) => (/^v\d/.test(what) ? what : `Waits for ${what}`)
 
+/** The mark of one place. Red says that something is wrong, and a version that only starts is not ill. */
+export const wellIn = (place: { healthy?: boolean; says?: string }) => (place.healthy === false && /\bstarts\.?$/.test(place.says ?? '') ? undefined : place.healthy)
+
 /** What something waits for and since when. A check often says more: "pave-approval, which says: Leila asked for it. Sofia can say yes." */
 export function waiting(what: string, since?: string): string {
   const [, who = what, said] = what.match(/^(.+?), which says: (.+)$/s) ?? []

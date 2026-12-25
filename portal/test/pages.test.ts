@@ -191,6 +191,11 @@ test('Ines opens refunds', async () => {
   const no = 'Logs of refunds are for Checkout and who is on call'
   assert.ok((await look('Ines Carvalho', `${refunds}/logs`, no)).endsWith(no), 'nothing more than the sentence')
   assert.ok((await look('Ines Carvalho', '/catalog/pavedroads/component/refunds-api/runtime-logs', no)).endsWith(no))
+  // OpenRiti would send her to "your administrator". There is none, so she reads whom these are for.
+  for (const [what, tab] of [['Metrics', `${refunds}/metrics`], ['Traces', `${refunds}/traces`], ['Metrics', '/catalog/pavedroads/component/refunds-api/metrics']]) {
+    const said = no.replace('Logs', what)
+    assert.ok((await look('Ines Carvalho', tab, said)).endsWith(said), tab)
+  }
   // Everybody may read the rest, and what is open elsewhere stays with its team.
   has(await look('Ines Carvalho', refunds, 'Runs now'), '£38')
   has(await look('Ines Carvalho', `${payouts}/security`, 'Porthos says'), 'What is open in payouts is for Settlement and Security')

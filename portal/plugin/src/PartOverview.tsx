@@ -5,7 +5,7 @@ import type { App } from './answers'
 import { usePave } from './ask'
 import { appPage, useApp } from './entity'
 import { Answered, Big, Card, Cards, Code, Figures, GoalMeter, Health, Line, Note, Quiet } from './look'
-import { clock, moment, pounds } from './words'
+import { clock, moment, pounds, wellIn } from './words'
 
 const kinds: Record<string, string> = {
   api: 'Answers calls',
@@ -31,7 +31,7 @@ export function PartOverview() {
               <Card title="Runs now" wide={4}>
                 <Figures card={answer.runs} asOf={answer.asOf}>
                   {({ places }) => places.map(place => (
-                    <Line key={`${place.environment} ${place.version}`} mark={<Health healthy={place.healthy} />} name={<b>{place.environment}</b>}>
+                    <Line key={`${place.environment} ${place.version}`} mark={<Health healthy={wellIn(place)} />} name={<b>{place.environment}</b>}>
                       {place.version ? <Code>{place.version}</Code> : <Quiet>waits for {place.waitsFor ?? 'a version'}</Quiet>}
                     </Line>
                   ))}
