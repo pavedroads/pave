@@ -195,7 +195,7 @@ export function toolSteps(pave: Pave): Record<string, Handler> {
     const said = await agreed(pave, job.record)
     if (!said) return { wait: 60, for: job.input.waits }
     if (said.data.note === 'rehearsal') throw no('A yes in rehearsal counts for the apps of invented teams only')
-    if (said.data.commit !== undefined && said.data.commit !== job.input.commit) throw no('The yes was for another commit')
+    if (said.data.commit !== job.input.commit) throw no('The yes was for another commit')
     return { done: { by: said.who, note: said.data.note } }
   }
 
@@ -206,9 +206,17 @@ export function toolSteps(pave: Pave): Record<string, Handler> {
       await alarm(pave, `The tag ${version} of ${tool} stands on another commit than the one that was agreed to`, 'security', { soon: true, page: pave.page(job.record) })
       return new End('failed', `The tag ${version} stands on another commit. Security has to look`, { tag: there, commit })
     }
+    /** What came out can't be changed any more, and GitHub names the digest of each file. Did somebody exchange one in the last second? Then nobody is told to use it. */
+    const exchanged = async (id: number): Promise<void> => {
+      const agreed = (job.results.compare as Made).files, there: any[] = (await repo(job).get(`/releases/${id}`))?.assets ?? []
+      if (there.length === agreed.length && there.every(one => agreed.some(file => file.name === one.name && file.digest === one.digest))) return
+      await alarm(pave, `The files of ${tool} ${version} are not the ones that were agreed to. Nobody may use this version`, 'security', { soon: true, page: pave.page(job.record) })
+      throw new End('failed', `${version} came out with other files than were agreed to. Nobody may use it. Security has to look`, { version, commit })
+    }
     if (byHand) {
       const there = await tag()
       if (there !== commit) throw await other(there)
+      if (byHand.record === job.record) await exchanged(byHand.id)                       // it was Pave itself, right before it stopped
       job.say('pave', 'published', { version, commit, page: byHand.page })
       return { done: { page: byHand.page } }
     }
@@ -224,6 +232,7 @@ export function toolSteps(pave: Pave): Record<string, Handler> {
       if (there !== commit) throw await other(there)
     }
     const { by, note } = job.results['yes-to-version'], made = await write(job, `${free(draft.body)}\nAgreed: ${called(by)}${note ? `, ${note}` : ''}\nRun record: ${job.record}`, { draft: false, prerelease: false, make_latest: 'true' })
+    await exchanged(draft.id)
     job.say('pave', 'published', { version, commit, page: made.html_url ?? draft.page, ...(made.immutable === undefined ? {} : { immutable: made.immutable }) })
     return { done: { page: made.html_url ?? draft.page } }
   }

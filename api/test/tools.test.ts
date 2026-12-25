@@ -8,9 +8,9 @@ import { withBuild, withImages } from '../tool-users.ts'
 import { sum, tool } from './tool-build.ts'
 import { world, type World } from './world.ts'
 
-/** pave-approval: one approver of Platform agreed. */
-const says = (w: World, program: Program, record: string, answer: 'yes' | 'no', more: object = { note: 'no second person' }) => w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record, answer, by: ['tom-fischer'], ...more })
 const asks = async (w: World, program: Program) => (await w.call(program, 'pave-approval', 'GET', '/v1/approval/asks')).body as any[]
+/** pave-approval: one approver of Platform agreed, to the commit on their page. */
+const says = async (w: World, program: Program, record: string, answer: 'yes' | 'no', more: object = { note: 'no second person' }) => w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record, answer, by: ['tom-fischer'], commit: (await asks(w, program)).find(one => one.record === record)?.commit, ...more })
 const words = async (program: Program, record: string) => (await program.pave.records.entries(record)).map(entry => entry.what)
 const state = async (program: Program, record: string) => { const row = (await program.pave.records.row(record))!, last = (await program.pave.records.entries(record)).at(-1)!; return [row.state, last.data.text] }
 
@@ -52,7 +52,7 @@ test('Mateo asks for the next version of workflows: signed, compared, agreed to,
   // Something moves after the question: Owen merges a change, and a thief points the draft to a branch.
   it.merge('One more')
   it.draft('v1.0.1').target_commitish = 'main'
-  await says(w, program, record, 'yes', { note: 'no second person', commit })
+  await says(w, program, record, 'yes')
   await ends(record)
   const out = it.draft()
   assert.deepEqual([out.draft, out.prerelease, out.make_latest, out.target_commitish, it.repo.refs.get('tags/v1.0.1')], [false, false, 'true', commit, commit])
@@ -130,6 +130,26 @@ test('Something changes at the draft between the question and the yes: nothing c
   await ends(two.record)
   assert.deepEqual([await state(program, two.record), it.draft().draft], [['failed', 'The tag v1.0.1 stands on another commit. Security has to look'], true])
   assert.equal((await program.pave.records.sql`select 1 from records where ask = 'alarm' and team = 'security'`).length, 1)
+})
+
+test('Between the question and the yes main loses the commit, or Security takes our shared build off its list: nothing comes out', async t => {
+  const { w, it, program, toTheYes, ends } = await begun(t), refs = it.repo.refs, main = refs.get('heads/main')!, list = w.github.file('guardrails', 'build-versions.yaml')!
+  const agreed = async (between: () => void) => { const { record } = await toTheYes(); between(); await says(w, program, record, 'yes'); await ends(record); return state(program, record) }
+  assert.deepEqual(await agreed(() => refs.set('heads/main', refs.get('tags/v1.0.0')!)), ['refused', 'The commit of v1.0.1 is not on main'])
+  refs.set('heads/main', main)
+  assert.deepEqual(await agreed(() => w.github.commit('guardrails', { 'build-versions.yaml': list.replace('tool: [v1.0.0]', 'tool: [v0.9.0]') }, 'It signed more than it should')), ['refused', 'v1.0.1 was built with v1.0.0 of our shared build, and that one does not count'])
+  assert.deepEqual([it.draft().draft, refs.has('tags/v1.0.1')], [true, false])
+})
+
+test('A file is exchanged in the second in which the version comes out: Security hears of it, and nobody is told to use it', async t => {
+  const { w, it, program, toTheYes, ends } = await begun(t), { record } = await toTheYes(), draft = it.draft()
+  let out = false
+  Object.defineProperty(draft, 'draft', { get: () => !out, set: (is: boolean) => { if (!is) { out = true; draft.assets![0]!.data = Buffer.from('put there by a thief') } }, enumerable: true })
+  await says(w, program, record, 'yes')
+  await ends(record)
+  assert.deepEqual([await state(program, record), draft.draft], [['failed', 'v1.0.1 came out with other files than were agreed to. Nobody may use it. Security has to look'], false])
+  assert.equal((await program.pave.records.sql`select 1 from records where ask = 'alarm' and team = 'security'`).length, 1)
+  assert.deepEqual([(await words(program, record)).includes('told-users'), w.github.repo('guardrails').pulls.length], [false, 0])
 })
 
 test('A no, a yes in rehearsal and a yes for another commit bring nothing out', async t => {
