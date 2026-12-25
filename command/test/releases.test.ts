@@ -37,6 +37,16 @@ test('03:12', async t => {
   assert.deepEqual(it.asked.find(a => a.method === 'POST')!.body, { version: 'v1.1.0', reason: 'INC-209' })
 })
 
+test('GitHub lets nobody comment at 03:12: the command does not claim that Checkout was told', async t => {
+  const { it, pave } = await platform(t), at = new Date().toISOString()
+  it.person = 'owen-price'
+  await pave('login')
+  it.says['GET /v1/records/R-1080'] = () => ({ status: 200, body: { record: 'R-1080', ask: 'rollback', app: 'refunds', team: 'checkout', to: 'v1.1.0', state: 'done', asked: { person: 'owen-price', at }, entries: ['asked', 'not-told', 'done'].map((what, n) => ({ n: n + 1, at, who: 'pave', what })) } })
+  const ran = await pave('release rollback refunds v1.1.0 --reason INC-209 --wait')
+  assert.equal(ran.exit, 0, ran.err)
+  assert.match(ran.out, /No approval needed: v1\.1\.0 ran healthy here before\.$/)
+})
+
 test('The auditor asks about a database', async t => {
   const { pave } = await platform(t)
   await pave('login')

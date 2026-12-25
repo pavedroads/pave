@@ -13,6 +13,7 @@ import { limit, No } from './no.ts'
 import { cellPath, isPractice, type Pave } from './pave.ts'
 import { called, list, short, type Org } from './rights.ts'
 import { End, type Handler, type Job } from './steps.ts'
+import { tellBack, tellSteps } from './tell.ts'
 
 export type Candidate = { image: string; version: string; commit: string; build: string; draft: Draft; next: Cell; live?: Cell; changes: string[]; money: string; ready?: string; again: boolean; people: string[] }
 
@@ -167,8 +168,9 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
       const [byHand] = await pave.records.sql<{ record: string }[]>`select record from records where ask = 'rollback' and app = ${app} and asked_at > ${job.row.asked_at} order by asked_at desc limit 1`
       if (byHand) throw new End('gone-back', `${called(app)} went back to ${state.main.version}`, { record: byHand.record, to: state.main.version })
       if (Date.parse(state.key ?? '') > job.row.asked_at.getTime()) return { wait: 5, for: 'Pave, which writes down what the emergency key did', keep: { ...kept, now } }
+      if (!kept.told) await tellBack(pave, job, version, state.main.version, stand?.says?.text)
       const turn = await bring(pave.github, job, await goBack(pave, app, state.main, [`${version} did worse than ${state.main.version}, so every call went back by itself.`]))
-      if ('wait' in turn) return { ...turn, keep: { ...kept, now } }
+      if ('wait' in turn) return { ...turn, keep: { ...kept, now, told: true } }
       await wentBack(pave, app, version, job.record)
       throw new End('gone-back', stand?.says?.text ?? `${version} did worse than ${state.main.version}`, { to: state.main.version }, 'pave-releases')
     }
@@ -182,7 +184,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     job.say('pave', 'latest', { version: job.input.version })
     return { done: {} }
   }
-  return { 'look-once-more': lookOnceMore, freeze, production, publish, calls, latest }
+  return { 'look-once-more': lookOnceMore, freeze, production, publish, calls, latest, ...tellSteps(pave) }
 }
 /** One line on the page of a version that went back, and it is no longer Latest. The notes of the next one begin with it. The reason stays in the record. */
 export async function wentBack(pave: Pave, app: string, version: string, record: string): Promise<void> {

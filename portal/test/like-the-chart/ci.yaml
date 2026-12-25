@@ -1,0 +1,4 @@
+jenkins:
+  baseUrl: ${JENKINS_BASE_URL}
+  username: ${JENKINS_USERNAME}
+  apiKey: ${JENKINS_API_KEY}

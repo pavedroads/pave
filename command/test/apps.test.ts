@@ -162,6 +162,27 @@ Usually takes: 3 minutes
 Or wait here: pave app status refunds --wait`])
 })
 
+test('A place says what happens there, in the words of the release', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  const places = [{ environment: 'staging', version: 'v1.0.0', healthy: false, waitsFor: 'v1.0.0 starts', says: 'v1.0.0 starts' }, { environment: 'development', version: 'v1.0.0', healthy: false, waitsFor: 'OpenRiti', says: 'OpenRiti says nothing about this app' }, { environment: 'production', waitsFor: 'the first release' }]
+  it.says['GET /v1/apps/refunds'] = () => ({ status: 200, body: { name: 'refunds', team: 'checkout', runs: { places } } })
+  assert.equal((await pave('app status refunds')).out, `production   waits for the first release
+staging      v1.0.0 starts
+development  v1.0.0: OpenRiti says nothing about this app`)
+})
+
+test('A sentence that has ended gets no comma behind it', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  const asked = { person: 'Marta Nowak', at: new Date().toISOString() }, record = { record: 'R-1042', ask: 'create', app: 'refunds', asked, entries: [] as object[], usually: '10 minutes' }
+  const waits = ['pave-approval, which says: Marta asked for it. No yes is needed.', 'the first build']
+  it.says['GET /v1/apps/refunds'] = () => ({ status: 200, body: { name: 'refunds', team: 'checkout', open: waits.length ? [{ record: 'R-1042', waitsFor: waits[0], since: asked.at }] : [] } })
+  it.says['GET /v1/records/R-1042'] = () => { const waitsFor = waits.shift(); return { status: 200, body: { ...record, ...(waitsFor ? { state: 'open', waitsFor } : { state: 'done' }) } } }
+  const ran = await pave('app status refunds --wait')
+  assert.deepEqual([ran.exit, ran.out.split('\n').map(line => line.trim()).filter(Boolean)], [0, ['waiting for: pave-approval, which says: Marta asked for it. No yes is needed. Usually 10 minutes.', 'waiting for: the first build, usually 10 minutes']])
+})
+
 test('In the folder of an app its name can be left out', async t => {
   const { it, pave, write } = await platform(t)
   write('app.yaml', file)
