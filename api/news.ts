@@ -59,7 +59,8 @@ export class News {
 
   async one(repository: string, org: Org): Promise<void> {
     const { pave } = this, { sql } = pave.records, repo = pave.github.with(repository, { actions: 'read' })
-    const { data } = await repo.news(`/actions/runs?status=success&per_page=50`)
+    // `images` tells of each copy that everybody can read, also in a run where another copy went wrong.
+    const { data } = await repo.news(`/actions/runs?status=${repository === 'images' ? 'completed' : 'success'}&per_page=50`)
     const fresh = ((data?.workflow_runs ?? []) as any[]).filter(run => Date.now() - Date.parse(run.updated_at) < 3 * DAY)
     const [row] = await sql<{ mark: string }[]>`select mark from seen where source = ${`runs:${repository}`}`, done: string[] = row ? JSON.parse(row.mark) : []
     const open = fresh.filter(run => !done.includes(runKey(run))).reverse()                             // the oldest first

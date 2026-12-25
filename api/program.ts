@@ -5,6 +5,7 @@ import { alarmNumberSteps, numberAlarms } from './alarms.ts'
 import { routes } from './calls.ts'
 import { alarm, alarmSteps, lookAtTroubles, turnClock } from './clock.ts'
 import { createSteps } from './create.ts'
+import { looksAtCopies, takeCopy } from './dependabot.ts'
 import { formSteps } from './forms.ts'
 import { Figures } from './figures.ts'
 import { GitHub, type Sign } from './github.ts'
@@ -51,7 +52,7 @@ export function putTogether(parts: Parts): { pave: Pave; news: News } {
   const github = new GitHub(parts.github), records = new Records(openDatabase(parts.database)), pave = new Pave({ settings: parts.settings, records, github, maps: parts.maps, registry: parts.registry, proofs: parts.proofs, ours: new Ours(github, parts.fresh, keptIn(records.sql)), figures: parts.figures ? new Figures(parts.figures, parts.fresh) : undefined, lines: parts.lines, log: parts.log })
   pave.steps = new Steps(pave.records, together(imageSteps(pave), createSteps(pave), releaseSteps(pave), orderSteps(pave), formSteps(pave), secretSteps(pave), blockSteps(pave), alarmSteps(pave), alarmNumberSteps(pave), previewSteps(pave)), line => pave.log(line), parts.pace)
   Object.assign(pave.steps.handlers, together(pave.steps.handlers, agentSteps(pave)))
-  return { pave, news: new News(pave, { image: takeImage(pave), preview: takePreview(pave) }, parts.pace) }
+  return { pave, news: new News(pave, { image: takeImage(pave), preview: takePreview(pave), copy: takeCopy(pave) }, parts.pace) }
 }
 
 /** Security hears of a record that is missing or was changed, at once. */
@@ -92,6 +93,7 @@ export async function start(parts: Parts): Promise<Program> {
       loop('alarms', 60, () => numberAlarms(pave)),
       loop('papers', 5, () => carry(pave)),
       loop('previews', 60, () => comparePreviews(pave)),
+      loop('dependabot', 300, looksAtCopies(pave)),
       ...(bucket ? [loop('outside', 5, () => sendOutside(pave, bucket)), loop('boards', 900, () => keepBoards(pave, bucket))] : []),
       loop('clock', 60, () => turnClock(pave, [...(bucket ? [{ name: 'records', at: '02:00', work: () => nightly(pave, bucket) }] : []), { name: 'ends', at: '08:00', work: () => tellEnds(pave) }])),
     ])
