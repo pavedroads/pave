@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { yours } from '../ends.ts'
+import { onLaptop } from '../ends.ts'
 
 type Entry = { method: string, path: string, answer: { status?: number, body?: unknown, headers?: Record<string, string> } }
 export type Way = { url: string, stop: () => void, played: number }
@@ -16,8 +16,8 @@ function entries(folder: string, name: string): Entry[] {
   const file = join(folder, place(name))
   if (!existsSync(file)) return []
   let list: unknown
-  try { list = JSON.parse(readFileSync(file, 'utf8')) } catch (error) { throw yours(`${place(name)} is not JSON: ${(error as Error).message}`) }
-  if (!Array.isArray(list) || !list.every(e => typeof e?.method === 'string' && typeof e?.path === 'string' && typeof e?.answer === 'object')) throw yours(`${place(name)} is a list of {"method", "path", "answer": {"status", "body"}}.`)
+  try { list = JSON.parse(readFileSync(file, 'utf8')) } catch (error) { throw onLaptop(`${place(name)} is not JSON: ${(error as Error).message}`) }
+  if (!Array.isArray(list) || !list.every(e => typeof e?.method === 'string' && typeof e?.path === 'string' && typeof e?.answer === 'object')) throw onLaptop(`${place(name)} is a list of {"method", "path", "answer": {"status", "body"}}.`)
   return list
 }
 

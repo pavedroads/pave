@@ -3,7 +3,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { yours } from '../ends.ts'
+import { onLaptop } from '../ends.ts'
 
 const windows = process.platform === 'win32'
 
@@ -11,7 +11,7 @@ const windows = process.platform === 'win32'
 export function startCommand(dockerfile: string): string[] {
   const copies = [...dockerfile.matchAll(/^COPY\s+(\S+)\s+(\S+)\s*$/gm)].map(([, from, to]) => ({ from: from.replace(/\/$/, ''), to: to.replace(/\/$/, ''), folder: to.endsWith('/') }))
   const entry = /^ENTRYPOINT\s+(\[.*\])\s*$/m.exec(dockerfile)?.[1]
-  if (!entry) throw yours('The Dockerfile does not say how the app starts.', 'Its last line is ENTRYPOINT ["program", "file"]. pave app check says more.')
+  if (!entry) throw onLaptop('The Dockerfile does not say how the app starts.', 'Its last line is ENTRYPOINT ["program", "file"]. pave app check says more.')
   const [program, ...rest] = JSON.parse(entry) as string[]
   const here = (path: string) => {
     for (const { from, to, folder } of copies) {
@@ -36,8 +36,8 @@ export function build(folder: string, say: (line: string) => void): void {
   for (const [what, program, args] of steps) {
     say(`${what}: ${program} ${args.filter(arg => !arg.startsWith('--')).join(' ')}`)
     const { error, status, stdout, stderr } = run(folder, program, args)
-    if (error) throw yours(`${program} is not on this laptop.`, 'pave doctor says where to get it.')
-    if (status !== 0) throw yours(`${program} ${args.filter(arg => !arg.startsWith('--')).join(' ')} did not work.`, `${stdout}\n${stderr}`.trim().split('\n').slice(-15).join('\n'))
+    if (error) throw onLaptop(`${program} is not on this laptop.`, 'pave doctor says where to get it.')
+    if (status !== 0) throw onLaptop(`${program} ${args.filter(arg => !arg.startsWith('--')).join(' ')} did not work.`, `${stdout}\n${stderr}`.trim().split('\n').slice(-15).join('\n'))
   }
 }
 
@@ -46,7 +46,8 @@ export type Running = { name: string, child: ChildProcess, ended: Promise<number
 /** Starts one component. Each line it prints comes out with its name before it. */
 export function start(folder: string, name: string, command: string[], env: Record<string, string>, print: (line: string) => void): Running {
   const [program, ...args] = command
-  const child = spawn(program, args, { cwd: folder, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', process.stderr.isTTY ? 'inherit' : 'pipe'], windowsHide: true })
+  // In a group of its own, so that Ctrl+C reaches only us, and it hears once that it has to stop, as in our clusters.
+  const child = spawn(program, args, { cwd: folder, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', process.stderr.isTTY ? 'inherit' : 'pipe'], windowsHide: true, detached: !windows })
   for (const pipe of [child.stdout, child.stderr]) if (pipe) createInterface({ input: pipe }).on('line', print)
   const ended = new Promise<number>(done => {
     child.on('error', () => { print(`${program} is not on this laptop. pave doctor says where to get it.`); done(127) })
@@ -59,6 +60,6 @@ export function start(folder: string, name: string, command: string[], env: Reco
 
 export const dockerfileOf = (folder: string): string => {
   const file = join(folder, 'Dockerfile')
-  if (!existsSync(file)) throw yours('There is no Dockerfile beside app.yaml.', 'It says how the app starts. pave app create writes one.')
+  if (!existsSync(file)) throw onLaptop('There is no Dockerfile beside app.yaml.', 'It says how the app starts. pave app create writes one.')
   return readFileSync(file, 'utf8')
 }

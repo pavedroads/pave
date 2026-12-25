@@ -5,7 +5,7 @@ import { request } from 'node:http'
 import { join } from 'node:path'
 import { appHere, type App, type Component } from '../app-file.ts'
 import type { Input, Output } from '../commands.ts'
-import { yours } from '../ends.ts'
+import { onLaptop } from '../ends.ts'
 import { home, writeAlone } from '../kept.ts'
 import { front, type Front } from '../run/front.ts'
 import { build, dockerfileOf, start, startCommand, type Running } from '../run/program.ts'
@@ -49,7 +49,7 @@ export async function run({ flags, say }: Input): Promise<Output> {
     // Everything ends when one component does, or when somebody stops it. Jobs end by themselves.
     const ended = onlyJobs ? Promise.all(running.map(it => it.ended)).then(codes => Math.max(...codes)) : Promise.race(running.map(it => it.ended.then(code => code || 1)))
     if (!onlyJobs && !over && running.every(it => it.child.exitCode === null)) say(dim('Stop it with Ctrl+C. The data stays for the next time.'))
-    if (await Promise.race([stopped, ended]) !== 0 && !over) throw yours(`${list(running.filter(it => it.child.exitCode !== null).map(it => it.name))} stopped by itself.`, 'Its last lines above say why.')
+    if (await Promise.race([stopped, ended]) !== 0 && !over) throw onLaptop(`${list(running.filter(it => it.child.exitCode !== null).map(it => it.name))} stopped by itself.`, 'Its last lines above say why.')
   } finally { for (const end of ends.reverse()) await end() }
   return { body: { stopped: true }, lines: [onlyJobs ? 'Done.' : 'Stopped.'] }
 }
@@ -58,10 +58,10 @@ export async function run({ flags, say }: Input): Promise<Output> {
 function choose(app: App, name: string | undefined): [string, Component][] {
   const all = Object.entries(app.components ?? {})
   const named = all.filter(([known]) => known === name)
-  if (name && !named.length) throw yours(`${app.name} has no component called ${name}.`, `It has ${list(all.map(([known]) => known))}.`)
+  if (name && !named.length) throw onLaptop(`${app.name} has no component called ${name}.`, `It has ${list(all.map(([known]) => known))}.`)
   if (name) return named
   const now = all.filter(([, c]) => c.type !== 'job').sort(([, a], [, b]) => Number(answers(b)) - Number(answers(a)))
-  if (!now.length) throw yours(`${app.name} has only jobs.`, `Start one: pave app run --component ${all[0]?.[0]}`)
+  if (!now.length) throw onLaptop(`${app.name} has only jobs.`, `Start one: pave app run --component ${all[0]?.[0]}`)
   return now
 }
 const answers = (component: Component) => component.type !== 'worker'
@@ -119,7 +119,7 @@ async function well(port: number, it: Running, over: () => boolean): Promise<boo
     if (await new Promise<boolean>(done => request({ host: '127.0.0.1', port, path: '/health', timeout: 2000 }, answer => { answer.resume(); done(answer.statusCode === 200) }).on('error', () => done(false)).end())) return true
     await new Promise(done => setTimeout(done, 200))
   }
-  throw yours(`${it.name} did not answer at /health within a minute.`, 'Its lines above say why. Our clusters ask the same address before anybody is sent to a new version.')
+  throw onLaptop(`${it.name} did not answer at /health within a minute.`, 'Its lines above say why. Our clusters ask the same address before anybody is sent to a new version.')
 }
 
 /** The lines of our starter code are JSON. A person reads: call, method GET, route /refunds/:id, status 200, ms 3. The port is the one behind ours, so nobody needs it. */

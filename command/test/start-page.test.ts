@@ -39,7 +39,8 @@ test('Somebody who has never seen us follows docs/start.md word for word', { ski
     GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.file://${it.repositories}/.insteadOf`, GIT_CONFIG_VALUE_0: `${it.gitHubAt}/`,
     GIT_AUTHOR_NAME: 'Leila', GIT_AUTHOR_EMAIL: 'leila@example.com', GIT_COMMITTER_NAME: 'Leila', GIT_COMMITTER_EMAIL: 'leila@example.com', npm_config_cache: join(homedir(), '.npm'), npm_config_update_notifier: 'false',
   }
-  let cwd = home
+  // On a busy computer another program has 8080, and the app gets the next one.
+  let cwd = home, port = '8080'
   const shell = (typed: string, answers: [string, string][], until?: RegExp) => new Promise<string>((done, failed) => {
     const child = spawn('script', ['-qefc', typed, '/dev/null'], { cwd, env })
     let out = ''
@@ -58,10 +59,12 @@ test('Somebody who has never seen us follows docs/start.md word for word', { ski
       continue
     }
     for (const block of text.split(/^\$ /m).slice(1)) {
-      const [typed, ...wanted] = block.trimEnd().split('\n')
+      const [typed, ...wanted] = block.trimEnd().replaceAll(':8080', `:${port}`).split('\n')
       if (typed.startsWith('cd ')) { cwd = join(cwd, typed.slice(3)); continue }
       const answers = wanted.map(line => /^(What is it for\? |How much .*: |What data .*: |Create it\? )(.+)$/.exec(line)).filter(found => found !== null).map(([, question, answer]): [string, string] => [question, answer])
-      compare(typed, wanted, await shell(typed, answers, typed === 'pave app run' ? /Stop it with/ : undefined))
+      const said = await shell(typed, answers, typed === 'pave app run' ? /Stop it with/ : undefined)
+      if (typed === 'pave app run') port = /running api http:\/\/localhost:(\d+)/.exec(said)?.[1] ?? port
+      compare(typed, wanted.map(line => line.replace(':8080', `:${port}`)), said)
       if (typed.startsWith('curl ')) { running!.stdin!.write('\x03'); await new Promise(done => running!.on('close', done)) }
     }
   }

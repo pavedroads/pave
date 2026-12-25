@@ -21,8 +21,8 @@ test('A rule says no', async t => {
 The limit is 14.
 Fix: merge pull request 41, it is ready
 Ask: pave exception request SEC-04
-Owner: Security
-More: https://pavedroads.dev/rules/sec-04/`)
+Owner: Security`)
+  assert.equal(ran.page, 'https://pavedroads.github.io/handbook/rules/sec-04/')
 })
 
 test('03:12', async t => {

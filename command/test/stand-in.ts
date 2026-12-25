@@ -7,6 +7,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import type { StandIn as Contract } from '@pavedroads/specs/stand-in'
 import { starter } from './starter.ts'
 
 export type Asked = { method: string, path: string, body: any, person?: string, headers: IncomingMessage['headers'] }
@@ -22,7 +23,9 @@ export const people: Record<string, { name: string, groups: string[] }> = {
   'leila-haddad': { name: 'Leila Haddad', groups: ['checkout', 'checkout-engineer'] },
   'sofia-marques': { name: 'Sofia Marques', groups: ['checkout', 'checkout-approver'] },
   'owen-price': { name: 'Owen Price', groups: ['checkout', 'checkout-engineer', 'on-call'] },
-  'ines-duarte': { name: 'Ines Duarte', groups: [] },
+  'ines-carvalho': { name: 'Ines Carvalho', groups: [] },
+  'chloe-dubois': { name: 'Chloe Dubois', groups: ['settlement', 'settlement-engineer', 'on-call'] },
+  'tom-okafor': { name: 'Tom Okafor', groups: ['platform', 'platform-platform'] },
 }
 
 const apps: Record<string, { team: string, purpose: string }> = {
@@ -46,6 +49,9 @@ export class StandIn {
   /** A folder that plays GitHub: each new app gets its repository there, with the files that `starter` makes from the answers. */
   repositories = ''
   starter: (answers: any) => Iterable<[string, string]> = () => []
+  /** The stand-in of `specs`: it answers in place of the short stories below, and refuses what the contract does not know. */
+  contract?: Contract
+  private signedInAt = 0
   private apps = { ...apps }
   private proof = ''
   private stories = new Map<string, Story>()
@@ -63,6 +69,7 @@ export class StandIn {
     for await (const part of request) text += part
     const url = new URL(request.url!, 'http://x'), place = request.headers.host!.split('.pavedroads.')[0]
     if (place === 'login') return this.signIn(url, new URLSearchParams(text))
+    if (place === 'api' && this.contract) return this.contract.answer({ method: request.method!, path: request.url!, headers: request.headers, body: text ? JSON.parse(text) : undefined })
     if (place === 'api') return this.pave(request, url, text)
     if (url.pathname.startsWith('/pavedroads/')) return this.gitHub ? this.gitHubSays(url.pathname.slice(12)) : { status: 503, body: '' }
     return { status: 200, body: { from: place, person: request.headers['x-pavedroads-person'] ?? null, pass: 'authorization' in request.headers } }
@@ -84,11 +91,12 @@ export class StandIn {
     if (form.get('grant_type') === 'refresh_token') return this.signedIn ? { status: 200, body: this.tokens() } : no('invalid_grant')
     if (createHash('sha256').update(form.get('code_verifier')!).digest('base64url') !== this.proof) return no('invalid_grant', 'PKCE verification failed')
     this.signedIn = true
+    this.signedInAt = Math.floor(Date.now() / 1000)
     return { status: 200, body: this.tokens() }
   }
   private tokens = () => {
     const { name, groups } = people[this.person]
-    return { access_token: token({ preferred_username: this.person, name, groups: ['everyone', `me-${this.person}`, ...groups], exp: Math.floor(Date.now() / 1000) + this.life }), expires_in: this.life, refresh_token: 'renew', refresh_expires_in: 36_000 }
+    return { access_token: token({ preferred_username: this.person, name, groups: ['everyone', `me-${this.person}`, ...groups], auth_time: this.signedInAt, exp: Math.floor(Date.now() / 1000) + this.life }), expires_in: this.life, refresh_token: 'renew', refresh_expires_in: 36_000 }
   }
 
   // ---- Pave
@@ -134,9 +142,9 @@ export class StandIn {
 
   /** The first release of an app that was made here: it waits for somebody, and later every customer has it. */
   private firstRelease(app: string) {
-    const story = this.stories.get('R-1077'), mine = story?.record.app === app ? story : undefined, next = { version: 'v1.0.0', says: 'runs in staging' }
+    const story = this.stories.get('R-1077'), mine = story?.record.app === app ? story : undefined, next = { version: 'v1.0.0', label: 'major', changes: [{ what: 'The first version' }], says: 'runs in staging' }
     if (!mine) return { next, versions: [] }
-    if (mine.shown <= mine.record.entries.length) return { next, versions: [], open: [{ record: 'R-1077', waitsFor: 'Sofia or Yuki', since: mine.asked.at }] }
+    if (mine.shown <= mine.record.entries.length) return { next: { ...next, says: 'waits for a yes from Sofia or Yuki', record: 'R-1077' }, versions: [] }
     return { versions: [{ version: 'v1.0.0', word: 'Latest', what: 'First version', wrote: 'Leila', asked: 'Leila', agreed: 'Sofia', live: ago(minute), share: 100, record: 'R-1077' }] }
   }
 
@@ -161,7 +169,7 @@ export class StandIn {
       return this.tell('R-1042', 'create', person, { app: body.name, address: `http://${body.name}.development.${this.address}` }, [[9, 'asked'], [31, 'repository ready'], [298, 'first version built and signed'], [466, 'done']])
     }
     if (what === 'releases' && !apps[body.app] && !plan) {
-      return this.tell('R-1077', 'release', person, { app: body.app, version: 'v1.0.0', waitsFor: 'Sofia or Yuki', changes: ['first version for customers', 'read by Sofia'], asked: ['Sofia', 'Yuki'] }, [[1, 'asked'], [140, 'Sofia said yes'], [201, 'starts beside the old version, closed for ten minutes'], [812, 'done']])
+      return this.tell('R-1077', 'release', person, { app: body.app, version: 'v1.0.0', waitsFor: 'Sofia or Yuki', changes: ['first version for customers', 'read by Sofia'], asked: ['Sofia', 'Yuki'] }, [[1, 'asked'], [140, 'Sofia said yes'], [201, 'runs in production, closed for ten minutes'], [812, 'done']])
     }
     if (verb === 'rollback') return plan ? would('v1.2.0 back to v1.1.0, for every call') : this.tell('R-1080', 'rollback', person, { app: name, from: 'v1.2.0', to: 'v1.1.0', team: this.apps[name]?.team }, [[1, 'asked'], [41, 'done']])
     if (what === 'releases') return plan ? would('copies 2 to 3', 'REFUND_WINDOW_DAYS 90 to 120') : this.tell('R-1077', 'release', person, { app: body.app, version: 'v1.2.0', waitsFor: 'Sofia or Yuki', usually: 'half an hour', changes: ['copies 2 to 3', 'REFUND_WINDOW_DAYS 90 to 120', 'read by Sofia', 'error budget 82% left'], asked: ['Sofia', 'Yuki'] }, [[1, 'asked'], [600, 'Sofia said yes'], [900, 'done']])

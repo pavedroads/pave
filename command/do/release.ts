@@ -5,10 +5,10 @@ import { follow } from '../follow.ts'
 import { get, type Accepted } from '../pave.ts'
 import { need } from '../questions.ts'
 import { bold, columns, day, dim, list as listed, title } from '../say.ts'
-import { asked, waitingLines } from './app.ts'
+import { asked } from './app.ts'
 
 type Version = { version: string, word: string, what: string, wrote: string, read?: string, asked: string, agreed?: string, live: string, share: number, record: string, back?: { at: string, by: string, incident?: string } }
-type Releases = { next?: { version: string, says: string, record?: string, yes?: string, changes?: { what: string, wrote: string }[] }, versions: Version[], open?: { record: string, waitsFor: string, since: string, usually?: string }[] }
+type Releases = { next?: { version: string, says: string, record?: string, yes?: string, changes?: { what: string, wrote: string }[] }, versions: Version[] }
 
 export async function promote(input: Input): Promise<Output> {
   const app = appName(input.args.app, 'pave release promote refunds')
@@ -22,19 +22,19 @@ export async function promote(input: Input): Promise<Output> {
 export async function status(input: Input): Promise<Output> {
   const app = appName(input.args.app, 'pave release status refunds')
   let said = await get<Releases>(`/v1/apps/${app}/releases`)
-  if (input.wait) while (said.open?.length) {
-    await follow({ record: said.open[0].record }, input.say)
+  if (input.wait) while (said.next?.record) {
+    await follow({ record: said.next.record }, input.say)
     said = await get<Releases>(`/v1/apps/${app}/releases`)
   }
-  const [now] = said.versions, waits = said.open?.[0]
+  const [now] = said.versions, { next } = said
   return {
     body: said,
     lines: [
       ...(now ? [`${now.version} ${now.word === 'Latest' ? 'has every call' : `gets ${now.share} of 100 calls`}, since ${day(now.live)}`] : [`No customer has ${app} yet.`]),
-      ...(said.next ? [`${said.next.version}: ${said.next.says}`, ...(said.next.record ? [`Run record ${said.next.record}${said.next.yes ? `, decide at ${said.next.yes}` : ''}`] : [])] : []),
-      ...(waits ? waitingLines(waits, `pave release status ${app} --wait`) : []),
+      ...(next ? [`${next.version}: ${next.says}`] : []),
+      ...(next?.record ? [`Run record ${next.record}${next.yes ? `, decide at ${next.yes}` : ''}`, `Wait here: pave release status ${app} --wait`] : []),
     ],
-    exit: waits ? 10 : 0,
+    exit: next?.record ? 10 : 0,
   }
 }
 
