@@ -34,13 +34,13 @@ function mine({ org, who }: Call, team: string, what: string, also: { onCall?: b
   throw notYou(`${what} belongs to ${called(team)}. An engineer or an approver of that team can do it${also.onCall ? ', or whoever is on call' : ''}`, { owner: team, ...(names.length ? { ask: list(names, 'or') } : {}) })
 }
 /** What changes production wants the second factor once more, after the ask: the first try with this key is noted, and the same ask counts with a younger sign-in. */
-async function again({ pave, who, key, request, signedInAt, plan }: Call): Promise<void> {
+export async function again({ pave, who, key, request, signedInAt, plan }: Call, because = 'This changes production'): Promise<void> {
   if (plan) return
   const source = `asked:${who.name}:${key}`, [first] = await pave.records.sql<{ mark: string; at: Date }[]>`select mark, at from seen where source = ${source}`
   if (first && first.mark !== request) throw new OtherAsk('This key was used for another ask. Take a new one')
   if (first && signedInAt + 1000 > first.at.getTime()) return                                  // the sign-in counts whole seconds
   if (!first) await pave.records.sql`insert into seen (source, mark, at) values (${source}, ${request}, ${new Date(Date.now())}) on conflict (source) do nothing`
-  throw new No(401, 'This changes production. Show your second factor once more, then it happens', '/no/sign-in-again/', { again: true })
+  throw new No(401, `${because}. Show your second factor once more, then it happens`, '/no/sign-in-again/', { again: true })
 }
 
 type About = Omit<NewAsk, 'caller' | 'key' | 'person'> & {
@@ -54,13 +54,13 @@ async function begin(call: Call, { would, usually, yes, more, done, notYet, ...a
   return answered(pave, record, answer, joined)
 }
 /** The same key again is the same ask, also when the first answer got lost. So nothing is checked again: what was right then is under way by now. */
-const once = (handle: (call: Call) => Promise<Answer>) => async (call: Call): Promise<Answer> => {
+export const once = (handle: (call: Call) => Promise<Answer>) => async (call: Call): Promise<Answer> => {
   const had = call.plan ? undefined : await call.pave.records.known({ caller: `person:${call.who.name}`, key: call.key })
   if (!had) return handle(call)
   if (had.request !== call.request) throw new OtherAsk('This key was used for another ask. Take a new one')
   return answered(call.pave, had.record, had.answer ?? {}, true)
 }
-async function answered(pave: Pave, record: string, { usually, yes, more, done, notYet }: Record<string, any>, joined: boolean): Promise<Answer> {
+export async function answered(pave: Pave, record: string, { usually, yes, more, done, notYet }: Record<string, any>, joined: boolean): Promise<Answer> {
   await Promise.race([pave.steps.go(record), new Promise(later => setTimeout(later, 4_000).unref())])
   const row = (await pave.records.row(record))!, waits = await pave.steps.waitsFor(record)
   const page = yes && row.state === 'open' ? pave.yesPage(record) : pave.page(record)
@@ -248,7 +248,8 @@ async function yes(call: Call): Promise<Answer> {
   if (!row) throw notThere(`There is no record ${call.params[0]}`)
   if (row.state !== 'open') throw new No(409, `${row.record} has ended: ${row.state}`, '/no/already-under-way/')
   if (row.person === call.who.name) throw notYou('You asked for this. Somebody else has to agree')
-  return { body: { page: call.pave.yesPage(row.record) } }
+  // An agent goes on when a second person types the same command. The approval page knows nothing about it.
+  return { body: { page: row.ask.startsWith('agent-') ? call.pave.page(row.record) : call.pave.yesPage(row.record) } }
 }
 /** "That was not me": what waits is refused at once, and a release of theirs goes back. */
 async function notMe(call: Call): Promise<Answer> {
