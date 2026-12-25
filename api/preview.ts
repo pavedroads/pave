@@ -20,6 +20,20 @@ const ROOM = Number(process.env.ROOM_FOR_APPS ?? 3500)
 export const sizeOf = (cell: Cell): number =>
   Object.values(cell.components).reduce((sum, { copies = 1, size = 'small', paused }) => sum + (paused || cell.paused ? 0 : copies * ASKS.part![size]!), 0) + Object.values(cell.resources ?? {}).reduce((sum, { type, size = 'small' }) => sum + ASKS[type.split(' ')[0]!]![size]!, 0)
 
+/** MiB that all these hold together, with what was stopped by an order since. Whoever is stopped holds no place, its database does. A job runs for a minute a day, so one place serves the jobs of all. */
+export function heldBy(cells: Cell[], stands: Stand[] = []): number {
+  let held = 0, job = 0
+  for (const cell of cells) {
+    const state = stands.find(one => one.app === cell.app && one.environment === cell.environment)?.state, off = state?.paused ?? [], all = state?.step === 'retired' || off.includes('*')
+    for (const [name, part] of Object.entries(cell.components)) {
+      const needs = all || off.includes(name) ? 0 : sizeOf({ ...cell, components: { [name]: part }, resources: {} })
+      if (part.schedule) job = Math.max(job, needs); else held += needs
+    }
+    held += sizeOf({ ...cell, components: {} })
+  }
+  return held + job
+}
+
 /** Our own people, and the two of ours that open pull requests themselves. A stranger has only a copy of the repository, and its runs may ask for nothing. */
 const ours = (org: Org, app: string, pull: any): boolean =>
   pull?.head?.repo?.full_name === `pavedroads/${app}` && (org.accounts.has(String(pull.user?.login).toLowerCase()) || ['pavedroads-pave[bot]', 'dependabot[bot]'].includes(pull.user?.login))
@@ -93,9 +107,9 @@ export function previewSteps(pave: Pave, room = ROOM): Record<string, Handler> {
     const app = job.row.app!, { image, build, commit, pull: number } = job.input, name = `${app}-pr-${number}`, file = await pave.appFile(app, job.results['preview-proofs'].commit), team = (await pave.org()).repositories.get(app)?.team
     if (!file || file.name !== app || file.owner !== team) return none(job, 'refused', `app.yaml has to name ${app} and its team ${team}`)
     const cell = cellOf({ app: small(file), environment: 'preview', version: `pr-${number}`, image, record: job.record, versions: await pave.types(build) })
-    const others = (await pave.maps.previews()).filter(one => one.name !== name), run = [...await pave.cells('development'), ...await pave.cells('staging'), ...others.map(one => one.cell)].reduce((sum, one) => sum + sizeOf(one), 0)
+    const others = (await pave.maps.previews()).filter(one => one.name !== name), run = heldBy([...await pave.cells('development'), ...await pave.cells('staging'), ...others.map(one => one.cell)], await pave.maps.all())
     if (run + sizeOf(cell) > room) {
-      await tell(pave, app, number, `**There is no room for a test copy of commit ${commit.slice(0, 7)} right now.** It needs ${sizeOf(cell)} MiB of memory, and ${Math.max(0, room - run)} are free${others.length ? `. These run: ${list(others.map(one => one.name).sort())}` : ''}. It starts by itself as soon as there is room. Nothing else waits for it.`)
+      await tell(pave, app, number, `**There is no room for a test copy of commit ${commit.slice(0, 7)} right now.** It needs ${sizeOf(cell)} MiB of memory, and ${Math.max(0, room - run)} are free. The apps in development and staging hold the rest${others.length ? `, and so do these test copies: ${list(others.map(one => one.name).sort())}` : ''}. It starts by itself as soon as there is room. Nothing waits for it, so you can merge without it. To try the change before that, run it on your own computer: \`pave app run\`.`)
       if (!job.kept) job.say('pave', 'waits', { for: 'room for one more test copy' })
       return { wait: 60, for: 'room for one more test copy', keep: { told: true } }
     }
