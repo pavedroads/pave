@@ -160,6 +160,8 @@ export function toolSteps(pave: Pave): Record<string, Handler> {
     }
     if (!sent && runs.length === 0) {
       if (!begins.has(job.record) && looks < 4) return { wait: 15, for: waits, keep: { had, looks: looks + 1 } }
+      // The count goes back to nothing before the start. So when this program dies right after it, the next one looks four times again, and starts nothing twice.
+      if (!begins.has(job.record)) { begins.add(job.record); return { wait: 0, for: waits, keep: { had } } }
       await repo(job).post('/dispatches', { event_type: 'release', client_payload: { version, commit, record: job.record } })
       begins.delete(job.record)
     }
