@@ -21,7 +21,7 @@ export async function login({ flags, say }: Input): Promise<Output> {
 
 export async function logout(): Promise<Output> {
   await signIn.logout()
-  return { body: { signedIn: false }, lines: ['Signed out here, in the portal and everywhere else.'] }
+  return { body: { signedIn: false }, lines: ['Signed out on this computer. A sign-in on another one stays until it ends there.'] }
 }
 
 export async function whoami(): Promise<Output> {

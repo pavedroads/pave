@@ -66,7 +66,7 @@ It knows every command and flag, and the names of the apps that you saw last.
 
 ## Where your sign-in is kept
 
-In the key store of your system: the keychain on a Mac, the keyring on a Linux desktop. Where there is none, as over SSH, it is a file in `~/.config/pave` that only you can read. `pave logout` takes it away, here and everywhere else.
+In the key store of your system: the keychain on a Mac, the keyring on a Linux desktop. Where there is none, as over SSH, it is a file in `~/.config/pave` that only you can read. `pave logout` takes it away. A sign-in on another computer stays until it ends there.
 
 ## In a script
 
