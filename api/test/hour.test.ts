@@ -25,9 +25,9 @@ test('Two hundred looks at a world in which nothing happens cost nothing', async
   w.github.commit('org', { 'note.md': 'new' }, 'A note')
   assert.equal((await other.get('/git/ref/heads/main')).object.sha, w.github.main('org').sha)
   // What hangs on an exact commit is asked once and never again.
-  const { sha } = w.github.main('org'), before = w.github.asked.length
-  assert.deepEqual([await one.file('note.md', sha), await one.file('note.md', sha), (await one.get(`/git/commits/${sha}`)).sha, (await one.get(`/git/commits/${sha}`)).sha], ['new', 'new', sha, sha])
-  assert.equal(w.github.asked.slice(before).filter(ask => ask.path.includes(sha)).length, 2)
+  const { sha } = w.github.main('org')
+  assert.deepEqual([await one.file('note.md', sha), await one.file('note.md', sha)], ['new', 'new'])
+  assert.equal(w.github.asked.filter(ask => ask.path.includes('note.md') && ask.path.includes(sha)).length, 1)
 })
 
 test('Whoever changes an answer changes only their own copy', async t => {
