@@ -51,7 +51,7 @@ export async function tell(pave: Pave, job: Job, about: () => Promise<Word>): Pr
     try {
       const pull = (await pullsOf(pave.github.with(repository, { contents: 'write', pull_requests: 'write', checks: 'read' }), `pave/${word.pull.record}`)).find(one => word.pull.title.test(one.title))
       if (pull) {
-        const repo = pave.github.with(repository, { issues: 'write' }), had = await repo.all(`/issues/${pull.number}/comments?per_page=100`)
+        const repo = pave.github.with(repository, { pull_requests: 'write' }), had = await repo.all(`/issues/${pull.number}/comments?per_page=100`)
         if (!had.some(one => one.body?.includes(mark))) await repo.post(`/issues/${pull.number}/comments`, { body: text })
         where.push(pull.html_url ?? `https://github.com/pavedroads/${repository}/pull/${pull.number}`)
       } else not.push(`no pull request in ${repository} brought it there`)
@@ -121,7 +121,7 @@ export function tellSteps(pave: Pave): Record<string, Handler> {
     return {
       title: `${thing} ${stops ? 'is stopped' : 'goes on'} in ${environment}`, what: `${who} ${stops ? 'stopped' : 'started'} it at ${time(at)}${stops ? '. Its data stays' : ''}`, why: job.row.reason ? REASON : `${who} asked for it`,
       now: !stops ? `${runs?.version ?? app} in ${environment}` : part ? `everything of ${app} but ${part}` : `nothing of ${app}`,
-      todo: !stops ? 'nothing' : security ? 'wait for Security, which stopped it. Only Security starts it again' : `when the trouble is over: \`pave app resume ${thing}${environment === 'production' ? '' : ` --env ${environment}`}\`. It stays stopped until then, also in a new version`,
+      todo: !stops ? 'nothing' : security ? 'wait for Security, which stopped it. Only Security starts it again' : `${environment === 'production' ? `when the trouble is over: \`pave app resume ${thing}\`` : 'let it go on when the trouble is over'}. It stays stopped until then, also in a new version`,
       pull: { record: runs?.record ?? job.record, title: new RegExp(` to ${environment}$`) }, ...(runs && environment === 'production' ? { page: { version: runs.version, line: `${thing} ${stops ? 'is stopped' : 'goes on'} since ${day(at)}, ${time(at)}. Why, and who did it` } } : {}),
     }
   }
