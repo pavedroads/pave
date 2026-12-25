@@ -85,20 +85,29 @@ export function answer(query: string, series: Series[], now: number): One[] {
 /**
  * Counters as the two real clusters had them on 25 December 2026. Both ends count a call between apps. When both programs run on one node, the called end does not know who called.
  * A call through the gateway has a called end only, and there the caller is known. A program that hangs never answers, so its own end counts nothing and the caller's end counts 504.
+ * A caller that gives up before that gets no answer at all, so neither end counts it. Only Cilium's proxy knows that it sent the call on.
  */
 export class Counters {
   series = new Map<string, Series & { value: number }>()
   cell: string
   constructor(cell: string) { this.cell = cell }
-  #add(labels: Labels, count: number) {
-    const all = { __name__: 'hubble_http_requests_total', destination_namespace: this.cell, cluster: 'production', ...labels }, name = JSON.stringify(all)
+  #add(metric: string, labels: Labels, count: number) {
+    const all = { __name__: metric, cluster: 'production', ...labels }, name = JSON.stringify(all)
     const one = this.series.get(name) ?? { labels: all, points: [], value: 0 }
     one.value += count; this.series.set(name, one)
   }
   calls(pod: string, count: number, { from = 'app', status = '200', hangs = false }: { from?: 'app' | 'app on the same node' | 'gateway' | 'gateway on the same node'; status?: string; hangs?: boolean } = {}) {
     const known: Labels = from === 'gateway' ? { source_namespace: 'openriti-data-plane' } : from === 'app' ? { source_namespace: 'the-cell-of-the-caller' } : {}
-    if (!hangs) this.#add({ destination_pod: pod, reporter: 'server', status, ...known }, count)
-    if (!from.startsWith('gateway')) this.#add({ destination_pod: pod, reporter: 'client', status: hangs ? '504' : status, source_namespace: 'the-cell-of-the-caller' }, count)
+    const end = (labels: Labels) => this.#add('hubble_http_requests_total', { destination_namespace: this.cell, destination_pod: pod, ...labels }, count)
+    if (!hangs) end({ reporter: 'server', status, ...known })
+    if (from.startsWith('gateway')) return
+    end({ reporter: 'client', status: hangs ? '504' : status, source_namespace: 'the-cell-of-the-caller' })
+    this.sentOn(pod, count, { ended: count })
+  }
+  /** What the proxy counts for the calls between apps. Its own 504 is an answer too. Those that did not end and are not open any more were given up by the caller. */
+  sentOn(pod: string, count: number, { ended = 0, open = 0 } = {}) {
+    const name = `${this.cell}/${pod.replace(/-[a-z0-9]+-[a-z0-9]{5}$/, '')}_8080`
+    for (const [what, much] of Object.entries({ total: count, completed: ended, active: open })) this.#add(`envoy_cluster_upstream_rq_${what}`, { envoy_cluster_name: name }, much)
   }
   /** Prometheus reads the counters, of all nodes or of some. */
   read(when: number, some = (_: Labels) => true) { for (const one of this.series.values()) if (some(one.labels)) one.points.push([when, one.value]) }

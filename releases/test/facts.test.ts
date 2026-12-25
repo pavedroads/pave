@@ -57,15 +57,16 @@ test('A paused job does not hold up a release', () => {
 
 test('The questions name both lines, the time of the step, and the end that counts', async () => {
   const asked: string[] = []
-  const answers: [string, number][][] = [[['refunds-api', 1350], ['refunds-api-next', 150]], [['refunds-api', 2], ['refunds-api-next', 6]], [['refunds-api', 2]], [], [['refunds-api', 0.2], ['refunds-api-next', NaN]]]
+  const answers: [string, number][][] = [[['refunds-api', 1350], ['refunds-api-next', 150]], [['refunds-api', 2], ['refunds-api-next', 6]], [['refunds-api', 2]], [], [['refunds-api-next', 4]], [['refunds-api', 0.2], ['refunds-api-next', NaN]]]
   const calls = await callsOf(state, wish, new Date('2026-12-25T01:05:00Z'), async query => {
     asked.push(query)
     return answers[asked.length - 1].map(([line, value]) => ({ labels: { line }, value }))
   })
-  deepEqual(calls, { api: { old: { all: 1350, bad: 2, slow: 0.2 }, fresh: { all: 150, bad: 6, slow: 0 }, goal: 0.5 } })
+  deepEqual(calls, { api: { old: { all: 1350, bad: 2, slow: 0.2 }, fresh: { all: 154, bad: 10, slow: 0 }, goal: 0.5 } })
   match(asked[0], /destination_pod=~"\(refunds-api\|refunds-api-next\)-\[a-z0-9\]\+-\[a-z0-9\]\{5\}"/)
   match(asked[0], /offset 300s/)
-  deepEqual(asked.map(question => /reporter="(server|client)"/.exec(question)![1]), ['server', 'server', 'server', 'client', 'server'])
+  deepEqual(asked.map(question => /reporter="(server|client)"|(envoy)/.exec(question)!.slice(1).join('')), ['server', 'server', 'server', 'client', 'envoy', 'server'])
+  match(asked[4], new RegExp(`envoy_cluster_name=~"${cellNamespace('refunds', 'production')}/\\(refunds-api\\|refunds-api-next\\)_`))
   const name = new RegExp('^(.+)-[a-z0-9]+-[a-z0-9]{5}$')
   deepEqual(['refunds-api-7d4b9c-x2x4z', 'refunds-api-next-7d4b9c-x2x4z'].map(pod => pod.match(name)![1]), ['refunds-api', 'refunds-api-next'])
 })
@@ -92,6 +93,14 @@ test('A call that fails counts once, and one that never gets an answer counts to
     c.calls(OLD, 1000)
     c.calls(NEW, 90, { from: 'app on the same node' }); c.calls(NEW, 4, { from: 'app on the same node', status: '500' }); c.calls(NEW, 6, { hangs: true }); c.calls(NEW, 3, { from: 'gateway', status: '503' })
   }), { old: [1000, 0], fresh: [103, 13] })
+})
+
+test('A call that the caller gave up counts as a failed one, though nobody ever answered it', async () => {
+  deepEqual(await counted(c => c.sentOn(OLD, 8), c => {
+    c.calls(OLD, 900); c.sentOn(OLD, 1)
+    c.calls(NEW, 90); c.sentOn(NEW, 7); c.calls(NEW, 2, { status: '500' }); c.calls(NEW, 1, { hangs: true })
+    c.sentOn(NEW, 3, { open: 3 })                                                                                       // nobody knows yet how these end
+  }), { old: [901, 1], fresh: [100, 10] })
 })
 
 test('The figures stay right when the gateway stands on the node of the program', async () => {
@@ -143,6 +152,6 @@ test('After five minutes of a step, the last five minutes are counted by themsel
   const asked: string[] = [], { api } = await callsOf({ ...state, step: 'all', share: 100 }, wish, new Date(end * 1000), async query => { asked.push(query); return answer(query, [...counters.series.values()], end) })
   deepEqual([api.fresh.all, api.fresh.bad, api.lately!.fresh.bad], [13000, 40, 40])
   ok(api.lately!.fresh.all <= 2500 && api.lately!.fresh.all >= 2000)
-  equal(asked.length, 10)
+  equal(asked.length, 12)
   match(worse({ api }, { was: { api: 0.2 }, wasSlow: {} })!, /failed 40 of 2/)                                        // 40 of 13,000 alone would not be worse than 2 of 1,000
 })
