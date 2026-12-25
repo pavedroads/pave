@@ -38,11 +38,11 @@ export class StandInKube {
     this.set(cell.app, cell.environment, { wish })
   }
   /** The release controller says how it is. */
-  state(app: string, environment: string, change: Partial<State> | ((state: State, wish: Release) => Partial<State>), says?: string): void {
+  state(app: string, environment: string, change: Partial<State> | ((state: State, wish: Release) => Partial<State>), says?: string, at = Date.now()): void {
     const map = this.maps.get(nameOf(app, environment))
     if (!map) throw new Error(`no wish for ${app} in ${environment} yet`)
     const wish: Wish = JSON.parse(map.data.wish!), state: State = map.data.state ? JSON.parse(map.data.state) : firstState(new Date(Date.now()).toISOString())
-    this.set(app, environment, { state: { ...state, ...(typeof change === 'function' ? change(state, wish.release) : change) }, ...(says ? { says: { at: new Date(Date.now()).toISOString(), text: says } } : {}) })
+    this.set(app, environment, { state: { ...state, ...(typeof change === 'function' ? change(state, wish.release) : change) }, ...(says ? { says: { at: new Date(at).toISOString(), text: says } } : {}) })
   }
   /** It runs what Git says, and it is healthy since so many minutes. */
   healthy(app: string, environment: string, minutes = 0): void {
