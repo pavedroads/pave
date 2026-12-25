@@ -8,7 +8,7 @@ import { usePave } from './ask'
 import { CallsChart } from './CallsChart'
 import { appPage, partPage, teamPage, useApp } from './entity'
 import { Answered, Big, Card, Cards, Code, Figures, GoalMeter, Health, Line, Note, Quiet, RecordLink, Rows } from './look'
-import { askedBy, clock, count, day, large, moment, plain, pounds, sentence, some, takenBack, title, waiting, waits } from './words'
+import { askedBy, clock, count, day, large, moment, plain, pounds, sentence, some, takenBack, title, waiting, waits, wellIn } from './words'
 
 export const AppOverview = () => <AppAnswer app={useApp().app} />
 
@@ -42,7 +42,7 @@ function Overview({ answer, early }: { answer: App; early: boolean }) {
           <Figures card={answer.runs} asOf={asOf}>
             {({ places }) => places.map(place => (
               <Fragment key={`${place.environment} ${place.version}`}>
-                <Line mark={<Health healthy={place.healthy} />} name={<b>{place.environment}</b>}>
+                <Line mark={<Health healthy={wellIn(place)} />} name={<b>{place.environment}</b>}>
                   {place.version ? <Code>{place.version}{place.share !== undefined && place.share < 100 && ` ${place.share}%`}</Code> : <Quiet>waits for {place.waitsFor ?? 'a version'}</Quiet>}
                 </Line>
                 {place.version && place.waitsFor && !place.says && <Quiet>{sentence(waits(place.waitsFor))}</Quiet>}

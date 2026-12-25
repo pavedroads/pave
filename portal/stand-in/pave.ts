@@ -49,7 +49,7 @@ function overview(name: string, moment: Moment, asOf: string): App {
   const version = app.versions[0].version
   const answer: App = {
     asOf, name, team: app.team, tier: app.tier, purpose: app.purpose,
-    runs: { places: ['production', 'staging', 'development'].map(environment => ({ environment, version, healthy: true })) },
+    runs: { places: ['production', 'staging', 'development'].map(environment => ({ environment, version, healthy: true, since: app.versions[0].live })) },
     promise: { days: 30, goals: app.goals },
     calls: { perMinute: now, answered: app.perDay, failed: app.failed, points: day(asOf, app.perDay, now, app.failed) },
     parts: app.parts.map(p => ({ name: p.name, type: p.type, copies: p.copies, size: p.size, healthy: true, cost: p.pounds, goals: p.goals })),

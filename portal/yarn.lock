@@ -10473,6 +10473,7 @@ __metadata:
     "@backstage/plugin-user-settings": "npm:^0.9.9"
     "@material-ui/core": "npm:4.12.4"
     "@material-ui/icons": "npm:4.11.3"
+    "@openriti/backstage-plugin": "npm:1.4.0-m.4"
     "@openriti/backstage-plugin-openriti-observability": "npm:1.4.0-m.4"
     "@openriti/backstage-plugin-react": "npm:1.4.0-m.4"
     react: "npm:18.3.1"

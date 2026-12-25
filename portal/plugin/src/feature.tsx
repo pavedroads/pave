@@ -5,6 +5,8 @@ import { NavContentBlueprint } from '@backstage/plugin-app-react'
 import { EntityContentBlueprint, EntityContentLayoutBlueprint } from '@backstage/plugin-catalog-react/alpha'
 import { HomePageLayoutBlueprint } from '@backstage/plugin-home-react/alpha'
 import scaffolder from '@backstage/plugin-scaffolder/alpha'
+import userSettings from '@backstage/plugin-user-settings/alpha'
+import { openRitiPlugin } from '@openriti/backstage-plugin/alpha'
 import observability from '@openriti/backstage-plugin-openriti-observability/alpha'
 import MapIcon from '@material-ui/icons/AccountTree'
 import ImagesIcon from '@material-ui/icons/Layers'
@@ -51,6 +53,8 @@ const pages = createFrontendPlugin({
   ],
 })
 
+const deploy = () => import('./DeployTab').then(m => <m.DeployTab />)
+
 // The same two names as OpenRiti's own layouts: ours take their place.
 const overviews = createFrontendModule({
   pluginId: 'openriti',
@@ -63,6 +67,9 @@ const overviews = createFrontendModule({
       name: 'component-overview',
       params: { filter: isPart, loader: () => import('./PartOverview').then(m => m.PartOverview) },
     }),
+    // OpenRiti's two pages Deploy offer what nobody may press here. Ours says which version runs where, and keeps their address.
+    openRitiPlugin.getExtension('entity-content:openriti/project-deploy').override({ params: { loader: deploy } }),
+    openRitiPlugin.getExtension('entity-content:openriti/component-deploy').override({ params: { loader: deploy } }),
   ],
 })
 
@@ -72,6 +79,13 @@ const create = createFrontendModule({
   pluginId: 'scaffolder',
   extensions: [scaffolder.getExtension('page:scaffolder').override({
     params: { noHeader: true, loader: () => import('./CreatePage').then(m => <m.CreatePage />) },
+  })],
+})
+
+const settings = createFrontendModule({
+  pluginId: 'user-settings',
+  extensions: [userSettings.getExtension('page:user-settings').override({
+    params: { noHeader: true, loader: () => import('./SettingsPage').then(m => <m.SettingsPage />) },
   })],
 })
 
@@ -85,21 +99,26 @@ const menu = createFrontendModule({
   extensions: [NavContentBlueprint.make({ params: { component: SideMenu } })],
 })
 
-// OpenRiti's Logs tab stays as it is. In front of it stands the answer of Pave: may this person read them?
-const behindTheDoor = (id: 'entity-content:openriti-observability/project-runtime-logs' | 'entity-content:openriti-observability/runtime-logs') =>
+// OpenRiti's Logs, Metrics and Traces stay as they are. In front of them stands the answer of Pave: may this person read them?
+// OpenRiti refuses too, but says "contact your administrator", and nobody here has one.
+const theirSignals = 'entity-content:openriti-observability/' as const
+const behindTheDoor = (id: `${typeof theirSignals}${'project-runtime-logs' | 'runtime-logs' | 'project-metrics' | 'metrics' | 'traces'}`, what: 'Logs' | 'Metrics' | 'Traces') =>
   observability.getExtension(id).override({
     *factory(original) {
       const output = original()
       yield* output
-      yield coreExtensionData.reactElement(<LogsDoor>{output.get(coreExtensionData.reactElement)}</LogsDoor>)
+      yield coreExtensionData.reactElement(<LogsDoor what={what}>{output.get(coreExtensionData.reactElement)}</LogsDoor>)
     },
   })
-const logs = createFrontendModule({
+const signals = createFrontendModule({
   pluginId: 'openriti-observability',
   extensions: [
-    behindTheDoor('entity-content:openriti-observability/project-runtime-logs'),
-    behindTheDoor('entity-content:openriti-observability/runtime-logs'),
+    behindTheDoor(`${theirSignals}project-runtime-logs`, 'Logs'),
+    behindTheDoor(`${theirSignals}runtime-logs`, 'Logs'),
+    behindTheDoor(`${theirSignals}project-metrics`, 'Metrics'),
+    behindTheDoor(`${theirSignals}metrics`, 'Metrics'),
+    behindTheDoor(`${theirSignals}traces`, 'Traces'),
   ],
 })
 
-export default createFrontendFeatureLoader({ loader: () => [pages, overviews, create, home, logs, menu] })
+export default createFrontendFeatureLoader({ loader: () => [pages, overviews, create, settings, home, signals, menu] })

@@ -92,14 +92,18 @@ export const sentence = (text: string) => (/[.?!]$/.test(text) ? text : `${text}
 /** "Waits for the database". What begins with a version is a sentence already: "v1.1.0 gets 10 of 100 calls". */
 export const waits = (what: string) => (/^v\d/.test(what) ? what : `Waits for ${what}`)
 
+/** The mark of one place. Red says that something is wrong, and a version that only starts is not ill. */
+export const wellIn = (place: { healthy?: boolean; says?: string }) => (place.healthy === false && /\bstarts\.?$/.test(place.says ?? '') ? undefined : place.healthy)
+
 /** What something waits for and since when. A check often says more: "pave-approval, which says: Leila asked for it. Sofia can say yes." */
 export function waiting(what: string, since?: string): string {
   const [, who = what, said] = what.match(/^(.+?), which says: (.+)$/s) ?? []
-  return `${sentence(waits(who) + (since ? `, since ${since}` : ''))}${said ? ` It says: ${sentence(said)}` : ''}`
+  // The check on GitHub is called pave-approval. People know the page behind it.
+  return `${sentence(waits(who === 'pave-approval' ? 'the approval page' : who) + (since ? `, since ${since}` : ''))}${said ? ` It says: ${sentence(said)}` : ''}`
 }
 
-/** Who has to say yes: "Security and from Ravi" was cut out of "a yes from Security and from Ravi". */
-export const whoSays = (who: string[]) => list(who.map(w => w.replace(/ and from /g, ' and ')), 'or')
+/** Who has to say yes. Names alone are a choice: "Marta or Ravi". A team, or a choice of its own, is one more turn: "Security and Sofia or Yuki". */
+export const whoSays = (who: string[]) => list(who.map(w => w.replace(/ and from /g, ' and ')), who.some(w => w === 'Security' || / or /.test(w)) ? 'and' : 'or')
 
 /** "Last day: 17 September 2027." A flaw that nobody has mended yet has no last day, and Pave says so in words. */
 export const lastDay = (day: string) => (isTime(day) ? `Last day: ${date(day)}.` : sentence(large(day)))

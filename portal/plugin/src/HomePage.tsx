@@ -36,8 +36,9 @@ function Mine({ teams }: { teams: string[] }) {
             ? <Quiet>Nothing waits for you. When somebody asks for a yes that you may give, it stands here.</Quiet>
             : waits.map(w => (
               <div key={w.record} style={{ marginBottom: 12 }}>
-                <Typography><b>{w.what}</b>, since {moment(w.since, now)}.</Typography>
-                <Button color="primary" variant="outlined" size="small" href={w.page} style={{ marginTop: 8 }}>Look, and say yes or no</Button>
+                <Typography><b>{w.what.replace(/\.$/, '')}</b>, since {moment(w.since, now)}.</Typography>
+                {/* Not everything here wants a yes. What an agent could not finish leads to its pull request. */}
+                <Button color="primary" variant="outlined" size="small" href={w.page} style={{ marginTop: 8 }}>{/^https?:\/\/approve\./.test(w.page) ? 'Look, and say yes or no' : 'Look'}</Button>
               </div>
             )))}
         </Part>

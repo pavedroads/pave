@@ -72,15 +72,16 @@ async function apps({ pave, org }: Call): Promise<Answer> {
 const parts = (stand: Stand | undefined, environment: string): object[] => {
   if (!stand) return [{ environment, waitsFor: environment === 'production' ? 'the first release' : 'the first version' }]
   const { state, says } = stand, healthy = !!state && !state.ill && ['healthy', 'latest', 'ten', 'fifty', 'all', 'settling', 'moving', 'returned'].includes(state.step)
-  if (state?.main && state.next && state.share > 0 && state.share < 100) return [{ environment, version: state.main.version, healthy, share: 100 - state.share }, { environment, version: state.next.version, healthy, share: state.share }]
+  const since = state?.since ? { since: state.since } : {}
+  if (state?.main && state.next && state.share > 0 && state.share < 100) return [{ environment, version: state.main.version, healthy, share: 100 - state.share, ...since }, { environment, version: state.next.version, healthy, share: state.share, ...since }]
   const version = state?.main?.version ?? stand.wish.release.version, stopped = state?.paused.length ? 'somebody to let it go on' : undefined
-  return [{ environment, version, healthy: healthy && !stopped, ...(stopped ? { waitsFor: stopped } : !healthy && says ? { waitsFor: says.text, says: says.text } : {}) }]
+  return [{ environment, version, healthy: healthy && !stopped, ...since, ...(stopped ? { waitsFor: stopped } : !healthy && says ? { waitsFor: says.text, says: says.text } : {}) }]
 }
 
 /** The open asks of an app: "Accepted 1 min 20 s ago, not ready. Waiting for: the database." */
 async function openAsks(pave: Pave, app: string): Promise<object[]> {
   const rows = await pave.records.sql<Row[]>`select * from records where app = ${app} and state = 'open' and ask <> 'alarm' order by asked_at desc limit 20`
-  return Promise.all(rows.map(async row => { const waits = await pave.steps.waitsFor(row.record); return { record: row.record, ask: row.ask, waitsFor: waits?.for ?? '', since: row.asked_at.toISOString(), usually: await usually(pave, row, waits?.for), page: pave.page(row.record) } }))
+  return Promise.all(rows.map(async row => { const waits = await pave.steps.waitsFor(row.record); return { record: row.record, ask: row.ask, waitsFor: waits?.for ?? '', since: waits?.since ?? row.asked_at.toISOString(), usually: await usually(pave, row, waits?.for), page: pave.page(row.record) } }))
 }
 /** What the person was told when they asked. The first version of an app goes live faster than a later one, and an open look waits for no yes any more. */
 const usually = async (pave: Pave, row: Row, waits = ''): Promise<string> =>
@@ -152,7 +153,7 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
     const had = byVersion(one.version), entries = had?.entries ?? [], row = had?.row, back = entries.find(entry => entry.what === 'gone-back')
     return {
       version: one.version, word: one.pre ? 'Pre-release' : live?.main?.version === one.version ? 'Latest' : 'Older', label: label(one.version), what: one.body.split('\n').find(line => line && !/^(Image|Commit|Run record|#)/.test(line)) ?? '', wrote: ((entries[0]?.data.wrote ?? []) as string[]).map(called).join(', ') || names(news.get(one.version) ?? [], 'wrote'), ...(names(news.get(one.version) ?? [], 'read') ? { read: names(news.get(one.version)!, 'read') } : {}),
-      ...(row ? yesOf(row, entries) : { asked: '' }), live: one.at ?? '', share: live?.main?.version === one.version ? 100 - (live.next ? live.share : 0) : live?.next?.version === one.version ? live.share : 0, record: one.record ?? row?.record ?? '', page: one.page,
+      ...(row ? yesOf(row, entries) : { asked: '' }), live: one.at ?? '', share: live?.main?.version === one.version ? !live.open ? 0 : 100 - (live.next ? live.share : 0) : live?.next?.version === one.version ? live.share : 0, record: one.record ?? row?.record ?? '', page: one.page,
       ...(back ? { back: { at: back.at, by: called(back.who), record: back.data.record ?? row!.record } } : {}),
     }
   }
@@ -236,7 +237,7 @@ async function record({ pave, org, who, params }: Call): Promise<Answer> {
   if (!row || !read) throw notThere(`There is no record ${params[0]}`)
   if (!mayRead(org, who, row, read.entries)) throw notYou(`${row.record} is for ${called(row.team ?? 'security')}, for Security, and for whoever stands in it`)
   const waits = row.state === 'open' ? await pave.steps.waitsFor(row.record) : undefined, address = read.entries.findLast((entry: Entry) => entry.data.address)?.data.address
-  return { body: { ...read, page: pave.page(row.record), says: sentenceOf({ ...row, input: read.entries[0].data }), ...(waits ? { waitsFor: waits.for, since: row.asked_at.toISOString(), usually: await usually(pave, row, waits.for), ...(await asksForYes(pave, row.record, read.entries) ? { yes: pave.yesPage(row.record) } : {}) } : {}), ...(address ? { address } : {}) } }
+  return { body: { ...read, page: pave.page(row.record), says: sentenceOf({ ...row, input: read.entries[0].data }), ...(waits ? { waitsFor: waits.for, since: waits.since ?? row.asked_at.toISOString(), usually: await usually(pave, row, waits.for), ...(await asksForYes(pave, row.record, read.entries) ? { yes: pave.yesPage(row.record) } : {}) } : {}), ...(address ? { address } : {}) } }
 }
 
 export const reading: Route[] = [

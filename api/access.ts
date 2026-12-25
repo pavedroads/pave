@@ -31,8 +31,9 @@ export async function access(call: Call): Promise<Answer> {
   const component = body.component === undefined ? ['api', 'web'].find(name => parts.includes(name)) ?? parts[0] : String(body.component)
   if (!component || !parts.includes(component)) throw wrong(`${app}/${component ?? ''} runs only at its times, so there is nothing to look into. Its lines: pave app logs ${app}`)
   // The permit comes from the approval machine, in every environment. While it is silent nobody can agree, and going back needs nobody.
-  const heard = pave.good.get('approval')
-  if (heard && Date.now() - heard > SILENT) throw ours(`The approval machine does not answer. Platform is on it. Going back still works: pave release rollback ${app}`)
+  // A Pave that has just started has heard nobody yet. Three minutes count from its start.
+  const heard = pave.good.get('approval') ?? pave.began
+  if (Date.now() - heard > SILENT) throw ours(`The approval machine does not answer. Platform is on it. Going back still works: pave release rollback ${app}`)
   // One look at a time in one place. Whoever asks again gets into the look they have.
   const [open] = await pave.records.sql<Row[]>`select l.*, r.person, r.state from looks l join records r using (record) where l.app = ${app} and l.environment = ${environment} and r.state = 'open'`
   if (open && open.person !== who.name) throw new No(409, `${called(open.person)} ${open.until ? `looks into ${app} in ${environment} until ${clock(open.until)}` : `has asked to look into ${app} in ${environment} already`}. One look at a time`, '/no/already-under-way/', { owner: called(open.person), record: open.record })

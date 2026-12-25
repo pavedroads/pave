@@ -71,6 +71,21 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
   assert.deepEqual([read.state, read.asked.person, read.agreed.map((one: any) => [one.person, one.note]), read.wrote], ['done', 'leila-haddad', [['sofia-marques', 'rehearsal']], [{ person: 'a-real-account' }]])
 })
 
+test('The first version is closed for ten minutes: no call gets to it, and its page says since when it starts', async t => {
+  const { w, program } = await ready(t), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
+  await sofia(w, program, record)
+  await w.until('Git names it', () => production(w), () => { w.approve(); w.deploy() })
+  w.deploy()
+  const since = new Date(Date.now() - 60_000).toISOString()
+  w.kube.state('refunds', 'production', (_, wish) => ({ main: wish, next: null, step: 'closed', open: false, share: 100, since }), 'v1.0.0 starts, and nobody can call it yet')
+  const read = async (path: string) => (await w.call(program, 'leila-haddad', 'GET', path)).body
+  await w.until('the page', async () => /nobody can call it yet/.test((await read('/v1/apps/refunds')).open[0]?.waitsFor))
+  const app = await read('/v1/apps/refunds'), { asked } = await read(`/v1/records/${record}`)
+  assert.equal(app.runs.places[0].since, since)
+  assert.ok(Date.parse(app.open[0].since) > Date.parse(asked.at), 'since it starts, not since somebody asked')
+  assert.deepEqual((await read('/v1/apps/refunds/releases')).versions.map((one: any) => [one.version, one.share]), [['v1.0.0', 0]])
+})
+
 test('Pave refuses a promote and says what is missing: staging, 30 minutes, Porthos, a door, a release under way, somebody else', async t => {
   const { w, program, first } = await ready(t), ask = async (who = 'leila-haddad', app = 'refunds') => { const { status, body } = await w.call(program, who, 'POST', '/v1/releases', { app }); return [status, body.message] }
   assert.deepEqual(await ask('ravi-shah'), [403, 'refunds belongs to Checkout. An engineer or an approver of that team can do it.'])

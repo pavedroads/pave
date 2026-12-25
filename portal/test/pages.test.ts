@@ -66,6 +66,7 @@ test('The first page says what waits for this person, and leads to their apps', 
   await moment('morning')
   const page = await as('Marta Nowak')
   await page.open(site)
+  await page.sees('Chloe Dubois asks to give payouts v1.4.0')
   const text = inOneLine(await page.sees('Apps of the others'))
   has(text, 'Marta Nowak', 'approver in Settlement', 'Chloe Dubois asks to give payouts v1.4.0 to every customer, since 16:20 on 13 September 2027')
   assert.match(text, /Apps of your team.*ledger.*payouts.*Apps of the others.*refunds/)
@@ -151,6 +152,29 @@ test('Owen looks at refunds', async () => {
   has(text, 'v1.2.0, yesterday. Asked by Owen Price, approved by Sofia Marques', 'Card processor 5,210 2 £11', 'runbook', 'code', '57,600 answered', '10 failed')
 })
 
+test('What somebody can set: how the portal looks, and nothing about rights', async () => {
+  await moment('morning')
+  const text = await look('Leila Haddad', '/settings', 'How it looks')
+  has(text, 'Leila Haddad leila-haddad', 'Checkout engineer', 'Light', 'Dark', 'Like my computer', 'Keep the menu open')
+  assert.doesNotMatch(text, /Entit|Access Control|Git revision/i)
+  const leila = await as('Leila Haddad'), ground = () => leila.run(`getComputedStyle(document.body).backgroundColor`), before = await ground()
+  await leila.click('Dark')
+  await new Promise(done => setTimeout(done, 500))
+  assert.notEqual(await ground(), before, 'it changes at once')
+  await leila.click('Like my computer')
+})
+
+test('Owen asks which version runs where, and since when', async () => {
+  await moment('morning')
+  const text = await look('Owen Price', `${refunds}/deploy`, 'Staging')
+  has(text, 'Development v1.2.0 Runs well since 14:10 yesterday.', 'Staging v1.2.0', 'Production v1.2.0', 'pave release promote refunds', 'pave release rollback refunds')
+  assert.doesNotMatch(text, /Promoted|Set up|Configure/, 'no button that nobody may press')
+  has(await look('Owen Price', '/catalog/pavedroads/component/refunds-api/environments', 'Staging'), 'All parts of refunds have the same version.')
+  await moment('half-way')
+  has(await look('Owen Price', `${refunds}/deploy`, 'Production'), 'v1.1.0 50 of 100 calls', 'v1.2.1 50 of 100 calls')
+  await moment('morning')
+})
+
 test('What refunds costs', async () => {
   has(await look('Leila Haddad', `${refunds}/cost`, 'What costs how much'), '£38 a month running £23 database £9 shared £6', '£126 of £400 a month')
 })
@@ -191,6 +215,11 @@ test('Ines opens refunds', async () => {
   const no = 'Logs of refunds are for Checkout and who is on call'
   assert.ok((await look('Ines Carvalho', `${refunds}/logs`, no)).endsWith(no), 'nothing more than the sentence')
   assert.ok((await look('Ines Carvalho', '/catalog/pavedroads/component/refunds-api/runtime-logs', no)).endsWith(no))
+  // OpenRiti would send her to "your administrator". There is none, so she reads whom these are for.
+  for (const [what, tab] of [['Metrics', `${refunds}/metrics`], ['Traces', `${refunds}/traces`], ['Metrics', '/catalog/pavedroads/component/refunds-api/metrics']]) {
+    const said = no.replace('Logs', what)
+    assert.ok((await look('Ines Carvalho', tab, said)).endsWith(said), tab)
+  }
   // Everybody may read the rest, and what is open elsewhere stays with its team.
   has(await look('Ines Carvalho', refunds, 'Runs now'), '£38')
   has(await look('Ines Carvalho', `${payouts}/security`, 'Porthos says'), 'What is open in payouts is for Settlement and Security')
@@ -212,17 +241,6 @@ test("OpenRiti's own tabs stay as they are", async () => {
 
 test("Nobody changes an app in OpenRiti's own pages", async () => {
   const page = await as('Chloe Dubois')
-  await page.open(`${site}/catalog/pavedroads/component/refunds-api/environments`)
-  await page.sees('Create release')
-  // The button comes a moment after its words, and only then the portal asks for the rights of this person.
-  const grey = await page.run(`(async () => {
-    const wait = time => new Promise(done => setTimeout(done, time))
-    const button = () => [...document.querySelectorAll('button')].find(button => button.innerText.trim() === 'Create release')
-    for (let tries = 0; !button() && tries < 100; tries++) await wait(100)
-    await wait(1000)
-    return button()?.disabled
-  })()`)
-  assert.equal(grey, true)
   await page.open(site + refunds)
   await page.sees('Runs now')
   await page.run(`document.querySelector('header button[aria-haspopup]').click()`)
