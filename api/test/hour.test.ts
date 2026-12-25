@@ -38,8 +38,9 @@ test('Whoever changes an answer changes only their own copy', async t => {
   assert.deepEqual((await repo.get('/commits?per_page=3')).map((one: any) => one.commit.message), words)
 })
 
+// Without the loops of the program: an answer of theirs that is still on its way names the hour that the test has just ended.
 test('Little is left of the hour: comfort waits, a release does not, and Platform hears of it once', async t => {
-  const w = await world(t), program = await w.start(), { pave } = program, repo = pave.github.with('org', { contents: 'read' }), look = watchTheHour(pave)
+  const w = await world(t), { pave } = w.pave(), repo = pave.github.with('org', { contents: 'read' }), look = watchTheHour(pave)
   const open = async () => (await pave.records.sql<any[]>`select r.state, e.data from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'alarm' and e.data->>'text' like '%questions to GitHub%'`).map(row => row.state)
   w.github.left = 1400
   await repo.get('/git/ref/heads/main?one')
@@ -63,7 +64,7 @@ test('Little is left of the hour: comfort waits, a release does not, and Platfor
 
 // Seen on the first day: what stands in Git has an hour of its own at GitHub, under the same name. Its answers hid that the other hour ran dry.
 test('GitHub keeps two counts with one name: each answer counts in its own, and the one with less left decides', async t => {
-  const w = await world(t), { pave: { github } } = await w.start(), soon = Date.now() + 600_000, later = soon + 2_040_000, said: string[] = []
+  const w = await world(t), { pave: { github } } = w.pave(), soon = Date.now() + 600_000, later = soon + 2_040_000, said: string[] = []
   github.hours = []
   const hears = (until: number, left: number, status = 200) => askedBy('step production', async () => github.count(new Response(null, { status, headers: { 'x-ratelimit-reset': String(Math.floor(until / 1000)), 'x-ratelimit-remaining': String(left), 'x-ratelimit-limit': '5300' } })))
   await hears(soon, 1700); await hears(later, 5200); await hears(soon, 1400); await hears(soon + 3000, 1300); await hears(later, 5199, 304)
