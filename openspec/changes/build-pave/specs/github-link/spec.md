@@ -13,11 +13,15 @@ Pave SHALL ask GitHub for news of every repository, and notice a merge, a pull r
 - **THEN** by 10:05:20 Pave has found its request, and starts that version in development
 
 ### Requirement: A workflow's request counts only for what its run is
-Pave SHALL read `ask` in the file that a workflow left in its run (`specs/pave-api`), ask GitHub what that run is, and do no more than it may ask for: `image` for the shared build on `main`, `preview` for a branch, `version` for a tool's build, `copy` for `images`, `news` for `org`, `site` for a team's wiki. A copy of the repository (a fork) gets nothing, whatever its branch is called. Each request is done once, also when the run starts again, or its repository gets another name.
+Pave SHALL read `ask` in the file that a workflow left in its run (`specs/pave-api`), ask GitHub what that run is, and do no more than it may ask for: `image` for the shared build on `main`, `preview` for a branch, `version` for a tool's build, `copy` for `images`, `news` for `org`, `site` for a team's wiki. A copy of the repository (a fork) gets nothing, whatever its branch is called. Each request is done once, also when the run starts again, or its repository gets another name. A build with a version of the shared build that does not count yet waits for up to three days, and Pave writes down what it waits for.
 
 #### Scenario: The build of refunds is started again
 - **WHEN** Leila starts the last build of `main` again
 - **THEN** refunds runs in development as before, with no second run record
+
+#### Scenario: Built with a version that does not count yet
+- **WHEN** a build of refunds with v1.1.0 of the shared build ends at 10:04, and Security adds v1.1.0 to `build-versions.yaml` at 11:00
+- **THEN** nothing of it runs before 11:00, and then it goes to development by itself, once
 
 ### Requirement: An image belongs to the app whose repository built it
 Pave SHALL take an image for an app only when the shared build made it from `main` of the app's repository, and its build record names that repository as it is called now, or as it was called before (`was`), and has GitHub's number of it. No other name counts, and no other repository that takes the name later.

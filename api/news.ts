@@ -18,11 +18,13 @@ export type Asked = { ask: string; image?: string; version?: string; images?: { 
 export type Origin = { repository: string; team: string; run: number; commit: string; branch: string; event: string; person: string; build: string; pull?: number }
 export type Take = (asked: Asked, origin: Origin) => Promise<string | undefined>
 
+/** The parts of our shared build that this run used: `app`, `tool` or `repository`, and the version. */
+const sharedIn = (run: any): [string, string][] => (run.referenced_workflows ?? []).flatMap((w: any) => { const [, name, at] = /^pavedroads\/workflows\/\.github\/workflows\/(\w+)\.yml@(?:refs\/tags\/)?(v\d+\.\d+\.\d+)$/.exec(w.path) ?? []; return name ? [[name, at]] : [] })
+
 /** What this run may ask for. Undefined means: nothing. */
 export function mayAsk(run: any, repository: string, accepted: Record<string, string[]>): { ask: string; build: string } | undefined {
   if (run.head_repository?.id !== run.repository?.id) return undefined                                  // a fork gets nothing, whatever its branch is called
-  const shared = (run.referenced_workflows ?? []).map((w: any) => /^pavedroads\/workflows\/\.github\/workflows\/(\w+)\.yml@(?:refs\/tags\/)?(v\d+\.\d+\.\d+)$/.exec(w.path)).filter(Boolean)
-  const build = (file: string): string | undefined => shared.find(([, name, at]: string[]) => name === file && accepted[file]?.includes(at!))?.[2]
+  const build = (file: string): string | undefined => sharedIn(run).find(([name, at]) => name === file && accepted[file]?.includes(at))?.[1]
   const file = String(run.path).replace('.github/workflows/', '').split('@')[0], onMain = run.head_branch === 'main' && run.event !== 'pull_request'
   if (file === 'ci.yml' && build('app')) return onMain && run.event === 'push' ? { ask: 'image', build: build('app')! } : run.event === 'pull_request' ? { ask: 'preview', build: build('app')! } : undefined
   if (!onMain) return undefined
@@ -34,12 +36,20 @@ export function mayAsk(run: any, repository: string, accepted: Record<string, st
   return undefined
 }
 
+/** The version of our shared build that does not count here yet, when nothing else is missing: once Security adds it, this run may ask. */
+export function waitsFor(run: any, repository: string, accepted: Record<string, string[]>): string | undefined {
+  if (mayAsk(run, repository, accepted)) return undefined
+  const used = sharedIn(run).map(([, at]) => at)
+  return mayAsk(run, repository, { app: used, tool: used })?.build
+}
+
 export class News {
   readonly pave: Pave
   readonly take: Record<string, Take>
   readonly pace: number
   readonly next = new Map<string, number>()
   readonly labelled = new Set<string>()
+  readonly told = new Set<string>()          // the builds that wait for their version, each said once
   constructor(pave: Pave, take: Record<string, Take>, pace = 1) { this.pave = pave; this.take = { site: takeSite(pave), news: takeNews(pave), ...take }; this.pace = pace }
 
   /** One round: every repository whose time has come. One that does not answer never holds up the others. */
@@ -73,16 +83,24 @@ export class News {
     }
     const fresh = ((data?.workflow_runs ?? []) as any[]).filter(run => Date.now() - Date.parse(run.updated_at) < 3 * DAY)
     const [row] = await sql<{ mark: string }[]>`select mark from seen where source = ${`runs:${repository}`}`, done: string[] = row ? JSON.parse(row.mark) : []
-    const open = fresh.filter(run => !done.includes(runKey(run))).reverse()                             // the oldest first
-    for (const run of open) await this.run(repository, org, repo, run)
-    if (open.length > 0) {
-      const mark = JSON.stringify([...done, ...open.map(runKey)].slice(-200))
+    const open = fresh.filter(run => !done.includes(runKey(run))).reverse(), over: string[] = []        // the oldest first
+    if (open.length === 0) return
+    const { accepted } = await pave.guardrails()
+    for (const run of open) {
+      // Whoever takes a new version of the shared build too early loses nothing: such a run is not ticked off, so it goes on by itself once that version counts.
+      const key = runKey(run), version = waitsFor(run, repository, accepted)
+      if (!version) { await this.run(repository, org, repo, run, accepted); over.push(key); continue }
+      if (!this.told.has(key)) pave.log({ level: 'warn', repository, run: run.id, text: `this build waits: ${version} of our shared build does not count here yet. Security adds it to build-versions.yaml in guardrails` })
+      this.told.add(key)
+    }
+    if (over.length > 0) {
+      const mark = JSON.stringify([...done, ...over].slice(-200))
       await sql`insert into seen (source, mark, at) values (${`runs:${repository}`}, ${mark}, ${new Date(Date.now())}) on conflict (source) do update set mark = excluded.mark, at = excluded.at`
     }
   }
 
-  private async run(repository: string, org: Org, repo: Repository, run: any): Promise<void> {
-    const { pave } = this, may = mayAsk(run, repository, (await pave.guardrails()).accepted), team = org.owned.get(repository)?.team
+  private async run(repository: string, org: Org, repo: Repository, run: any, accepted: Record<string, string[]>): Promise<void> {
+    const { pave } = this, may = mayAsk(run, repository, accepted), team = org.owned.get(repository)?.team
     if (!may || !team || !this.take[may.ask]) return
     const { artifacts } = (await repo.get(`/actions/runs/${run.id}/artifacts?name=pave-request&per_page=10`)) ?? {}, left = artifacts?.find((one: any) => one.name === 'pave-request' && !one.expired)
     if (!left) return
