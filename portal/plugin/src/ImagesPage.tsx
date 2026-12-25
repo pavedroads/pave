@@ -31,7 +31,7 @@ function Lists({ answer }: { answer: Images }) {
             rows={bases.map(i => [<Name>{i.name}</Name>, i.purpose, end(i), i.next && <Name>{i.next}</Name>, i.on.length ? <Standing on={i.on} /> : 'nobody'])}
           />
         ) : <Quiet>Waits for the first image that Platform and Security agree on</Quiet>}
-        <Note>Ninety days before the end Pave opens a pull request with the next base in each app. After the end nothing new is signed on the old one. A guess: its maker has named no month yet.</Note>
+        <Note>Ninety days before the end each team whose app stands on it gets a card. After the end nothing new is signed on the old one. A guess: its maker has named no month yet.</Note>
       </Card>
       {others.length > 0 && (
         <Card title="Tools, and what runs unchanged">

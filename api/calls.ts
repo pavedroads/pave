@@ -85,8 +85,8 @@ async function createApp(call: Call): Promise<Answer> {
   const { pounds } = open ? { pounds: 0 } : await mayCreate(pave, org, app)
   return begin(call, {
     ask: 'create', app: app.name, team, what: app, reason: why(call.body) ?? app.purpose, steps: steps('owner-line', 'repository', 'first-files', 'first-version')(app), usually: '10 minutes', done: 'name, budget', notYet: 'the repository',
-    would: [`repository pavedroads/${app.name}`, `owner ${team} (approvers: ${list(approversOf(org, team).map(firstName))})`, `starter code in ${app.language === 'node' ? 'Node' : 'Java'}, with one component ${app.type}`, `runs at http://${app.name}.development.${pave.settings.base}`, costLine(pounds)],
-    more: { address: `http://${app.name}.development.${pave.settings.base}` },
+    would: [`repository pavedroads/${app.name}`, `owner ${team} (approvers: ${list(approversOf(org, team).map(firstName))})`, `starter code in ${app.language === 'node' ? 'Node' : 'Java'}, with one component ${app.type}`, app.type === 'job' ? 'runs twice for each new version, to see that a second run does no harm, and then by its clock' : `runs at http://${app.name}.development.${pave.settings.base}`, costLine(pounds)],
+    more: app.type === 'job' ? {} : { address: `http://${app.name}.development.${pave.settings.base}` },
     // Two teams can take the same name in the same second. With this lock one after the other looks once more, while the ask is written, and only the first one is.
     also: async (sql, record) => {
       await sql`select pg_advisory_xact_lock(hashtextextended(${`the name ${app.name}`}, 2))`
@@ -149,7 +149,7 @@ async function promote(call: Call): Promise<Answer> {
     if (state?.step !== 'closed' || !state.ill || !newest || had?.answer?.more?.version === newest.version) throw new No(409, `${open.record} is on its way already. The next release waits for it`, '/no/already-under-way/', { owner: called(open.person) })
     never = had?.answer?.more?.version
   }
-  const one = await candidate(pave, org, app), waits = isPractice(app) ? 'the check of pave-approval' : toGoLive(org, team), plan = planOf(org, app, team, who.name, one), left = await budgetLeft(pave, app, one.live)
+  const one = await candidate(pave, org, app, call.plan), waits = isPractice(app) ? 'the check of pave-approval' : toGoLive(org, team), plan = planOf(org, app, team, who.name, one), left = await budgetLeft(pave, app, one.live)
   if (never && !call.plan) await pave.records.end(open!.record, 'taken-back', who.name, { text: `${never} never came up in production, and no customer had it. ${one.version} takes its place` })
   return begin(call, {
     ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: one.live && state?.step !== 'closed' ? '53 minutes after the yes' : '15 minutes after the yes', would: [...plan, ...(left ? [left] : [])],

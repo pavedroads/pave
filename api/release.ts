@@ -16,14 +16,16 @@ import { called, list, short, type Org } from './rights.ts'
 import { End, type Handler, type Job } from './steps.ts'
 import { tellBack, tellFew, tellSteps } from './tell.ts'
 
-export type Candidate = { image: string; version: string; commit: string; build: string; draft: Draft; next: Cell; live?: Cell; changes: string[]; money: string; ready?: string; again: boolean; people: string[] }
+export type Candidate = { image: string; version: string; commit: string; build: string; draft: Draft; next: Cell; live?: Cell; changes: string[]; money: string; ready?: string; again: boolean; people: string[]; early: string[] }
 
 /** Somebody has to read and agree, so the yes of Porthos has to last a while longer. */
 const HOURS = 4
 
 /** Can what runs in staging go to production now? Says what is missing, before anything is asked. */
-export async function candidate(pave: Pave, org: Org, app: string): Promise<Candidate> {
-  const no = (message: string, page = '/no/not-healthy-yet/', more = {}) => limit(message, page, { owner: org.repositories.get(app)?.team, ...more })
+export async function candidate(pave: Pave, org: Org, app: string, plan = false): Promise<Candidate> {
+  const no = (message: string, page = '/no/not-healthy-yet/', more = {}) => limit(message, page, { owner: org.repositories.get(app)?.team, ...more }), early: string[] = []
+  // The half hour in staging is when a team wants to talk about what will change. So whoever only looks reads all of it, and below it what is still missing.
+  const notYet = (message: string, page: string, more: { fix: string; ask?: string }): void => { if (!plan) throw no(message, page, more); early.push(`${message}. ${more.fix}`) }
   const [staging, live] = [await pave.cell(app, 'staging', true), await pave.cell(app, 'production', true)]
   if (!staging) throw no(`${app} does not run in staging yet`)
   const { image } = staging, drafts = (await versions(pave, app)).filter(one => one.draft), draft = drafts.find(one => one.image === image)
@@ -32,7 +34,7 @@ export async function candidate(pave: Pave, org: Org, app: string): Promise<Cand
   // The build of a newer change took the draft. So nobody waits for the minutes of a version that can't go on.
   if (!draft && drafts.length) throw no(`${staging.version} in staging is not the newest build any more. The next one is on its way there, and takes its place`, '/no/not-healthy-yet/', { fix: `See how far it is: pave app status ${app}` })
   const stand = await pave.maps.read(app, 'staging'), minutes = healthyFor(stand, image)
-  if (minutes < 30) throw no(minutes === 0 ? `${staging.version} is not healthy in staging` : `${staging.version} is healthy in staging for ${Math.floor(minutes)} minutes. It needs 30`, '/no/not-healthy-yet/', { fix: minutes === 0 ? `pave app status ${app}` : `Ask again in ${Math.ceil(30 - minutes)} minutes` })
+  if (minutes < 30) notYet(minutes === 0 ? `${staging.version} is not healthy in staging` : `${staging.version} is healthy in staging for ${Math.floor(minutes)} minutes. It needs 30`, '/no/not-healthy-yet/', { fix: minutes === 0 ? `See: pave app status ${app}` : `Ask again in ${Math.ceil(30 - minutes)} minutes` })
   if ((await pave.guardrails(true)).blocked.has(image)) throw no(`The image of ${staging.version} is blocked. Security says why`, '/rules/sec-01/', { ask: 'security' })
 
   const [made] = await pave.records.sql<{ record: string; input: any; looked: Date | null }[]>`
@@ -44,7 +46,7 @@ export async function candidate(pave: Pave, org: Org, app: string): Promise<Cand
     if (!first) throw no(`Porthos holds ${staging.version} up. Security can read why`, '/no/nobody-looked-at-it/', { ask: 'security' })
     throw no(`${ruleOf(first.kind)}: ${inWords(first)}${all.length > 1 ? `, and ${all.length - 1} more` : ''}. Porthos holds ${staging.version} up`, PAGE[first.kind], { rule: ruleOf(first.kind), ...(first.lastDay ? { limit: `Its last day was ${first.lastDay}` } : {}), ...(first.fix ? { fix: `Take ${first.package} ${first.fix}, then merge` } : {}), ask: 'security' })
   }
-  if (!last && !silent) throw no(`Porthos has not said ready for ${staging.version}`, '/no/nobody-looked-at-it/', { fix: 'Wait for its look, about 5 minutes', ask: 'security' })
+  if (!last && !silent) notYet(`Porthos has not said ready for ${staging.version}`, '/no/nobody-looked-at-it/', { fix: 'Wait for its look, about 5 minutes', ask: 'security' })
 
   await doors(pave, app, staging, no)
   if (!draft) throw no(`No draft names the image of ${staging.version}. Run the build of main again`)
@@ -52,7 +54,7 @@ export async function candidate(pave: Pave, org: Org, app: string): Promise<Cand
   if (!file) throw no('There is no app.yaml at this commit')
   const next = cellOf({ app: file, environment: 'production', version: draft.version, image, record: 'R-0', versions: await pave.types(build), before: live }), change = costOf(next).total - (live ? costOf(live).total : 0)
   return {
-    image, version: draft.version, commit, build, draft, next, live, changes: [...differences(live, next).filter(line => !/^(version|image|components|resources)\b/.test(line)), ...[nobodyCalls(next)].filter(line => line !== undefined)], ready: ready?.until, again: !!last && !lasts(last.until, HOURS),
+    image, version: draft.version, commit, build, draft, next, live, changes: [...differences(live, next).filter(line => !/^(version|image|components|resources)\b/.test(line)), ...[nobodyCalls(next)].filter(line => line !== undefined)], ready: ready?.until, again: !!last && !lasts(last.until, HOURS), early,
     money: change === 0 ? 'It costs as much as before' : `It costs about £${Math.abs(change)} a month ${change > 0 ? 'more' : 'less'}`, people: await wrote(pave, org, app, live, commit),
   }
 }
@@ -185,7 +187,9 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     if (few && kept.few !== state.step) await tellFew(pave, job, version, state.main!.version, state.step, stand!.says!.text)
     // A first version that does not come up waits without an end. Its team can mend it, so they read where to look, and the next version takes its place.
     const never = state?.step === 'closed' && !!state.ill && Date.now() - Date.parse(state.ill) > 10 * 60_000
-    return { wait: 5, for: never ? `${version} does not come up in production. Its lines: pave app logs ${app} --env production. Merge a change that mends it, and ask again: the next version takes its place` : stand?.says?.text ?? 'OpenRiti', keep: { ...kept, now, mine, ...(few ? { few: state.step } : {}) } }
+    // Until the release program has seen this version, its last sentence is still about the one before.
+    const why = state && !ours ? `${version} starts in production` : never ? `${version} does not come up in production. Its lines: pave app logs ${app} --env production. Merge a change that mends it, and ask again: the next version takes its place` : stand?.says?.text ?? 'OpenRiti'
+    return { wait: 5, for: why, keep: { ...kept, now, mine, ...(few ? { few: state.step } : {}) } }
   }
 
   const latest: Handler = async job => {
@@ -243,5 +247,5 @@ async function cellWith(pave: Pave, path: string, image: string): Promise<Cell |
 
 /** What the person reads after `pave release promote`. */
 export const planOf = (org: Org, app: string, team: string, person: string, one: Candidate): string[] => [
-  `${app} ${one.version} to every customer`, ...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : []), ...(one.again ? ['Porthos looks once more first, because its last yes is too old. That takes about 5 minutes'] : one.ready ? [] : ['Porthos did not answer: two people have to agree, one from Security']), `needs ${toGoLive(org, team, person)}`,
+  `${app} ${one.version} to every customer`, ...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : []), ...(one.again ? ['Porthos looks once more first, because its last yes is too old. That takes about 5 minutes'] : one.ready || one.early.length ? [] : ['Porthos did not answer: two people have to agree, one from Security']), `needs ${toGoLive(org, team, person)}`, ...one.early.map(line => `not yet: ${line}`),
 ]

@@ -133,6 +133,17 @@ test('One person is enough: Chloe calls a mistake serious, and upkeep is at 0 in
   assert.deepEqual(await says('{checkout: 1, settlement: 0}'), { checkout: 1, settlement: 0 })
 })
 
+test('Why it stands still is read by every team that uses it, and by no other', async t => {
+  const { w, program, button } = await scene(t), read = async (who: string, record: string) => { const { status, body } = await w.call(program, who, 'GET', `/v1/records/${record}`); return status === 200 ? body.reason : body.message }
+  w.github.commit('agents', { 'upkeep/agent.yaml': card('upkeep', { levels: '{update-dependencies: {checkout: 2}}' }) })
+  const own = (await button('sofia-marques', 'upkeep', 'pause', { reason: 'Too many pull requests' })).body.record, every = (await button('daniel-okafor', 'all', 'pause', { reason: 'INC-231' })).body.record
+  assert.deepEqual([await read('leila-haddad', own), await read('leila-haddad', every)], ['Too many pull requests', 'INC-231'], 'Checkout uses it')
+  for (const record of [own, every]) assert.equal(await read('ravi-shah', record), `${record} is for Platform, for Security, and for whoever stands in it.`, 'Settlement does not')
+  // Another kind of record of Platform stays theirs.
+  const { record } = await program.pave.records.begin({ ask: 'alarm', team: 'platform', person: 'pave', what: { text: 'x', agent: 'upkeep' }, caller: 'pave', key: 'an-alarm-of-platform', steps: [] })
+  assert.match(await read('leila-haddad', record), /is for Platform/)
+})
+
 test('Two stop it at the same moment, and both reasons count', async t => {
   const { button, records } = await scene(t), who = ['ben-whitfield', 'chloe-dubois', 'mateo-ruiz', 'leila-haddad']
   const all = await Promise.all(who.map((name, i) => button(name, 'upkeep', 'pause', { reason: `INC-${231 + i}` })))

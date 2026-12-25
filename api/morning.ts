@@ -2,6 +2,7 @@
 // It is worked out when somebody opens the page, so it is there at nine, it is never done twice, and what is settled is gone from it.
 import { alarmsOf } from './alarms.ts'
 import { dueBetween } from './clock.ts'
+import { isMissing } from './github.ts'
 import { doesOf } from './goals.ts'
 import type { Pave } from './pave.ts'
 import { findingsOf, inWords } from './porthos.ts'
@@ -21,7 +22,7 @@ export const yesFrom = (waits: string): string[] => waits.replace(/^a yes from /
 export async function morningOf(pave: Pave, team: string, apps: string[]): Promise<{ list: Line[] } | { waitsFor: string }> {
   const since = morningBefore(Date.now()), day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' })
   try {
-    const all = await Promise.all(apps.map(async (app): Promise<Line[]> => {
+    const linesOf = async (app: string): Promise<Line[]> => {
       const github = pave.github.with(app, { pull_requests: 'read' }), [does, alarms, findings, open, closed] = await Promise.all([doesOf(pave, app, 'production'), alarmsOf(pave, app, team), findingsOf(pave, app), github.news('/pulls?state=open&per_page=50'), github.news('/pulls?state=closed&sort=updated&direction=desc&per_page=30')])
       const updates = (list: any[] | undefined): any[] => (list ?? []).filter(pull => pull.user?.login === BOT)
       return [
@@ -32,7 +33,9 @@ export async function morningOf(pave: Pave, team: string, apps: string[]): Promi
         ...updates(open.data).map(pull => ({ kind: 'update' as const, what: String(pull.title), app, link: pull.html_url })),
         ...updates(closed.data).filter(pull => pull.merged_at && Date.parse(pull.merged_at) > since).map(pull => ({ kind: 'merged' as const, what: String(pull.title), app, link: pull.html_url })),
       ]
-    }))
+    }
+    // The repository of a new app comes a minute after its line in org. Until then it has no morning, and it holds up no other app.
+    const all = await Promise.all(apps.map(app => linesOf(app).catch(error => { if (!isMissing(error)) throw error; return [] })))
     const order = ['alarm', 'put-aside', 'finding', 'update', 'merged']
     return { list: all.flat().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)) }
   } catch (error: any) { pave.log({ level: 'warn', team, text: error.message }); return { waitsFor: 'GitHub, which does not answer' } }

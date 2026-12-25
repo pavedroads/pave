@@ -16,6 +16,8 @@ export class Refused extends Error {
   readonly status: number
   constructor(message: string, status: number) { super(message); this.status = status }
 }
+/** The repository is not there, or not there yet: the one of a new app comes a minute after its line in `org`. */
+export const isMissing = (error: unknown): boolean => error instanceof Refused && [404, 422].includes(error.status)
 
 const LONGEST = 20_000           // milliseconds for one answer
 const LARGEST = 32 * 1024 * 1024 // bytes of one answer
@@ -88,9 +90,12 @@ export class GitHub {
     throw new Refused(`GitHub answers ${answer.status} to ${method} ${path}: ${await reason(answer)}`, answer.status)
   }
 
+  /** Read by people, so it is London time, and the minute is over when they try again. */
+  private wait(): Silent { return new Silent(`GitHub asks us to wait until ${new Date(Math.ceil(this.quietUntil / 60_000) * 60_000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })}`) }
+
   /** Everything goes through here, so nothing is asked while GitHub wants to be left alone. */
   async send(method: string, url: string, headers: Record<string, string>, body?: unknown): Promise<Response> {
-    if (this.quietUntil > Date.now()) throw new Silent(`GitHub wants no question before ${new Date(this.quietUntil).toISOString()}`)
+    if (this.quietUntil > Date.now()) throw this.wait()
     let answer: Response
     try {
       answer = await fetch(url, {
@@ -104,7 +109,7 @@ export class GitHub {
       if (wait >= 0 || none) {
         this.quietUntil = wait >= 0 ? Date.now() + wait * 1000 : Number(answer.headers.get('x-ratelimit-reset')) * 1000
         await answer.body?.cancel()
-        throw new Silent('We asked GitHub too often. It answers again soon')
+        throw this.wait()
       }
     }
     return answer

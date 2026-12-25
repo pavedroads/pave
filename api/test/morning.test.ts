@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { cellOf, cellText, readApp } from '../cell.ts'
+import { changesOf, names, whoDid } from '../changed.ts'
+import { APPROVAL } from '../changes.ts'
 import { morningBefore, yesFrom } from '../morning.ts'
 import { appFile, world } from './world.ts'
 
@@ -64,14 +66,15 @@ test('On a Monday the list goes back to Friday morning', () => {
 test('What is new in the next version, who wrote it and who read it, and no door for a yes after the yes', async t => {
   const { w, get } = await scene(t), old = w.github.main('refunds').sha, file = appFile()
   const pull = (() => { w.github.commit('refunds', { a: '1' }, 'x', { branch: 'more' }); return w.github.open('refunds', { title: 'Send money back in two parts', head: 'more' }) })()
-  pull.reviews.push({ id: 1, by: 'owen-price', state: 'APPROVED' })
+  // The yes is given on the approval page, so GitHub's own list of reviews stays empty.
+  w.github.check('refunds', w.github.repo('refunds').refs.get('heads/more') ?? w.github.repo('refunds').refs.get('more')!, 'approval', 'neutral', APPROVAL.app, { output: { title: 'Rehearsal: Leila wrote it. Owen read the rest, Yuki read the line that opens api to partner/card-processor (reply).', summary: '' } })
   w.github.commit('refunds', { a: '1' }, `Send money back in two parts (#${pull.number})\n\nMore about it`)
   const cell = cellOf({ app: readApp(file), environment: 'production', version: 'v1.0.0', image: image('a'), record: 'R-1', versions: { api: '3.1.0' } }), body = (letter: string, commit: string) => `The change\n\nImage: ${image(letter)}\nCommit: ${commit}\n`
   w.github.commit('deployments', { 'apps/refunds/production.yaml': cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', 'production')
   const release = (id: number, version: string, letter: string, commit: string, draft: boolean) => ({ id, tag_name: version, name: version, body: `${body(letter, commit)}${draft ? '' : 'Run record: R-1\n'}`, draft, prerelease: false, target_commitish: 'main', published_at: draft ? null : '2026-12-20T10:00:00Z' })
   w.github.repo('refunds').releases.push(release(2, 'v1.1.0', 'b', w.github.main('refunds').sha, true) as any, release(1, 'v1.0.0', 'a', old, false) as any)
   const program = await w.start(), { next, versions } = await get(program, '/v1/apps/refunds/releases')
-  assert.deepEqual(next.changes, [{ what: 'Send money back in two parts', wrote: 'A Real Account', read: 'Owen Price', change: `https://github.com/pavedroads/refunds/pull/${pull.number}` }])
+  assert.deepEqual(next.changes, [{ what: 'Send money back in two parts', wrote: 'Leila Haddad (rehearsal)', read: 'Owen Price (rehearsal), Yuki Tanaka (rehearsal)', change: `https://github.com/pavedroads/refunds/pull/${pull.number}` }])
   assert.deepEqual([versions[0].version, versions[0].word, versions[0].read], ['v1.0.0', 'Latest', undefined])
 
   const { sql } = program.pave.records, waits = 'a yes from Sofia Marques or Yuki Tanaka'
@@ -83,4 +86,35 @@ test('What is new in the next version, who wrote it and who read it, and no door
   assert.deepEqual([(await during()).yes, (await get(program, `/v1/records/${record}`)).yes], [undefined, undefined])
   await sql`update steps set name = 'calls', result = ${sql.json({ for: 'v1.1.0 gets 10 of 100 calls' })} where record = ${record}`
   assert.equal((await during()).says, 'v1.1.0 gets 10 of 100 calls')
+})
+
+test('Who wrote and who read a change, in the words of the approval page', async t => {
+  const { w } = await scene(t), program = await w.start(), org = await program.pave.org()
+  for (const [title, wrote, read] of [
+    ['Leila wrote it. Owen read the rest, Yuki read the line that opens api to partner/card-processor (reply).', 'Leila Haddad', 'Owen Price, Yuki Tanaka'],
+    ['Rehearsal: Leila and Owen wrote it, Yuki read it.', 'Leila Haddad (rehearsal), Owen Price (rehearsal)', 'Yuki Tanaka (rehearsal)'],
+    ['Pave asked for it. No yes is needed.', 'Pave', ''], ['Somebody from outside wrote it. Yuki or Owen can say yes.', '', ''], ['', '', ''],
+  ] as const) { const said = whoDid(org, title); assert.deepEqual([said.wrote.join(', '), said.read.join(', ')], [wrote, read], title) }
+})
+
+test('A first version: the starter code comes from no person, and the last change is the release, also while it is closed', async t => {
+  const { w, get } = await scene(t), image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
+  w.github.commit('refunds', { b: '1' }, 'Start refunds\n\nRun record: R-1', { by: 'pavedroads-pave[bot]' }); const to = w.github.commit('refunds', { c: '1' }, 'Give a customer their money back')
+  const cell = cellOf({ app: readApp(appFile()), environment: 'production', version: 'v1.0.0', image: image('a'), record: 'R-1', versions: { api: '3.1.0' } })
+  w.github.commit('deployments', { 'apps/refunds/production.yaml': cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', 'production')
+  w.github.repo('refunds').releases.push({ id: 1, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Give a customer their money back\n\nImage: ${image('a')}\nCommit: ${typeof to === 'string' ? to : w.github.main('refunds').sha}\nRun record: R-2\n`, draft: false, prerelease: false, target_commitish: 'main', published_at: '2026-12-20T10:00:00Z' } as any)
+  const program = await w.start(), { records } = program.pave
+  const begin = async (ask: string, what: object, person: string) => (await records.begin({ ask, app: 'refunds', team: 'checkout', person, what, caller: person, key: ask, steps: [{ name: 'x', input: {} }] } as any)).record
+  const made = await begin('create', {}, 'leila-haddad')
+  await records.sql`update records set state = 'done', ended_at = now() - interval '2 hours' where record = ${made}`; await records.sql`update steps set not_before = now() + interval '1 hour'`
+  assert.equal((await get(program, '/v1/apps/refunds')).lastChange.record, made)
+  const asked = await begin('release', { version: 'v1.0.0', image: image('a'), wrote: ['a-real-account'] }, 'leila-haddad')
+  await records.sql`update steps set not_before = now() + interval '1 hour'`
+  assert.equal((await get(program, '/v1/apps/refunds')).lastChange.record, made, 'asked for, and not there yet')
+  await records.say(asked, 'pave', 'published', { version: 'v1.0.0' })
+  const { lastChange } = await get(program, '/v1/apps/refunds')
+  assert.deepEqual([lastChange.version, lastChange.record, lastChange.asked], ['v1.0.0', asked, 'Leila Haddad'])
+  const news = await changesOf(program.pave, await program.pave.org(), 'refunds', undefined, w.github.main('refunds').sha)
+  assert.deepEqual(news.slice(0, 2).map(one => [one.what, one.wrote]), [['Give a customer their money back', 'A Real Account'], ['The starter code', undefined]])
+  assert.equal(names(news, 'wrote'), 'A Real Account', 'and neither Pave nor the App that made the repository')
 })

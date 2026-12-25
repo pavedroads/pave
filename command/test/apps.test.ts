@@ -216,4 +216,8 @@ test('In the folder of an app its name can be left out', async t => {
   await pave('login')
   assert.equal((await pave('app logs')).out, '09:41  api  called payments: blocked\nnames and accounts are hidden')
   assert.equal(it.asked.at(-1)!.path, '/v1/apps/payouts/logs')
+  // The same words as `pave app run` on a laptop, and the trace, because it finds the same call in the other apps.
+  it.says['GET /v1/apps/ledger/logs'] = () => ({ status: 200, body: { lines: [{ at: '2026-12-24T09:41:00', component: 'daily-check', text: '{"time":"2026-12-24T09:41:00Z","level":"info","component":"daily-check","event":"the book adds up","entries":4,"trace":"15f9","span":"a1"}' }, { at: '2026-12-24T09:42:00', component: 'daily-check', text: '{"level":"error","event":"the bank is silent"}' }] } })
+  assert.equal((await pave('app logs ledger/daily-check')).out, '09:41  daily-check  the book adds up, entries 4, trace 15f9\n09:42  daily-check  error: the bank is silent\nnames and accounts are hidden')
+  assert.equal(it.asked.at(-1)!.path, '/v1/apps/ledger/logs?component=daily-check')
 })

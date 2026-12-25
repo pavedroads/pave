@@ -120,7 +120,7 @@ export class Figures {
     for (const line of aside) does.aside.set(own(line.labels.pod).replace(/-\d+$/, ''), Math.round(last(line)))
     // The oldest message is the first one after the last that is done. It came when the topic counted it.
     for (const line of waits) {
-      const { stream_name: topic, consumer_name: worker = '' } = line.labels, done = handled.find(one => one.labels.stream_name === topic && one.labels.consumer_name === worker)
+      const { stream_name: topic, consumer_name: reader = '' } = line.labels, worker = own(reader), done = handled.find(one => one.labels.stream_name === topic && one.labels.consumer_name === reader)
       if (last(line) === 0) { does.oldest.set(worker, does.oldest.get(worker) ?? 0); continue }
       const [counted] = done ? await this.ask(`jetstream_stream_last_seq{${here},stream_name="${topic}"}`, at, at - QUARTER) : [], came = counted?.points.find(([, newest]) => newest > last(done!))?.[0]
       if (came) does.oldest.set(worker, Math.max(does.oldest.get(worker) ?? 0, at - came))

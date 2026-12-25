@@ -72,6 +72,16 @@ test('A bigger right waits for Security alone, and nobody else reads that it wai
   assert.deepEqual([await waits('sofia-marques'), await waits('amara-nwosu')], [[], ['R-1001', partner.body.record]], 'an approver of the team can say nothing to a partner, so nothing sends one there')
 })
 
+test('Two teams have to agree: each is asked until one of its approvers said yes, and nobody twice', async t => {
+  const { w, program } = await scene(t), { body: { record } } = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'checkout' })
+  const asked = async () => { const all: string[] = []; for (const who of ['leila-haddad', 'marta-nowak', 'sofia-marques', 'yuki-tanaka']) if ((await w.call(program, who, 'GET', '/v1/waiting')).body.waits.some((one: any) => one.record === record)) all.push(who); return all }
+  assert.deepEqual(await asked(), ['marta-nowak', 'sofia-marques', 'yuki-tanaka'])
+  await program.pave.records.say(record, 'sofia-marques', 'agreed', {})
+  assert.deepEqual(await asked(), ['marta-nowak'], 'Checkout has agreed, Settlement has not')
+  await program.pave.records.say(record, 'marta-nowak', 'agreed', {})
+  assert.deepEqual(await asked(), [])
+})
+
 test('A new team, somebody who joins, is away, changes the role, and leaves', async t => {
   const { w, program, ended } = await scene(t), made = await w.call(program, 'leila-haddad', 'POST', '/v1/teams', { name: 'merchants', purpose: 'Helps businesses to start', buddy: 'checkout', members: { 'ines-costa': 'engineer' } })
   assert.equal(made.status, 202, JSON.stringify(made.body))

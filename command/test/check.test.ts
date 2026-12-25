@@ -46,7 +46,7 @@ test('A file that nobody can read', async t => {
 test('No rule says no', () => {
   const { exit, lines } = check(refunds)
   assert.equal(exit, 0, lines.join('\n'))
-  assert.equal(lines[0], 'No rule says no. The pull request runs the same check.')
+  assert.equal(lines[0], 'No rule says no. The pull request asks the same of app.yaml, and reads the other files too.')
   assert.match(lines.at(-1)!, /^Nothing changes, compared with main\.$/)
 })
 

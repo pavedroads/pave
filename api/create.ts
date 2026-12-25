@@ -35,6 +35,18 @@ export function checkName(name: unknown): asserts name is string {
   if (takenWords.includes(name) || name === KEY || takenEndings.some(end => name.endsWith(end)) || /-(development|staging|production|preview|pr-\d+)$/.test(name) || name.startsWith('team-')) throw wrong(`${name} would clash with a word we use ourselves. Take another name`, '/no/name-does-not-fit/')
 }
 
+/** Does it fit into the budget? What was asked for before and stands in no cell file yet counts too, so two asks can't both take the last pounds. `record`: only the asks before this one. */
+async function fits(pave: Pave, org: Org, app: NewApp, record?: string): Promise<number> {
+  const pounds = costOfNew(app.type, app.tier), { budget } = org.teams.get(app.team)!, { total, apps } = await teamCost(pave, org, app.team), number = (one: string) => Number(one.slice(2))
+  const asked = await pave.records.sql<{ record: string; data: NewApp }[]>`select r.record, e.data from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'create' and r.state = 'open' and r.team = ${app.team}`
+  const coming = asked.filter(one => one.data.name !== app.name && !apps.has(one.data.name) && (!record || number(one.record) < number(record))).reduce((all, { data }) => all + costOfNew(data.type, data.tier), 0)
+  if (total + coming + pounds > budget) {
+    const left = Math.max(0, budget - total - coming)
+    throw limit(`${called(app.team)} has £${left} left${coming ? `, after £${coming} for what is on its way` : ''}, and ${app.name} costs about £${pounds} a month. Ask for more in org/teams/${app.team}.yaml`, '/no/over-the-budget/', { limit: `£${budget} a month`, fix: `org/teams/${app.team}.yaml`, owner: app.team })
+  }
+  return pounds
+}
+
 /** Limits come first: when one says no, nothing is made. */
 export async function mayCreate(pave: Pave, org: Org, app: NewApp): Promise<{ pounds: number }> {
   const had = org.repositories.get(app.name)
@@ -50,12 +62,7 @@ export async function mayCreate(pave: Pave, org: Org, app: NewApp): Promise<{ po
     const top = (await code.get('/git/ref/heads/main')).object.sha
     if ((await code.get(`/git/commits/${top}`)).parents.length > 0) throw new No(409, `There is code in pavedroads/${app.name} already, and Pave writes only into an empty repository. Take another name`, '/no/name-is-taken/')
   } catch (error) { if (error instanceof No) throw error }                              // there is no such repository, as it should be. While GitHub is silent the ask is written down, and the step `repository` looks
-  const pounds = costOfNew(app.type, app.tier), { budget } = org.teams.get(app.team)!, { total } = await teamCost(pave, org, app.team)
-  if (total + pounds > budget) {
-    const left = Math.max(0, budget - total)
-    throw limit(`${called(app.team)} has £${left} left, and ${app.name} costs about £${pounds} a month. Ask for more in org/teams/${app.team}.yaml`, '/no/over-the-budget/', { limit: `£${budget} a month`, fix: `org/teams/${app.team}.yaml`, owner: app.team })
-  }
-  return { pounds }
+  return { pounds: await fits(pave, org, app) }
 }
 
 export const costLine = (pounds: number): string => `cost about £${pounds} a month`
@@ -64,6 +71,8 @@ export function createSteps(pave: Pave): Record<string, Handler> {
   /** The one line in org that says whose it is. */
   const line: Handler = async job => {
     const { name, team } = job.input as NewApp
+    // Two asks of the same second did not see each other. So the later one looks once more, before anything is made.
+    if (!job.kept?.fits) try { await fits(pave, await pave.org(), job.input, job.record) } catch (error) { if (error instanceof No) throw new End('refused', error.message, { page: error.page }); throw error }
     const turn = await request(pave, job, {
       repository: 'org', title: `${name} belongs to ${team}`, text: [`${called(job.row.person)} starts ${name}: ${job.input.purpose}.`], waits: 'the check of pave-approval',
       files: async main => {
@@ -72,8 +81,8 @@ export function createSteps(pave: Pave): Record<string, Handler> {
         return { 'repositories.yaml': withLine(text, name, team) }
       },
     })
-    if ('done' in turn) { await pave.ours.main('org', true); job.say('pave', 'name-is-yours', turn.done) }
-    return turn
+    if ('done' in turn) { await pave.ours.main('org', true); job.say('pave', 'name-is-yours', turn.done); return turn }
+    return { ...turn, keep: { ...turn.keep, fits: true } }
   }
 
   /** org-admin makes the repository. We only see that it is there. When GitHub starts nothing for half an hour, Platform hears of it, and the app goes on by itself as soon as the repository comes. */
