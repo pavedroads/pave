@@ -3,6 +3,7 @@ import { test, type TestContext } from 'node:test'
 import { parse } from 'yaml'
 import type { Program } from '../program.ts'
 import { nobodyCalls, reached } from '../reach.ts'
+import { clock } from '../stands.ts'
 import { appFile } from './company.ts'
 import { world, type World } from './world.ts'
 
@@ -78,6 +79,19 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
   const read = (await w.call(program, 'yuki-tanaka', 'GET', `/v1/records/${record}`)).body
   assert.equal(read.entries.find((entry: any) => entry.what === 'latest').data.says, `v1.1.0 is Latest. ${NOBODY}`)
   assert.deepEqual([read.state, read.asked.person, read.agreed.map((one: any) => [one.person, one.note]), read.wrote], ['done', 'leila-haddad', [['sofia-marques', 'rehearsal']], [{ person: 'a-real-account' }]])
+})
+
+test('Pave was away while a version got half of the calls: the record says since when it has them, and not only when Pave read it', async t => {
+  const { w, program } = await second(t), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
+  await sofia(w, program, record)
+  await w.until('Git names it', () => production(w).version === 'v1.1.0')
+  w.deploy()
+  const then = Date.now() - 19 * 60_000, steps = async () => (await program.pave.records.entries(record)).filter(entry => entry.what === 'calls').map(entry => entry.data.says)
+  w.kube.state('refunds', 'production', (_, wish) => ({ step: 'ten', share: 10, next: wish, since: new Date(Date.now()).toISOString() }), 'v1.1.0 gets 10 of 100 calls')
+  await w.until('the first step', async () => (await steps()).some(says => /^10 of/.test(says)))
+  w.kube.state('refunds', 'production', (_, wish) => ({ step: 'fifty', share: 50, next: wish, since: new Date(then).toISOString() }), 'v1.1.0 waits for calls: it got 40 of the 200 that a step needs')
+  await w.until('the second step', async () => (await steps()).some(says => /^50 of/.test(says)))
+  assert.deepEqual((await steps()).slice(-2), ['10 of 100 calls', `50 of 100 calls, since ${clock(then)}`])
 })
 
 test('The first version is closed for ten minutes: no call gets to it, and its page says since when it starts', async t => {

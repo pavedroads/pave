@@ -171,7 +171,10 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
   const calls: Handler = async job => {
     const app = job.row.app!, { image, version } = job.input, stand = await pave.maps.read(app, 'production'), state = stand?.state, kept = job.kept ?? {}
     const now = state && `${state.step} ${state.share}`, ours = !!state && (state.main?.image === image || state.next?.image === image)
-    if (state && ours && now !== kept.now) job.say('pave-releases', 'calls', { version, step: state.step, share: state.main?.image === image && !state.next ? 100 : state.share, ...(stand?.says ? { text: stand.says.text } : {}) })
+    // The release controller goes on when Pave is away. A line has the time in which Pave read the step, so an older step says since when it is so.
+    // Not the time of its last words: within one step they go on, such as how many calls it still waits for.
+    const since = state && Date.now() - Date.parse(state.since) > 20_000 ? state.since : undefined
+    if (state && ours && now !== kept.now) job.say('pave-releases', 'calls', { version, step: state.step, share: state.main?.image === image && !state.next ? 100 : state.share, ...(stand?.says ? { text: stand.says.text } : {}), ...(since ? { since } : {}) })
     if (state?.step === 'latest' && state.main?.image === image) return { done: {} }
     const mine = ours || kept.mine, over = mine && !ours && stand!.wish.release.image !== image
     if (state?.main && state.main.image !== image && (state.held || over)) {
