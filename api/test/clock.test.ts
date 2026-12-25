@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import postgres from 'postgres'
 import { parse } from 'yaml'
-import { TIMED, dueBetween, lastDue, turnClock, working } from '../clock.ts'
+import { TIMED, alarm, dueBetween, fineAgain, lastDue, turnClock, working } from '../clock.ts'
 import { untar } from '../org.ts'
 import { nightly } from '../program.ts'
 import { Bucket, compare, pastTheCopy, sendOutside } from '../outside.ts'
@@ -100,6 +100,56 @@ test("GitHub's own timer started nothing of ours in its first night. So Pave sta
     }
   }))
   assert.deepEqual(missing, [], 'it needs a line in TIMED, and `repository_dispatch` in its file')
+})
+
+test('All is well again in the very moment in which an alarm opens its issue: that issue closes too', async t => {
+  const w = await world(t), { pave } = w.pave(), { records } = pave
+  w.github.addRepo('clusters')
+  const write = records.together.bind(records), written = Promise.withResolvers<void>(), issues = () => w.github.repo('clusters').issues
+  records.together = async (...given) => { await written.promise; return write(...given) }           // GitHub has the issue, and we have not written down its number yet
+  const record = await alarm(pave, 'The disk is full', 'platform', { soon: true })
+  await w.until('the issue is there', () => issues().length)
+  const over = fineAgain(pave, 'The disk is full')
+  setTimeout(written.resolve, 200)
+  await over
+  assert.deepEqual([issues().map(one => one.state), (await records.row(record))!.state], [['closed'], 'done'])
+})
+
+test('The answer with the number of the issue is lost, and all is well again before the next try: that issue closes too', async t => {
+  const w = await world(t), { pave } = w.pave(), issues = () => w.github.repo('clusters').issues
+  w.github.addRepo('clusters')
+  w.github.loses = { method: 'POST', path: /clusters\/issues$/ }
+  const record = await alarm(pave, 'The disk is full', 'platform', { soon: true })
+  await pave.steps.busy.get(record)
+  assert.deepEqual(issues().map(one => one.state), ['open'], 'GitHub has it, and we do not know its number')
+  await fineAgain(pave, 'The disk is full')
+  assert.deepEqual([issues().map(one => one.state), (await pave.records.row(record))!.state], [['closed'], 'done'])
+})
+
+test('GitHub refuses each question about the alarm: its end holds up nobody', async t => {
+  const w = await world(t), { pave } = w.pave()                                                     // there is no repository for alarms here
+  const record = await alarm(pave, 'The disk is full', 'platform', { soon: true })
+  await pave.steps.busy.get(record)
+  await fineAgain(pave, 'The disk is full')
+  assert.equal((await pave.records.row(record))!.state, 'done')
+})
+
+test('It was never told to anybody, because nine in the morning has not come: then it ends without an issue', async t => {
+  const { w, pave } = await scene(t, '2026-12-28T05:00:00Z')
+  const record = await alarm(pave, 'The disk is full', 'platform')
+  await pave.steps.busy.get(record)
+  await fineAgain(pave, 'The disk is full')
+  assert.deepEqual([w.github.repo('clusters').issues, (await pave.records.row(record))!.state], [[], 'done'])
+})
+
+test('INC-1 waits for the morning, and INC-10 rang at night: at nine INC-1 is told too', async t => {
+  const { w, pave, go } = await scene(t, '2026-12-28T05:00:00Z'), told = () => w.github.repo('clusters').issues.map(one => one.title)
+  const first = await alarm(pave, 'The disk is nearly full', 'platform')
+  for (let n = 2; n <= 10; n++) await alarm(pave, `Number ${n} can not wait`, 'platform', { soon: true })
+  await Promise.all(pave.steps.busy.values())
+  assert.deepEqual([first, told().length, told().includes('The disk is nearly full')], ['INC-1', 9, false])
+  go('2026-12-28T09:06:00Z'); await pave.steps.look(); await Promise.all(pave.steps.busy.values())
+  assert.ok(told().includes('The disk is nearly full'), 'the number 10 begins like the number 1')
 })
 
 test('London time, in winter and in summer', () => {
