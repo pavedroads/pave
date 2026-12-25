@@ -171,7 +171,7 @@ export class StandIn {
     if (what === 'releases' && !apps[body.app] && !plan) {
       return this.tell('R-1077', 'release', person, { app: body.app, version: 'v1.0.0', waitsFor: 'Sofia or Yuki', changes: ['first version for customers', 'read by Sofia'], asked: ['Sofia', 'Yuki'] }, [[1, 'asked'], [140, 'Sofia said yes'], [201, 'runs in production, closed for ten minutes'], [812, 'done']])
     }
-    if (verb === 'rollback') return plan ? would('v1.2.0 back to v1.1.0, for every call') : this.tell('R-1080', 'rollback', person, { app: name, from: 'v1.2.0', to: 'v1.1.0', team: this.apps[name]?.team }, [[1, 'asked'], [41, 'done']])
+    if (verb === 'rollback') return plan ? would('v1.2.0 back to v1.1.0, for every call') : this.tell('R-1080', 'rollback', person, { app: name, from: 'v1.2.0', to: 'v1.1.0', team: this.apps[name]?.team }, [[1, 'asked'], [20, 'told'], [41, 'done']])
     if (what === 'releases') return plan ? would('copies 2 to 3', 'REFUND_WINDOW_DAYS 90 to 120') : this.tell('R-1077', 'release', person, { app: body.app, version: 'v1.2.0', waitsFor: 'Sofia or Yuki', usually: 'half an hour', changes: ['copies 2 to 3', 'REFUND_WINDOW_DAYS 90 to 120', 'read by Sofia', 'error budget 82% left'], asked: ['Sofia', 'Yuki'] }, [[1, 'asked'], [600, 'Sofia said yes'], [900, 'done']])
     if (verb === 'retire' && name === 'fees') return { status: 422, body: { message: 'Not yet: payouts still calls it.', hint: 'Remove that line, then ask again.', page: `${site}/no/still-called/` } }
     if (plan) return would(`${verb ?? what} ${name ?? body.app ?? ''}`.trim())

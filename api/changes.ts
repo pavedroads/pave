@@ -57,7 +57,7 @@ export async function close(github: GitHub, record: string, repository: string):
 }
 
 // The same question again costs nothing at GitHub while nothing changed.
-const pullsOf = async (repo: Repository, branch: string): Promise<any[]> => (await repo.news(`/pulls?state=all&head=pavedroads:${encodeURIComponent(branch)}&per_page=100`)).data ?? []
+export const pullsOf = async (repo: Repository, branch: string): Promise<any[]> => (await repo.news(`/pulls?state=all&head=pavedroads:${encodeURIComponent(branch)}&per_page=100`)).data ?? []
 
 async function begin(repo: Repository, branch: string, job: Job, change: Change): Promise<Turn> {
   const top = (await repo.get('/git/ref/heads/main')).object.sha as string, main: Read = path => repo.file(path, top), files = await change.files(main)

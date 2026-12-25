@@ -270,7 +270,7 @@ export class StandInGitHub {
 
     // Releases, issues, proofs, deployments
     if (rest === '/releases' && method === 'POST') { const made: Release = { id: ++this.count, tag_name: body.tag_name, name: body.name ?? body.tag_name, body: body.body ?? '', draft: body.draft ?? false, prerelease: body.prerelease ?? false, target_commitish: body.target_commitish ?? 'main', published_at: body.draft ? null : now() }; repo.releases.unshift(made); return ok(made, 201) }
-    if (rest === '/releases') return paged(given?.may.contents === 'write' ? repo.releases : repo.releases.filter(r => !r.draft), r => r)
+    if (rest === '/releases') return paged(given?.may.contents === 'write' ? repo.releases : repo.releases.filter(r => !r.draft), r => ({ ...r, html_url: `https://github.com/pavedroads/${name}/releases/tag/${r.tag_name}` }))
     if ((hit = on('/releases/(\\d+)'))) {
       const release = repo.releases.find(r => r.id === Number(hit![1]))
       if (!release) return no(404, 'Not Found')
