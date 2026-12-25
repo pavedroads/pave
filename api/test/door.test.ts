@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { test, type TestContext } from 'node:test'
 import { broken } from '../records.ts'
 import { appFile } from './company.ts'
+import { carry, tellLate } from '../papers.ts'
 import { world } from './world.ts'
 
 async function scene(t: TestContext) {
@@ -103,6 +104,41 @@ test('Somebody has to go at once: Pave carries the order of pave-approval to the
   await w.until('both are there', () => papers.length === 2)
   assert.deepEqual(papers, ['POST /v1/orders the.out.paper', 'POST /v1/orders the.in.paper'])
   assert.equal((await w.call(program, 'daniel-okafor', 'POST', '/v1/approval/orders', { paper: 'one.of.mine' })).status, 403)
+})
+
+test('Somebody who has to go and can still sign in after a minute: Platform is called at any hour, in public without a name, until it is done', async t => {
+  const w = await world(t)
+  let mood = 503
+  const people = createServer((_, answer) => { answer.writeHead(mood, { 'content-type': 'application/json' }).end(JSON.stringify(mood === 200 ? {} : { error: 'played' })) })
+  await new Promise<void>(done => people.listen(0, '127.0.0.1', done))
+  t.after(() => { people.closeAllConnections(); people.close() })
+  w.parts.settings.people = `http://127.0.0.1:${(people.address() as { port: number }).port}`
+  w.github.addRepo('clusters', {})
+  const { pave } = w.pave(), { sql } = pave.records, alarms = () => w.github.repo('clusters').issues, part = (what: object) => Buffer.from(JSON.stringify(what)).toString('base64url')
+  const arrives = (id: string, order: 'out' | 'in', seconds: number) => sql`insert into seen (source, mark, at) values (${`paper:${id}`}, ${`${part({ typ: 'order+jwt' })}.${part({ order, name: 'owen-price', by: 'amara-mensah', jti: id })}.signed`}, ${new Date(Date.now() - seconds * 1000)})`
+  const calls = async () => (await sql<{ state: string }[]>`select state from records where ask = 'alarm'`).map(one => one.state)
+  const silent = async () => { mood = 503; await assert.rejects(carry(pave), /The sign-in does not take an order/) }, answers = async (status: number) => { mood = status; await carry(pave) }
+
+  await arrives('back', 'in', 70); await silent(); await tellLate(pave)
+  assert.deepEqual(await calls(), [], 'letting somebody in again can wait')
+  await answers(200)
+
+  await arrives('one', 'out', 50); await silent(); await tellLate(pave)
+  assert.deepEqual(await calls(), [], 'it may be over in a moment')
+  await sql`update seen set at = ${new Date(Date.now() - 70_000)} where source = 'paper:one'`
+  await tellLate(pave); await tellLate(pave)
+  await w.until('Platform is called', () => alarms().length)
+  assert.equal(alarms()[0]!.title, 'The sign-in does not take an order of Security')
+  assert.match(alarms()[0]!.body, /Platform has to look\.[\s\S]*close their sign-in by hand[\s\S]*http:\/\/approve\.pavedroads\.localhost:7080\/hurry/)
+  assert.doesNotMatch(alarms()[0]!.body, /owen|amara/i)
+
+  // The first paper gets too old, and a new one is on its way: they can still sign in, so nothing is fine again.
+  await answers(403); await tellLate(pave)
+  assert.equal(alarms()[0]!.state, 'open', 'nothing waits, and nobody is out')
+  await arrives('two', 'out', 0); await silent(); await tellLate(pave)
+  assert.equal(alarms()[0]!.state, 'open')
+  await answers(200); await tellLate(pave)
+  assert.deepEqual([alarms().map(one => one.state), await calls()], [['closed'], ['done']])
 })
 
 test('What the portal and the command read: people, apps, a team, costs, and why something is here', async t => {

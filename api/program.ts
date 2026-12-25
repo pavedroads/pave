@@ -22,7 +22,7 @@ import { Bucket, compare, sendOutside, type Store } from './outside.ts'
 import { Pave, type Settings } from './pave.ts'
 import { tellEnds } from './ends.ts'
 import { keepBoards } from './org-news.ts'
-import { carry } from './papers.ts'
+import { carry, tellLate } from './papers.ts'
 import { comparePreviews, previewSteps, takePreview } from './preview.ts'
 import type { Checker } from './proofs.ts'
 import { reading } from './read.ts'
@@ -97,6 +97,7 @@ export async function start(parts: Parts): Promise<Program> {
       loop('alarms', 60, () => numberAlarms(pave)),
       loop('left', 60, () => lookForLeft(pave)),
       loop('papers', 5, () => carry(pave)),
+      loop('late orders', 20, () => tellLate(pave)),
       loop('previews', 60, () => comparePreviews(pave)),
       loop('dependabot', 300, looksAtCopies(pave)),
       ...(bucket ? [loop('outside', 5, () => sendOutside(pave, bucket)), loop('boards', 900, () => keepBoards(pave, bucket))] : []),
