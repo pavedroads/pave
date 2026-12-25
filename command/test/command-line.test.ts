@@ -139,3 +139,10 @@ test('The Tab key knows commands, flags and apps', async t => {
   assert.deepEqual(await next('pave app create x --type w'), ['web', 'worker'])
   for (const shell of ['bash', 'zsh', 'fish']) assert.match((await pave(`completion ${shell}`)).out, /__next/)
 })
+
+test('Something that can\'t be the name of an app: the command says so by itself, and asks nobody', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  const before = it.asked.length, ran = await pave('app status "refunds; rm -rf x"')
+  assert.deepEqual([ran.exit, ran.err.split('\n')[0], it.asked.length], [3, 'refunds; rm -rf x is not the name of an app.', before])
+})

@@ -167,7 +167,8 @@ test('Leila takes her ask back: it ends at once, its request is closed, and nobo
 
 test('fees is still called: nothing goes. Then the line is gone, a second person agrees, and it goes while its data stays', async t => {
   const { w, program, ended } = await scene(t), no = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/retire', {})
-  assert.deepEqual([no.status, no.body.message], [422, 'Not yet: payouts still calls it. Remove that line, then ask again. Marta or Chloe has to agree. The data stays, locked, for the 5 years in its file.'])
+  assert.deepEqual([no.status, no.body.message], [422, 'Not yet: payouts still calls it. Remove that line, then ask again. It needs a yes from Marta or Chloe. The data stays, locked, for the 5 years in its file.'])
+  assert.match((await w.call(program, 'marta-nowak', 'POST', '/v1/apps/fees/retire', {})).body.message, /ask again\. It needs a yes from Chloe or Ravi, or from somebody in Checkout\. The data stays/, 'an approver reads who else can agree')
   w.github.commit('deployments', { 'apps/payouts/production.yaml': w.github.file('deployments', 'apps/payouts/production.yaml')!.replace('    calls: [fees]\n', '') })
   const said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/retire', {})
   assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Marta or Chloe'], JSON.stringify(said.body))

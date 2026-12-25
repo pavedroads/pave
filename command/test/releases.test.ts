@@ -201,7 +201,7 @@ test('While a first version is closed, no customer has it, and only one sentence
   const { it, pave } = await platform(t), says = 'v1.0.0 runs. It stays closed for ten minutes, until 05:10, and then it gets every call'
   await pave('login')
   it.says['GET /v1/apps/refunds/releases'] = () => ({ status: 200, body: { next: { version: 'v1.0.0', says, record: 'R-1068' }, versions: [{ version: 'v1.0.0', word: 'Pre-release', what: 'The first version', wrote: '', asked: 'Marta Nowak', live: '2026-12-25T04:58:30Z', share: 0, record: 'R-1068' }] } })
-  assert.deepEqual((await pave('release status refunds')).out.split('\n').slice(0, 3), ['No customer has refunds yet.', `v1.0.0: ${says}`, 'Run record R-1068'])
+  assert.deepEqual((await pave('release status refunds')).out.split('\n').slice(0, 3), ['No customer has refunds yet.', says, 'Run record R-1068'])
 })
 
 test('Why an app is here: each part begins with its name, and what never went to customers says so', async t => {

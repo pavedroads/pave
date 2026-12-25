@@ -22,7 +22,7 @@ import { nobodyCalls } from './reach.ts'
 import type { Entry, Row } from './records.ts'
 import { called, isApp, worksFor, type Org, type Somebody } from './rights.ts'
 import { secretsOf } from './secrets.ts'
-import { NOBODY_KNOWS, latestOf, runsInShort, runsNow, sharesOf } from './stands.ts'
+import { NOBODY_KNOWS, goesOn, latestOf, runsInShort, runsNow, sharesOf } from './stands.ts'
 import { path, type Answer, type Call, type Route } from './server.ts'
 import { agentSays, agentsWait } from './agents.ts'
 import { tasksWait } from './tasks.ts'
@@ -179,7 +179,7 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
     return tried ? `${tried.entries.at(-1)!.data.text ?? tried.row.state} (${tried.row.record})` : 'Nobody has asked for it yet'
   }
   return { body: { asOf: now(), versions: out.map(show), ...(version ? { next: {
-    version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, commit), says: asked ? sentence(await pave.steps.waitsFor(asked.row.record)) : waits(),
+    version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, commit), says: asked ? goesOn(live, sentence(await pave.steps.waitsFor(asked.row.record))) : waits(),
     ...(asked ? { record: asked.row.record, ...(await asksForYes(pave, asked.row.record, asked.entries) ? { yes: pave.yesPage(asked.row.record) } : {}) } : {}), team,
   } } : {}) } }
 }

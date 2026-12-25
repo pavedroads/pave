@@ -150,3 +150,21 @@ test('starter code: the answers stand in the place of its words, and one new lin
   assert.throws(() => starter(new Map(Object.entries(GOLDEN)), { ...refunds, language: 'java' } as any), /no start\/java/)
   assert.equal(withLine('# ours\npave: platform\n\npayments: checkout\nrefunds: checkout\n', 'payouts', 'settlement'), '# ours\npave: platform\n\npayments: checkout\npayouts: settlement\nrefunds: checkout\n')
 })
+
+test('There is code under this name already: Pave says so before the name is used up', async t => {
+  const w = await world(t), program = await w.start(), before = w.github.file('org', 'repositories.yaml')
+  w.github.addRepo('reports', { 'README.md': 'reports' }); w.github.commit('reports', { 'src/main.ts': 'years of work' }, 'Our own')
+  for (const plan of ['?plan=yes', '']) {
+    const { status, body } = await w.call(program, 'leila-haddad', 'POST', `/v1/apps${plan}`, { ...refunds, name: 'reports' })
+    assert.deepEqual([status, body.message], [409, 'There is code in pavedroads/reports already, and Pave writes only into an empty repository. Take another name.'])
+  }
+  assert.deepEqual([w.github.file('org', 'repositories.yaml'), (await program.pave.records.sql`select 1 from records`).length], [before, 0])
+})
+
+test('Two teams take the same new name in the same second: one gets it, and the other one hears whose it is', async t => {
+  const w = await world(t), program = await w.start(), ask = (who: string, team: string) => w.call(program, who, 'POST', '/v1/apps', { ...refunds, team })
+  const both = await Promise.all([ask('leila-haddad', 'checkout'), ask('chloe-dubois', 'settlement')]), [first] = both.filter(one => one.status === 202), [other] = both.filter(one => one.status !== 202)
+  assert.deepEqual(both.map(one => one.status).sort(), [202, 409], JSON.stringify(both.map(one => one.body)))
+  assert.match(other!.body.message, /^refunds (belongs to (Checkout|Settlement) since a moment ago|is on its way already, with other answers): R-\d+/)
+  assert.deepEqual((await program.pave.records.sql<any[]>`select record from records where ask = 'create'`).map(row => row.record), [first!.body.record])
+})
