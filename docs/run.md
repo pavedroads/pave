@@ -27,6 +27,8 @@ Other apps and partners are played on your laptop. You write what they answer, o
 
 The first entry that fits wins, and `{id}` stands for any one word. Without a file each call to that app fails, with a sentence that names the file. The tests of your app can use the same files.
 
+One component of your app may use another one: `uses: [api]` gives it the address in `API_URL`, and its calls carry a pass of your own app, as in our clusters.
+
 ## Who calls it
 
 Your app believes only those who show a pass of our cluster. On your laptop there is no cluster, so `pave` makes a key for this one run, and a pass for each app under `openTo`. It prints a ready call:
