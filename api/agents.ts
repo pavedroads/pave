@@ -67,7 +67,7 @@ async function agents({ pave, org }: Call): Promise<Answer> {
   return { body: { agents: [...(await agentsOf(pave)).values()].map(agent => aboutAgent(agent.card, standingOf(org, agent, state), (pauseOf(state.now, agent.card.name) as Stop | null)?.record)) } }
 }
 
-async function stop(call: Call): Promise<Answer> {
+export async function stop(call: Call): Promise<Answer> {
   const { pave, who, body, key } = call, [name = ''] = call.params, reason = sentence(body.reason, 'why, such as INC-231'), serious = body.serious === true, person = personOf(who)
   if (serious && name === 'all') throw wrong('--serious is about one agent. Name it')
   // To stop all of them nobody has to read a card, so it also works while GitHub is silent.
@@ -89,7 +89,8 @@ async function stop(call: Call): Promise<Answer> {
   return answered(pave, record, answer, joined)
 }
 
-async function goOn(call: Call): Promise<Answer> {
+/** `shown`: they touched their key on the approval page for exactly this, so nobody asks for it once more. */
+export async function goOn(call: Call, { shown = false } = {}): Promise<Answer> {
   const { pave, org, who, body, key } = call, [name = ''] = call.params, { all, agent } = await one(pave, name), reason = body.reason === undefined ? undefined : sentence(body.reason, 'why'), { now } = await stateOf(pave.records.sql), had = newest(now, name)
   const before = call.plan ? undefined : await pave.records.known({ caller: `person:${who.name}`, key })
   if (before && before.request !== call.request) throw new OtherAsk('This key was used for another ask. Take a new one')
@@ -100,7 +101,7 @@ async function goOn(call: Call): Promise<Answer> {
     return { body: { would: waits ? ['a second person is asked', `${it(name)} takes its next task after that yes`] : [`${it(name)} takes its next task`] } }
   }
   // Both of them show their second factor now, so no program on somebody's laptop starts an agent.
-  await again(call, `${big(it(name))} is about to go on`)
+  if (!shown) await again(call, `${big(it(name))} is about to go on`)
   const answer = { usually: 'as long as the yes takes' }
   // Whoever asks for the same after the same stop joins the first one, and is the second person.
   const { record, joined } = before ? { record: before.record, joined: true } : await pave.records.begin({
@@ -165,5 +166,5 @@ export function switchSteps(pave: Pave): Record<string, Handler> {
 }
 
 export const switchRoutes: Route[] = [
-  ['GET', path('/v1/agents'), 'person', agents], ['POST', path('/v1/agents/{agent}/pause'), 'person', once(stop)], ['POST', path('/v1/agents/{agent}/resume'), 'person', goOn],
+  ['GET', path('/v1/agents'), 'person', agents], ['POST', path('/v1/agents/{agent}/pause'), 'person', once(stop)], ['POST', path('/v1/agents/{agent}/resume'), 'person', call => goOn(call)],
 ]

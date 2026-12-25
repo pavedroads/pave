@@ -1,6 +1,7 @@
 // All commands on one page. Help, completion and the page in docs/ are made from this list, so a command that is not here does not exist.
 
-export type Flag = { name: string, value?: string, words?: readonly string[], what: string }
+/** many: it can stand there more than once. */
+export type Flag = { name: string, value?: string, words?: readonly string[], what: string, many?: true }
 export type Arg = { name: string, what: string, optional?: true, next?: 'apps' | 'agents' | 'records' }
 export type Input = {
   args: Record<string, string | undefined>
@@ -31,6 +32,8 @@ export type Command = {
   /** 'pave': asks Pave for a change. 'here': changes a file in this folder. */
   changes?: 'pave' | 'here'
   who?: Who
+  /** Pave has no call for it yet. The command asks all the same, and its help and its page say so. */
+  notYet?: true
   run: () => Promise<(input: Input) => Promise<Output>>
 }
 
@@ -121,8 +124,10 @@ export const commands: Command[] = [
   // ---- a person decides
   {
     words: 'partner request', says: 'may our app call them?', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'partner', what: 'the company, such as identity-check' }],
-    flags: [{ name: 'app', value: 'APP', what: 'which app will call them. Leave it out in its own folder' }, { name: 'sends', value: 'DATA', what: 'what data leaves us, with commas between' }],
-    example: 'pave partner request identity-check --app merchant-app --reason "Check a business is real" --sends "name, address, company number"', run: async () => (await people()).partner,
+    flags: [{ name: 'app', value: 'APP', what: 'which app will call them. Leave it out in its own folder' }, { name: 'sends', value: 'DATA', what: 'what data leaves us, with commas between' },
+      { name: 'purpose', value: 'TEXT', what: 'only for a new partner: what they do for us' }, { name: 'address', value: 'PLACE=NAME', many: true, what: 'only for a new partner: where we reach them, once for each place' }],
+    more: 'Security agrees first. A partner that nobody of ours calls yet needs two things more: what they do for us, and their addresses.',
+    example: 'pave partner request identity-check --app merchant-app --reason "Check a business is real" --sends "name, address, company number"\npave partner request new-bank --app payouts --reason "A second bank for the day when one is down" --sends "business name, account, amount" --purpose "Pays businesses out" --address staging=test.bank.example --address production=api.bank.example', run: async () => (await people()).partner,
   },
   {
     words: 'exception request', says: 'may we wait with this rule?', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'rule', what: 'the rule, such as SEC-04' }],
@@ -161,7 +166,7 @@ export const commands: Command[] = [
   },
   { words: 'team status', says: 'who is in, and who has not accepted yet', who: 'everybody', args: [{ name: 'team', what: 'the team. Without it: yours', optional: true }], example: 'pave team status checkout', run: async () => (await teams()).status },
   { words: 'team open', says: 'the board, or the wiki', who: 'everybody', args: [{ name: 'team', what: 'the team. Without it: yours', optional: true }], flags: [{ name: 'wiki', what: 'the wiki, not the board' }], example: 'pave team open\npave team open checkout --wiki', run: async () => (await teams()).open },
-  { words: 'team retire', says: 'end it, once it has no apps', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'team', what: 'the team' }], example: 'pave team retire merchants', run: async () => (await teams()).retire },
+  { words: 'team retire', says: 'end it, once it has no apps', changes: 'pave', notYet: true, who: 'engineers and approvers', args: [{ name: 'team', what: 'the team' }], example: 'pave team retire merchants', run: async () => (await teams()).retire },
 
   // ---- secrets and agents
   {

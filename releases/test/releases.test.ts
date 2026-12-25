@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { firstState, linesOf, shareOf } from '../../cells/cells.ts'
 import type { Release, State } from '../../cells/cells.ts'
 import { ask, elsewhere, fromGit, production, worse } from '../releases.ts'
-import type { Count, Facts, Turn } from '../releases.ts'
+import type { Calls, Count, Facts, Turn } from '../releases.ts'
 
 const release = (version: string, kinds: Record<string, string> = { api: 'answers', sender: 'worker' }): Release => ({
   id: version, version, image: `sha256:${version}`, record: `R-${version}`,
@@ -368,10 +368,114 @@ test('OpenRiti says nothing about staging for a while: what was healthy still is
 })
 
 test('One failed call is not worse, and slow is worse only beside the old one and the promise', () => {
-  const facts = (old: Count, fresh: Count) => ({ calls: { api: { old, fresh, goal: 0.5 } } }) as unknown as Facts
-  equal(worse(facts(count(1350), count(20, 1)), {}), null)
-  equal(worse(facts(count(1000, 50), count(200, 11)), {}), null)
-  equal(worse(facts(count(1000, 0, 0.6), count(200, 0, 0.7)), {}), null)
-  match(worse(facts(count(1000, 0, 0.2), count(200, 0, 0.7)), {})!, /0.70 seconds/)
-  match(worse(facts(count(0), count(300, 30)), { api: 0.1 })!, /failed 30 of 300/)
+  const calls = (old: Count, fresh: Count): Calls => ({ api: { old, fresh, goal: 0.5 } }), before = { was: {}, wasSlow: {} }
+  equal(worse(calls(count(1350), count(20, 1)), before), null)
+  equal(worse(calls(count(1000, 50), count(200, 11)), before), null)
+  equal(worse(calls(count(1000, 0, 0.6), count(200, 0, 0.7)), before), null)
+  match(worse(calls(count(1000, 0, 0.2), count(200, 0, 0.7)), before)!, /0.70 seconds/)
+  match(worse(calls(count(0), count(300, 30)), { ...before, was: { api: 0.1 } })!, /failed 30 of 300 calls, and the old one 0.1 of 100 before/)
+})
+
+test('9 failed calls of 1,000 are worse than none of 9,000: an app that promises 99.9% may fail one', () => {
+  match(worse({ api: { old: count(9000), fresh: count(1000, 9), goal: 0.5 } }, { was: {}, wasSlow: {} })!, /failed 9 of 1000 calls, and the old one 0 of 9000/)
+  const world = latest()
+  world.wish = release('v1.1.0'); world.facts = { calls: { api: { old: count(9000), fresh: count(1000, 9), goal: 0.5 } } }; world.run(3)
+  deepEqual([world.state.main!.version, world.state.held], ['v1.0.0', true])
+})
+
+test('It begins to fail in minute 24 of the half hour with every call: it goes back within five minutes', () => {
+  const world = until('all'), began = Date.parse(world.state.since) + 24 * 60_000
+  /** What stands in the figures about so many minutes: 500 calls a minute, and since minute 24 every 25th fails. */
+  const counted = (minutes: number) => ({ old: count(0), fresh: count(500 * minutes, 20 * Math.max(0, Math.min(minutes, (world.now - began) / 60_000))) })
+  while (world.state.step === 'all') {
+    const age = (world.now - Date.parse(world.state.since)) / 60_000
+    world.facts = { calls: { api: { ...counted(age), goal: 0.5, ...(age > 5 ? { lately: counted(5) } : {}) } } }
+    world.run(0.1)
+  }
+  deepEqual([world.state.step, world.state.main!.version], ['back', 'v1.0.0'])
+  ok(world.now - began < 5 * 60_000)
+})
+
+test('Slower than the goal and faster than the old one: it stays, also when the old one has no call any more', () => {
+  const world = latest(), old = { old: count(1350, 40, 0.6), goal: 0.5 }
+  world.wish = release('v1.0.1'); world.facts = { calls: { api: { ...old, fresh: count(250, 0, 0.55) } } }
+  while (world.state.step !== 'all') world.run(0.1)
+  world.facts = { calls: { api: { old: count(0, 0, 0), fresh: count(250, 0, 0.55), goal: 0.5 } } }; world.run(2)
+  deepEqual([world.state.step, world.state.wasSlow], ['all', { api: 0.6 }])
+  world.facts = { calls: { api: { old: count(0, 0, 0), fresh: count(250, 0, 0.95), goal: 0.5 } } }; world.run(1)
+  match(world.said.join(), /needs 0.95 seconds for an answer, promised 0.5, and the old one needed 0.60/)
+})
+
+/** A release of v1.1.0 as far as this step. */
+function until(step: string): World {
+  const world = latest()
+  world.wish = release('v1.1.0')
+  while (world.state.step !== step) world.run(0.1)
+  return world
+}
+
+test('One person goes back while the first line takes the new version over', () => {
+  for (const step of ['settling', 'moving']) {
+    const world = until(step)
+    world.facts = { mainReady: false, shared: false }; world.run(1)
+    equal(world.state.step, step)
+    world.take(ask(world.state, { id: 'x', do: 'rollback', by: 'chloe' }, world.get()))
+    deepEqual([world.state.step, world.state.share, linesOf(world.state, 'api').main, linesOf(world.state, 'sender').main, world.state.asked], ['back', 0, 'api-v1.0.0', 'sender-v1.0.0', 'x'])
+    world.facts = {}; world.run(1)
+    deepEqual([world.state.step, world.state.main!.version, world.state.next, world.state.held, world.state.refused], ['latest', 'v1.0.0', null, true, ['v1.1.0']])
+  }
+})
+
+test('The first line cannot start the new version: it says what it waits for, and after ten minutes every call goes back', () => {
+  const world = until('settling')
+  world.facts = { mainReady: false }; world.run(9)
+  deepEqual([world.state.step, world.said.at(-1)], ['settling', 'every call is with v1.1.0, and its first line changes to it too'])
+  world.run(2)
+  match(world.said.at(-1)!, /every call goes back to v1.0.0, because its programs do not stay up/)
+  world.facts = {}; world.run(1)
+  deepEqual([world.state.step, world.state.main!.version, world.state.next], ['latest', 'v1.0.0', null])
+  const fails = until('settling')
+  fails.facts = { mainReady: false, calls: { api: { old: count(0), fresh: count(500, 20), goal: 0.5 } } }; fails.run(1)
+  equal(fails.state.step, 'back')                                              // and it is still compared
+  const blind = until('settling')
+  blind.facts = { mainReady: false, figures: false }; blind.run(1)
+  deepEqual([blind.state.step, blind.state.share, linesOf(blind.state, 'api').main], ['silent', 0, 'api-v1.0.0'])
+})
+
+test('Somebody went back after a release: the good version keeps every call, however long its first line needs', () => {
+  const world = latest()
+  world.wish = release('v1.1.0'); world.run(60)
+  const order = (id: string) => world.take(ask(world.state, { id, do: 'rollback', by: 'chloe' }, world.get()))
+  order('b')
+  while (world.state.step !== 'settling') world.run(0.1)
+  world.facts = { mainReady: false, figures: false, calls: { api: { old: count(0), fresh: count(500, 50), goal: 0.5 } } }; world.run(30)
+  order('c')
+  match(world.said.at(-1)!, /it goes back to v1.0.0 already/)
+  deepEqual([world.state.step, world.state.next!.version, world.state.share, world.state.asked], ['settling', 'v1.0.0', 100, 'c'])
+  world.facts = {}; world.run(2)
+  deepEqual([world.state.step, world.state.main!.version], ['latest', 'v1.0.0'])
+})
+
+test('The platform changes something about today\'s version: going back still leads to the version before', () => {
+  /** The same version and image with other content, as after a change of a type or of the store of images. */
+  const again = (version: string): Release => ({ ...release(version), id: `${version} again`, parts: release(`${version} again`).parts })
+  const order = (world: World) => world.take(ask(world.state, { id: 'b', do: 'rollback', by: 'chloe' }, world.get()))
+  const world = latest()
+  world.wish = release('v1.1.0'); world.run(60); world.wish = again('v1.1.0'); world.run(60)
+  deepEqual([world.state.main!.id, world.state.healthy.map(r => r.id)], ['v1.1.0 again', ['v1.1.0 again', 'v1.0.0', 'v1.1.0']])
+  order(world)
+  equal(world.state.next!.version, 'v1.0.0')
+  const only = latest()                                                         // there never was another version
+  only.wish = again('v1.0.0'); only.run(60); order(only)
+  deepEqual([only.state.next!.id, only.said.at(-1)], ['v1.0.0', 'v1.0.0 as it ran before the platform changed something starts beside v1.0.0, then every call goes to it (chloe)'])
+})
+
+test('Prometheus does not answer for a while: nothing moves on, and nobody calls that "too few calls"', () => {
+  const world = until('ten')
+  world.facts = { calls: undefined, blind: 30 }; world.run(12)
+  deepEqual([world.state.step, world.said.at(-1)], ['ten', 'v1.1.0 gets 10 of 100 calls'])
+  world.facts = { calls: undefined, blind: 90 }; world.run(0.1)
+  match(world.said.at(-1)!, /Prometheus gives no answer/)
+  world.facts = { calls: undefined, figures: false }; world.run(0.1)
+  deepEqual([world.state.step, world.state.share], ['silent', 0])
 })

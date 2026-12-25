@@ -100,6 +100,25 @@ test('A secret, an account or a person in a line: nobody sees them, and asking f
   assert.deepEqual((await read('?environment=staging&text=Jane')).body.lines, [])
 })
 
+test('A database repeats the row that it refused: the columns stay, and what stood in them goes', () => {
+  const record = (more: object) => shown(JSON.stringify({ level: 'info', logger: 'postgres', msg: 'record', record: { error_severity: 'ERROR', ...more } }))
+  const lines = [
+    record({ message: 'duplicate key value violates unique constraint "payee_name"', detail: 'Key (name, city)=(Jane Doe, Leeds (West)) already exists.', query: "insert into payee (name, city, number) values ('Jane O''Doe', 'Leeds', 31926819)" }),
+    record({ message: 'null value in column "bank" violates not-null constraint', detail: 'Failing row contains (7, Jane Doe, Leeds, null).' }),
+    record({ message: 'invalid input syntax for type integer: "Jane Doe"', context: 'COPY payee, line 2, column city: "Leeds"', detail: "Parameters: $1 = 'Jane Doe', $2 = 'Leeds'" }),
+    shown("PostgresError: duplicate key value, Key (name)=(Jane Doe) already exists. Query: update payee set city = 'Leeds' where name = 'Jane Doe'"),
+  ]
+  for (const line of lines) assert.doesNotMatch(line, /Jane|Doe|Leeds|West|31926819/, line)
+  assert.match(lines[0]!, /Key \(name, city\)=\(hidden\) already exists.*insert into payee \(name, city, number\) values/)
+  assert.equal(shown('refund 7 sent, 1 try, order 1234567'), 'refund 7 sent, 1 try, order 1234567', 'a line without a row stays as it is')
+})
+
+test('The lines of the database say db, not the name of the app', async t => {
+  const { store, read } = await scene(t)
+  store.lines = [{ minutes: 1, component: undefined as any, pod: 'refunds-db-1', log: 'database system is ready' }]
+  assert.deepEqual((await read('?environment=staging')).body.lines.map((one: any) => [one.component, one.copy, one.text]), [['db', '1', 'database system is ready']])
+})
+
 test('What an app writes is text, never an order to a terminal', () => {
   assert.equal(asText(`${esc}[31mred${esc}[0m ${esc}]0;a new title\u0007and ${esc}]8;;http://evil.example${esc}\\a link${esc}]8;;${esc}\\ \u009b2Jgone\u0008\u0000`), 'red and a link gone')
   assert.equal(asText('one\r\ntwo\u2028three\tfour'), 'one two three four')

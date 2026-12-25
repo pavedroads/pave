@@ -7,12 +7,12 @@ import type { Apps, Me, Waiting } from './answers'
 import { usePave, type Asked } from './ask'
 import { appPage, teamPage } from './entity'
 import { Answered, Card, Cards, Code, Note, Quiet, Rows } from './look'
-import { clock, day, list, title } from './words'
+import { list, moment, title } from './words'
 
 export function HomePage() {
   const me = usePave<Me>('/v1/me')
   const { answer } = me
-  const roles = answer && (answer.teams.length ? list(answer.teams.map(t => `${t.role} in ${t.team}`)) : answer.guest ? 'a guest' : 'in no team yet')
+  const roles = answer && (answer.teams.length ? list(answer.teams.map(t => (t.role === t.team ? `in ${title(t.team)}` : `${t.role} in ${title(t.team)}`))) : answer.guest ? 'a guest' : 'in no team yet')
   return (
     <Frame themeId="home">
       <Header title={answer?.name ?? 'Pave'} subtitle={answer && [roles, answer.onCall && 'on call now'].filter(Boolean).join(', ')} />
@@ -36,7 +36,7 @@ function Mine({ teams }: { teams: string[] }) {
             ? <Quiet>Nothing waits for you. When somebody asks for a yes that you may give, it stands here.</Quiet>
             : waits.map(w => (
               <div key={w.record} style={{ marginBottom: 12 }}>
-                <Typography><b>{w.what}</b>, since {day(w.since, now)} {clock(w.since)}.</Typography>
+                <Typography><b>{w.what}</b>, since {moment(w.since, now)}.</Typography>
                 <Button color="primary" variant="outlined" size="small" href={w.page} style={{ marginTop: 8 }}>Look, and say yes or no</Button>
               </div>
             )))}

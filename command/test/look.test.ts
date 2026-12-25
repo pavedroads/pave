@@ -1,7 +1,6 @@
 // A look inside a running app, from the command to the last line. Pave is played by the stand-in.
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { plain } from '../do/look.ts'
 import { platform } from './help.ts'
 
 const record = 'R-1094', typed = 'access request refunds --reason "INC-209, stuck refunds" --wait'
@@ -24,10 +23,10 @@ test('Yuki looks for stuck refunds: she waits for the yes, types words, and ends
   assert.equal(said.exit, 0, said.err)
   assert.deepEqual(it.asked.find(one => one.path === '/v1/access')!.body, { app: 'refunds', environment: 'production', minutes: 60, reason: 'INC-209, stuck refunds' })
   assert.match(said.out, /^Accepted\. Run record R-1094\nWaiting for: a yes from Sofia at http:\/\/approve\.pavedroads\.localhost:7080\/requests\/R-1094\nSofia Marques agreed\. Open until \d\d:\d\d\. It ends by itself\.\n/)
-  assert.match(said.out, /There is no word setings\. Did you mean settings\?\nlook> settings\nREFUND_WINDOW_DAYS = 120\n\[2J\]0;another titleNAME = detrever\nThere is no word cat \/etc\/passwd\.\n/)
+  assert.match(said.out, /There is no word setings\. Did you mean settings\?\nlook> settings\nREFUND_WINDOW_DAYS = 120\n␛\[2J␛\]0;another title␇NAME = �detrever\nThere is no word cat \/etc\/passwd\.\n/)
   assert.match(said.out, /The look is over: it was ended\.\nWho asked, who agreed and what was typed: https:\/\/portal\.example\/records\/R-1094$/)
   assert.deepEqual(sent(), ['settings', 'end'], 'nothing else left this computer')
-  assert.doesNotMatch(said.out, /[\x1b\x07\u202E]/)
+  assert.doesNotMatch(said.out, /[\x1b\x07\u202E]/, 'nothing that a program wrote moves the cursor')
   assert.doesNotMatch(said.out, /password is changed/, 'we promise only what happens')
 })
 
@@ -51,5 +50,3 @@ test('A script that does not wait gets the number, and two hours are too long', 
   const long = await pave('access request refunds --reason "INC-209" --minutes 120')
   assert.deepEqual([long.exit, long.err.split('\n')[0]], [3, '--minutes 120: a look lasts 5 to 60 minutes.'])
 })
-
-test('A line of a program is plain text', () => { assert.equal(plain('a\x1b[31mb\u200B\u2066c\u009b2Jd\r'), 'a[31mbc2Jd') })

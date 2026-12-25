@@ -10,7 +10,8 @@ export type Wrong = { line: number, message: string, hint?: string }
 /** `bases`: the names of our bases, such as node-26. Empty when nobody could look. */
 export function checkDockerfile(text: string, bases: string[]): Wrong[] {
   const wrong: Wrong[] = []
-  const lines = text.replace(/\n+$/, '').split('\n')
+  // Git for Windows ends each line with two letters.
+  const lines = text.replace(/[\r\n]+$/, '').split(/\r?\n/)
   const say = (line: number, message: string, hint?: string) => wrong.push({ line: line + 1, message, ...(hint ? { hint } : {}) })
   const base = from.exec(lines[0])?.[1]
   if (!base) {

@@ -178,6 +178,11 @@ export function formSteps(pave: Pave): Record<string, Handler> {
       if (text === undefined) continue
       const doc = parseDocument(text), all = (keys.length ? doc.toJS()?.members : doc.toJS()) ?? {}, name = Object.keys(all).find(one => one.toLowerCase() === person)
       if (name) { doc.deleteIn([...keys, name]); files[path] = write(doc) }
+      // They play nobody any more either.
+      for (const [other, line] of Object.entries<any>(keys.length ? all : {})) if (other !== name && String(line?.playedBy ?? '').toLowerCase() === person) {
+        const { playedBy: _, ...kept } = line
+        doc.setIn([...keys, other], Object.keys(kept).length === 1 && kept.role ? kept.role : flow(doc, kept)); files[path] = write(doc)
+      }
     }
     return files
   }

@@ -5,7 +5,7 @@ import { ours } from '../ends.ts'
 import { acceptedLines, follow, type RunRecord } from '../follow.ts'
 import { change, get, type Accepted } from '../pave.ts'
 import { meant } from '../read.ts'
-import { clock, columns, person } from '../say.ts'
+import { clock, columns, person, plain } from '../say.ts'
 
 type Look = { record: string, app: string, environment: string, component: string, state: 'waits' | 'open' | 'over', until?: string, waitsFor?: string, says?: string, words: { number: number, word: string, lines?: string[] }[] }
 
@@ -13,8 +13,6 @@ const words: Record<string, string> = {
   state: 'all of the following at once', health: 'what the app says about itself', memory: 'memory, threads, open files, and since when it runs', connections: 'where it listens, and whom it speaks to',
   files: 'what it wrote into /tmp: names and sizes', settings: 'its settings. What could be a secret is hidden', lines: 'where its lines are', end: 'ends this look now',
 }
-/** What a program in a cluster wrote is plain text here: nothing in it moves the cursor or changes the title of the window. The cluster and Pave look at it too. */
-export const plain = (line: string): string => line.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')
 
 const every = Number(process.env.PAVE_LOOK_EVERY ?? 2) * 1000
 const pause = (ms: number) => new Promise<void>(done => { setTimeout(done, ms) })
@@ -61,7 +59,7 @@ async function inside(input: Input, now: Look, look: () => Promise<Look>): Promi
       for (const late = Date.now() + 40_000; ; await pause(Math.min(every, 300))) {
         now = await look()
         const { lines } = now.words.find(one => one.number === number) ?? {}
-        if (lines) for (const line of lines) input.say(plain(line))
+        if (lines) for (const line of lines) input.say(line)
         if (now.state === 'over') return now
         if (lines && word !== 'end') break
         if (Date.now() > late) throw ours('The tool gives no answer. The look ends by itself.', `Look again: the same command once more`)

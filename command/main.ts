@@ -8,6 +8,8 @@ import { dim, red, somebodyLooks, yellow } from './say.ts'
 import { version } from './version.ts'
 
 const print = (lines: string[]) => { if (lines.length) process.stdout.write(`${lines.join('\n')}\n`) }
+/** JSON writes out most letters that steer a terminal. These are the others. */
+const json = (body: unknown) => (JSON.stringify(body, null, 2) ?? 'null').replace(/[\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, letter => `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`)
 const all = (value: string | string[]) => Array.isArray(value) ? value.join(', ') : value
 const dot = (text: string) => /[.?!:]$/.test(text) ? text : `${text}.`
 
@@ -47,22 +49,24 @@ async function start(words: string[]): Promise<number> {
     asks: !typed.json && somebodyLooks(),
     say: line => { if (!typed.json) print([line]) },
   })
-  print(typed.json ? [JSON.stringify(output.body, null, 2)] : output.lines)
+  print(typed.json ? [json(output.body)] : output.lines)
   return output.exit ?? 0
 }
 
-function fail(error: unknown, json: boolean): number {
+function fail(error: unknown): number {
   const end = error instanceof End ? error : ours('The command itself broke. It is not you.', `Tell Platform what you typed, and this: ${(error as Error)?.stack ?? error}`)
-  if (json) print([JSON.stringify(end.refusal, null, 2)])
+  if (asJson) print([json(end.refusal)])
   else process.stderr.write(`${refusalLines(end.exit, end.refusal).join('\n')}\n`)
   return end.exit
 }
 
 // "pave app list | head" closes the pipe early. That is no mistake.
 process.stdout.on('error', (error: NodeJS.ErrnoException) => { if (error.code === 'EPIPE') process.exit(0) })
-const words = process.argv.slice(2)
+// Whatever breaks while nobody waits for it is said in our words too, with our number.
+process.on('uncaughtException', error => process.exit(fail(error)))
+const words = process.argv.slice(2), asJson = words.includes('--json') || words.join(' ').includes('--output json') || words.includes('--output=json')
 try {
   process.exitCode = await start(words)
 } catch (error) {
-  process.exitCode = fail(error, words.includes('--json') || words.join(' ').includes('--output json') || words.includes('--output=json'))
+  process.exitCode = fail(error)
 }

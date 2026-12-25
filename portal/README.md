@@ -68,6 +68,8 @@ In OpenRiti's own pages people only look. That is not the portal's doing: OpenRi
 
 The portal and OpenRiti have to have the same version. The chart hands over its own command, and `start.mjs` understands it, so nothing else changes in the cluster.
 
+**The list of packages.** `yarn.lock` is OpenRiti's own list, with one line for our package. We take it as a whole with each new OpenRiti, and look at it then. Dependabot can mend nothing in it, because the `package.json` files that belong to it come from OpenRiti's template. What of it really runs is looked at every day: Porthos searches the finished image for known flaws.
+
 Pages of OpenRiti that we do not want: look first whether another page links to them. Its catalogue links to its page Create, and showed only an error when that one was switched off. So our page Create took its place.
 
 ## On GitHub

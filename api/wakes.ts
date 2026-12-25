@@ -5,7 +5,7 @@ import { agentsOf, standingOf, stateOf, type Agent } from './agents.ts'
 import { APPROVAL } from './changes.ts'
 import type { Pave } from './pave.ts'
 import { findingsOf } from './porthos.ts'
-import { isApp } from './read.ts'
+import { isApp } from './rights.ts'
 import { TASK_STEPS, type Version, type Work } from './tasks.ts'
 
 const WORK = 'update-dependencies', DEPENDABOT = 'dependabot[bot]', GOOD = ['success', 'neutral', 'skipped']

@@ -3,7 +3,7 @@ import type { Security } from './answers'
 import { usePave } from './ask'
 import { useApp } from './entity'
 import { Answered, Big, Card, Cards, Code, Figures, Health, Line, Note, Quiet, RecordLink, Rows } from './look'
-import { date, moment, shortMoment } from './words'
+import { date, lastDay, moment, shortMoment } from './words'
 
 export function SecurityTab() {
   const { app } = useApp()
@@ -28,7 +28,7 @@ export function SecurityTab() {
               {({ list }) => list.length === 0 ? <Quiet>Nothing is open.</Quiet> : list.map(f => (
                 <div key={f.rule + f.what} style={{ marginBottom: 16 }}>
                   <Typography><b>{f.rule}: {f.what}</b></Typography>
-                  <Typography>Last day: {date(f.lastDay)}. Owner of the rule: {f.owner}.</Typography>
+                  <Typography>{lastDay(f.lastDay)} Who mends it: {f.owner}.</Typography>
                   {f.fix && <Typography>Fix: {f.fix}</Typography>}
                   {f.ask && <Typography>Ask: <Code>{f.ask}</Code></Typography>}
                 </div>

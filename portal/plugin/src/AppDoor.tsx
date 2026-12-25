@@ -30,7 +30,7 @@ function AppDoor() {
   if (runs) return <Navigate replace to={runningPage(app, tab)} />
   return (
     <Frame themeId="home">
-      <Header title={app} subtitle="It runs nowhere yet. Deploy, Logs, Metrics and Traces come with its first version" />
+      <Header title={app} />
       <Content><AppAnswer app={app} early /></Content>
     </Frame>
   )

@@ -14,10 +14,18 @@ import { frozen, refunds, running } from '../../cells/test/world.ts'
 
 const listen = (server: Server) => new Promise<number>(done => server.listen(0, '127.0.0.1', () => done((server.address() as AddressInfo).port)))
 
-async function start(t: TestContext, env: Record<string, string> = {}) {
+/** `prometheus` answers one question with one number, with nothing (null), or refuses it (undefined). */
+async function start(t: TestContext, env: Record<string, string> = {}, prometheus: (query: string) => number | null | undefined = () => null) {
   const kube = await kubernetes()
   let uses: object[] = []
-  const figures = createServer((request, reply) => reply.end(JSON.stringify(request.url === '/v1/uses' ? { uses, refused: [] } : { data: { result: [] } }))), port = await listen(figures), free = createServer(), shown = await listen(free)
+  const figures = createServer(async (request, reply) => {
+    if (request.url === '/v1/uses') return reply.end(JSON.stringify({ uses, refused: [] }))
+    let text = ''
+    for await (const part of request) text += part
+    const value = prometheus(new URLSearchParams(text).get('query') ?? '')
+    if (value === undefined) return reply.writeHead(503).end()
+    reply.end(JSON.stringify({ data: { result: value === null ? [] : [{ metric: {}, value: [0, String(value)] }] } }))
+  }), port = await listen(figures), free = createServer(), shown = await listen(free)
   await new Promise(done => free.close(done))
   const program = spawn(process.execPath, [fileURLToPath(new URL('../../main.ts', import.meta.url)), 'releases'], { env: { KUBE_URL: kube.address, PROMETHEUS_URL: `http://127.0.0.1:${port}`, EVERY_SECONDS: '0.05', FIGURES_PORT: String(shown), USES_OF_THE_KEY: `http://127.0.0.1:${port}/v1/uses`, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
   let said = ''
@@ -25,7 +33,7 @@ async function start(t: TestContext, env: Record<string, string> = {}) {
   t.after(() => { program.kill(); kube.close(); figures.close() })
   const name = (app: string) => `pave-release-${app}-production`, data = (app: string) => kube.get('v1', 'ConfigMap', 'pavedroads', name(app))?.data ?? {}
   return {
-    said: () => said, data,
+    said: () => said, data, kube,
     /** What the emergency key says about its last use for each app. */
     key: (...said: object[]) => { uses = said },
     metrics: async () => (await fetch(`http://127.0.0.1:${shown}/metrics`)).text(),
@@ -125,4 +133,43 @@ test('The clusters carry one release at a time: the next one waits, says for who
   await world.until('the next one starts', () => others.some(app => world.state(app).step === 'starting'))
   await new Promise(done => setTimeout(done, 300))
   equal(under().length, 1)
+})
+
+/** In the middle of a release from v1.1.0 to v1.2.0. */
+const halfway = (app: string): [Cell, State] => {
+  const [old, cell] = ['1', '2'].map(digit => ({ ...refunds({}, digit), app }))
+  return [cell, { ...running(old), next: frozen(cell), step: 'ten', share: 10, workers: 'one', since: new Date(Date.now() - 120_000).toISOString() }]
+}
+
+test('Prometheus says that figures come and refuses every bigger question: who goes back is heard at once, and without an order it goes back by itself', async t => {
+  const world = await start(t, { PATIENCE_SECONDS: '1' }, query => (query.includes('hubble-metrics') ? 1 : undefined))
+  const [cell, state] = halfway('refunds'), [other, its] = halfway('payouts')
+  world.put(cell, { state: JSON.stringify(state), ask: JSON.stringify({ id: 'R-1101-1', do: 'rollback', by: 'chloe-dubois' }) })
+  world.put(other, { state: JSON.stringify(its) })
+  await world.until('the order is heard', () => world.state('refunds').step === 'back')
+  await world.until('no answer counts like no figures', () => world.state('payouts').step === 'silent')
+  equal(world.state('payouts').share, 0)
+  match(world.says('payouts'), /no figures for five minutes, so every call goes to v1.1.0/)
+  equal(world.said().split('Prometheus answers 503').length, 2)                 // said once, and not every five seconds
+})
+
+test('An entry of the emergency key without a state holds up no order', async t => {
+  const world = await start(t), [cell, state] = halfway('refunds')
+  world.key({ app: 'refunds', do: 'back', who: 'yuki-tanaka', at: new Date().toISOString() })
+  world.put(cell, { state: JSON.stringify(state), ask: JSON.stringify({ id: 'R-1101-1', do: 'rollback', by: 'chloe-dubois' }) })
+  await world.until('the order is heard', () => world.state('refunds').asked === 'R-1101-1')
+})
+
+test('The state is lost in the middle of a release: it says which version Git has to name, and begins anew with that', async t => {
+  const world = await start(t), old = refunds({}, '1'), API = 'openriti.dev/v1alpha1'
+  for (const [name, { main }] of Object.entries(frozen(old).parts)) {
+    world.kube.put({ apiVersion: API, kind: 'ReleaseBinding', metadata: { name: `refunds-${name}-production`, namespace: 'pavedroads' }, spec: { releaseName: main } })
+    world.kube.put({ apiVersion: API, kind: 'ComponentRelease', metadata: { name: main, namespace: 'pavedroads', annotations: { 'pavedroads.dev/version': 'v1.1.0' } } })
+  }
+  world.put(refunds({}, '2'))
+  await world.until('a person reads what to do', () => /The first line runs v1.1.0\. As soon as the cell file in Git names that one/.test(world.says('refunds')))
+  equal(world.data('refunds').state, undefined)
+  world.put(old)
+  await world.until('it begins anew', () => world.state('refunds').step === 'latest')
+  deepEqual([world.state('refunds').main!.version, world.state('refunds').open], ['v1.1.0', true])
 })
