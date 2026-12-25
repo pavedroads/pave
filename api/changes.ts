@@ -4,7 +4,7 @@ import { Refused, type GitHub, type Repository } from './github.ts'
 import { End, type Job, type Turn } from './steps.ts'
 
 export const APPROVAL = { check: 'approval', app: 6385411 }
-const LET_IN = ['success', 'neutral'], RED = ['failure', 'timed_out', 'cancelled', 'startup_failure'], WAS_RED = '(a check was red)', TRIES = 3
+const LET_IN = ['success', 'neutral'], RED = ['failure', 'timed_out', 'startup_failure'], WAS_RED = '(a check was red)', TRIES = 3
 
 export type Read = (path: string) => Promise<string | undefined>
 export type Change = {
@@ -37,21 +37,23 @@ export async function bring(github: GitHub, job: Job, change: Change): Promise<T
   if (await isOld(repo, sha, change)) return again()
   const [check] = (await repo.news(`/commits/${sha}/check-runs?check_name=${APPROVAL.check}&app_id=${APPROVAL.app}&filter=latest`)).data?.check_runs ?? []
   // A red run keeps the files of its hour for ever. So when main moved since, Pave writes the same change once more, three times at most. Then somebody has to look.
-  const red = ((await repo.news(`/commits/${sha}/check-runs?filter=latest&per_page=100`)).data?.check_runs ?? []).find((one: any) => one.app?.id !== APPROVAL.app && RED.includes(one.conclusion))
-  if (red) {
+  const stuck = async (reds = RED): Promise<Turn | undefined> => {
+    const red = ((await repo.news(`/commits/${sha}/check-runs?filter=latest&per_page=100`)).data?.check_runs ?? []).find((one: any) => one.app?.id !== APPROVAL.app && reds.includes(one.conclusion))
+    if (!red) return undefined
     if (all.filter(pull => pull.title === `${change.title} ${WAS_RED}`).length < TRIES && (await places(repo, sha)).moved) return again(WAS_RED)
     return { wait: 60, for: `Platform, because the check "${red.name}" on pull request ${number} in ${change.repository} is red`, keep: { number, sha, red: red.name, repository: change.repository } }
   }
   const wait: Turn = { wait: 10, for: check?.output?.title ? `pave-approval, which says: ${check.output.title}` : change.waits ?? `the check ${APPROVAL.check} on pull request ${number}`, keep: { number, sha } }
-  if (!LET_IN.includes(check?.conclusion)) return wait
-  if (change.hold) return { wait: 5, for: 'the other half', keep: { number, sha, ready: true } }
+  if (!LET_IN.includes(check?.conclusion)) return await stuck() ?? wait
+  if (change.hold) return await stuck() ?? { wait: 5, for: 'the other half', keep: { number, sha, ready: true } }
   try {
     const done = await repo.put(`/pulls/${number}/merge`, { sha, merge_method: 'squash', commit_title: `${change.title} (#${number})`, commit_message: `${change.message ? await change.message() : ''}\n\nRun record: ${job.record}`.trim() })
     await drop(repo, branch)
     return { done: { number, commit: done.sha } }
   } catch (error) {
     if (!(error instanceof Refused) || ![405, 409, 422].includes(error.status)) throw error
-    return /conflict|not mergeable/i.test(error.message) ? again() : wait
+    // Only GitHub knows which checks it needs. A red one that it does not need never gets here.
+    return /conflict|not mergeable/i.test(error.message) ? again() : await stuck([...RED, 'cancelled']) ?? wait
   }
 }
 
