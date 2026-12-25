@@ -20,7 +20,7 @@ class World {
   wish: Release
   constructor(wish: Release) { this.wish = wish }
   get(): Facts {
-    return { now: new Date(this.now), figures: true, engine: true, mainReady: true, nextReady: true, shared: true, runs: {}, calls: { api: { old: count(1350, 2), fresh: count(250), goal: 0.5 } }, ...this.facts }
+    return { now: new Date(this.now), figures: true, engine: true, mainReady: true, nextReady: true, shared: true, runs: {}, before: [], calls: { api: { old: count(1350, 2), fresh: count(250), goal: 0.5 } }, ...this.facts }
   }
   take({ state, say }: Turn): void {
     if (state.step !== this.state.step) this.steps.push(state.step)

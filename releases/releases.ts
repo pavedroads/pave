@@ -13,6 +13,7 @@ export type Facts = {
   shared: boolean                                         // every door has the shares of the state
   calls: Record<string, { old: Count; fresh: Count; goal: number }>   // by component. goal: seconds, from `within`
   runs: Record<string, 'going' | 'good' | 'bad'>         // the run of a job that was asked for last
+  before: string[]                                        // the apps whose release has to end first, because the clusters carry no more at once
 }
 export type Turn = { state: State; say?: string }
 const ORDERS = ['pause', 'resume', 'run', 'rollback', 'gone-back', 'go-on', 'retire'] as const
@@ -66,6 +67,7 @@ export function production(state: State, wish: Release, facts: Facts): Turn {
       if (wish.id === state.main!.id) return { state: state.held || state.refused.length > 0 ? { ...state, held: false, refused: [] } : resting(state, facts) }
       if (state.held && !urgent(wish)) return { state: named(wish, state.main!) ? { ...state, held: false } : resting(state, facts) }
       if (state.refused.includes(wish.id)) return { state: resting(state, facts) }
+      if (facts.before.length > 0 && !urgent(wish)) return { state: resting(state, facts), say: `${wish.version} waits until the release of ${facts.before.join(' or ')} has ended` }
       return go(state, facts, 'starting', { next: wish, workers: 'one', held: false }, `${wish.version} starts beside ${old}`)
     case 'starting': {
       const look = standing(state, facts, facts.nextReady, TEN)

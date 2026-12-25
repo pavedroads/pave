@@ -12,6 +12,9 @@ import type { Ask, Facts } from './releases.ts'
 
 const ME = 'pave-releases', SPACE = 'pavedroads', API = 'openriti.dev/v1alpha1'
 const figures = prometheus(process.env.PROMETHEUS_URL!)
+// During a release both versions run. So the memory of the clusters says how many apps may do that at the same time.
+const MOST = Number(process.env.MOST_AT_ONCE ?? Infinity), releasing = new Set<string>()
+const both = (state: State) => !!state.next && !state.paused.includes('*')
 let wishes: Wish[] = []
 
 /** The state was never written, or it is gone. When the app runs what Git says, we take that as Latest and close no door. */
@@ -45,12 +48,14 @@ async function one(map: Thing, seen: Seen, alive: (cluster: string) => Promise<b
   const facts: Facts = {
     now, ...standingOf(state, wish, seen), figures: come,
     calls: come && busy && (state.step !== 'starting' || state.next?.record === 'none') ? await callsOf(state, wish, now, figures) : {},
-    runs: Object.fromEntries(Object.entries(state.runs).map(([name, run]) => [name, runOf(now, run.asked, wish.goals[name] ?? 3600, cronOf(wish, name, seen))]))
+    runs: Object.fromEntries(Object.entries(state.runs).map(([name, run]) => [name, runOf(now, run.asked, wish.goals[name] ?? 3600, cronOf(wish, name, seen))])),
+    before: releasing.size >= MOST ? [...releasing] : []
   }
   const asked = map.data.ask ? orderIn(map.data.ask) : undefined, use = live ? uses.get(wish.app) : undefined, byKey = orderOf(use, state)
   const turn = byKey ? ask({ ...state, key: use!.at }, byKey, facts)
     : asked && asked.id !== state.asked ? ask(state, asked, facts)
     : live ? production(state, wish.release, facts) : elsewhere(state, wish.release, facts, wish.environment !== 'preview')
+  if (live && both(turn.state)) releasing.add(wish.app); else if (live) releasing.delete(wish.app)
   // The last thing it said stands beside the state, so that Pave can say why a release waits.
   const before = map.data.says ? (JSON.parse(map.data.says) as { text: string }).text : undefined
   const news = !!turn.say && (turn.say !== before || turn.state.asked !== state.asked || !!byKey)
@@ -70,6 +75,8 @@ async function round(): Promise<void> {
     rendered: new Map(rendered.filter(r => r.spec?.targetPlane !== 'observabilityplane').flatMap(r => (r.metadata.ownerReferences ?? []).map((o: { uid: string }) => [o.uid, r])))
   }
   wishes = maps.flatMap(map => { try { return [JSON.parse(map.data.wish) as Wish] } catch { return [] } })
+  releasing.clear()
+  for (const map of maps) try { if (map.metadata.name.endsWith('-production') && both(JSON.parse(map.data.state))) releasing.add(JSON.parse(map.data.wish).app) } catch { /* it says so itself, below */ }
   const asked = new Map<string, Promise<boolean>>()
   const alive = (cluster: string) => asked.get(cluster) ?? asked.set(cluster, comes(cluster)).get(cluster)!
   for (const map of maps) {

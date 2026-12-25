@@ -19,12 +19,13 @@ Paved Roads is an invented payments firm on a real platform. Everything here is 
 | `tables/` | makes the tables of the database before the API starts, as its administrator | cluster `platform` |
 | `command/` | the command `pave` | your laptop |
 | `portal/` | our pages in the portal of OpenRiti | cluster `platform` |
+| `docs/` | how to use the command: [`start.md`](docs/start.md) for your first day, [`README.md`](docs/README.md) for the rest | |
 | `test/` | stand-ins for GitHub and the others, for the tests of every folder | nowhere |
 | `openspec/` | what Pave promises, and why it is built like this | |
 
 `api`, `cells`, `releases` and `tables` share one image. `main.ts` starts the one that its only argument names. Each of them begins in its own `main.ts`.
 
-`npm run build` puts what the image holds into `build/`, and the command for Linux and Windows into `release/`. The Dockerfile only copies, because the [shared build](https://github.com/pavedroads/workflows/blob/main/docs/lock.md) signs no other. `node build.ts images` leaves the command out and takes a second:
+`npm run build` puts what the image holds into `build/`, and the command for Linux, Mac and Windows into `release/`. The Dockerfile only copies, because the [shared build](https://github.com/pavedroads/workflows/blob/main/docs/lock.md) signs no other. `node build.ts images` leaves the command out and takes a second:
 
 ```
 node build.ts images && docker build -t pave . && docker run --rm pave cells
@@ -51,7 +52,7 @@ node cells/show.ts FOLDER refunds production
 
 ## How a release moves
 
-A new version starts beside the old one. Once its copies are ready it gets 10 of 100 calls, then 50, then all. Each step takes at least ten minutes and 200 calls. When it does worse than the old version, or when no figures arrive for five minutes, every call goes back by itself. One person can go back at any time, without a yes and without GitHub.
+A new version starts beside the old one. Once its copies are ready it gets 10 of 100 calls, then 50, then all. Each step takes at least ten minutes and 200 calls. While as many apps release as the clusters can carry, the next one waits and says for whom. When it does worse than the old version, or when no figures arrive for five minutes, every call goes back by itself. One person can go back at any time, without a yes and without GitHub.
 
 When Pave itself is off, the emergency key in [`clusters`](https://github.com/pavedroads/clusters/tree/main/by-hand) goes back inside the cell. Pave hears of it as soon as it runs again, keeps what the person did, and writes it into Git.
 

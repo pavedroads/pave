@@ -2,6 +2,7 @@ import { deepEqual, equal, notEqual, ok, throws } from 'node:assert/strict'
 import { test } from 'node:test'
 import { bind, check, firstState, freeze, hostsOf, placeOf, plates, sharedOf, wishOf } from '../cells.ts'
 import type { Cell, State, Thing } from '../cells.ts'
+import { cellNamespace } from '../names.ts'
 import { frozen, refunds, running, shared } from './world.ts'
 
 const objects = (cell: Cell, state: State) => bind(cell, frozen(cell), state, shared, placeOf(cell))
@@ -9,7 +10,7 @@ const one = (things: Thing[], kind: string, name: string) => things.find(t => t.
 const weights = (things: Thing[], name: string) => one(things, 'EndpointReleaseBinding', name)?.backendOverrides.map((b: any) => b.weight)
 
 test('What can\'t run together is refused', () => {
-  throws(() => check(refunds({ resources: {} }), shared), /api uses "db", which is not under resources/)
+  throws(() => check(refunds({ resources: {} }), shared), /api uses "db", which is not in this app/)
   throws(() => check(refunds({ resources: { db: { type: 'database 1.6.2' }, 'refund-asked': { type: 'topic 1.2.0' }, api: { type: 'topic 1.2.0' } } }), shared), /api is a component and a resource/)
   const rename = (name: string) => { const { api, ...rest } = refunds().components; return refunds({ components: { ...rest, [name]: api } }) }
   for (const name of ['db-rw', 'api-next']) throws(() => check(rename(name), shared), /take a shorter name that does not end in -next, -rw, -ro or -r/)
@@ -113,6 +114,26 @@ test('Whoever calls shows a pass for that one app, and whoever is called has the
   deepEqual([made.name, made.app, made.passes], ['refunds-pr-41-api', 'refunds', ['payments']])                                  // it calls as refunds
   const text = JSON.stringify({ platform: { issuer: 'x', keys: [] }, production: { issuer: 'x', keys: [{ kid: 'a' }] } })
   deepEqual(sharedOf([], [], 'r', '', text).keys, { platform: '{"keys":[]}', production: '{"keys":[{"kid":"a"}]}' })
+})
+
+test('A component may use another one of its own app, and nothing else inside that app', () => {
+  const { api, sender } = refunds().components, desk = { type: 'web 3.1.0', uses: ['api'] }, cell = refunds({ components: { api, sender, desk } })
+  check(cell, shared)
+  const { objects } = freeze(cell, shared, placeOf(cell)), made = objects.find(o => o.spec.owner.componentName === 'refunds-desk')!.spec
+  const home = cellNamespace('refunds', 'production'), host = `refunds-api.${home}.svc.cluster.local`
+  deepEqual(made.workload.container.env, [{ key: 'API_URL', value: `http://${host}:8080` }])
+  deepEqual(made.componentProfile.parameters.reach, [{ host, port: 8080, cell: home, label: 'pavedroads.dev/component', value: 'refunds-api' }])
+  deepEqual(made.componentProfile.parameters.passes, ['refunds'])
+  const config = (file: Cell, name: string) => one(bind(file, frozen(file), running(file), shared, placeOf(file)), 'ReleaseBinding', `refunds-${name}-production`).componentTypeEnvironmentConfigs
+  deepEqual([config(cell, 'api').callers, config(cell, 'desk').callers, config(refunds(), 'api').callers], [['merchant-app', 'refunds'], [], ['merchant-app']])
+  equal(config(refunds({ components: { api: { type: 'api 3.1.0' }, desk } }), 'api').keys, 'keys of production')               // so the api can check the pass
+  throws(() => check(refunds({ components: { api, sender, desk: { ...desk, uses: ['desk'] } } }), shared), /desk uses "desk", which is not in this app/)
+  throws(() => check(refunds({ components: { api, sender, desk: { ...desk, uses: ['sender'] } } }), shared), /desk uses sender, and a worker answers nobody/)
+})
+
+test('No app is called k3s, because the clusters take passes for that name', () => {
+  throws(() => check({ ...refunds(), app: 'k3s' }, shared), /no app can be called k3s/)
+  throws(() => check(refunds({ components: { api: { type: 'api 3.1.0', calls: ['k3s'] } } }), shared), /no app can be called k3s/)
 })
 
 test('Before production an app answers at its own address, also when its file opens nothing', () => {
