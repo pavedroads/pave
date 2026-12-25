@@ -301,6 +301,10 @@ test('03:12: Chloe, on call, goes back alone, while GitHub and the approval mach
   const [taken, good] = (await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refunds/releases')).body.versions
   assert.deepEqual([taken.version, taken.share, taken.back.by, taken.back.record, taken.back.incident], ['v1.1.0', 0, 'Chloe Dubois', back.body.record, 'INC-209'])
   assert.deepEqual([good.version, good.word, good.share, good.back], ['v1.0.0', 'Latest', 100, undefined])
+  // The one that was taken back was good after all. A number is used once and its build makes no second draft, so the answer names the way that works, before anybody waits for the half hour in staging.
+  w.kube.healthy('refunds', 'staging', 12)
+  const once = (await w.call(program, 'leila-haddad', 'POST', '/v1/releases?plan=yes', { app: 'refunds' })).body
+  assert.deepEqual([once.message, once.fix], ['v1.1.0 went back, and a number is used only once.', `Merge the next change, the mend or any small one. Its build stands on top of v1.1.0 and gets a new number. Why it went back: pave why ${back.body.record}`])
   assert.deepEqual([page(w, 'v1.0.0').make_latest, page(w, 'v1.1.0').prerelease], ['true', true])
   assert.match(page(w, 'v1.1.0').body, new RegExp(`\\nWent back: \\d\\d:\\d\\d, ${back.body.record}$`))
   assert.doesNotMatch([...w.github.repos.values()].flatMap(repo => [...repo.commits.values()].map(c => c.message).concat(repo.pulls.map(p => p.body))).join('\n'), /INC-209/, 'the reason stays in the record')
