@@ -12,7 +12,7 @@ type Agent = { name: string, team: string, purpose: string, level?: number, coun
 export async function list(): Promise<Output> {
   const said = await get<{ agents: Agent[] }>('/v1/agents')
   remember('agents', said.agents.map(a => a.name))
-  return { body: said, lines: said.agents.length ? columns(said.agents.map(a => [bold(a.name), a.team, a.purpose, a.paused ? yellow(`paused, ${a.paused}`) : a.counts === false ? a.why ?? '' : a.level === undefined ? '' : `level ${a.level}`])) : ['No team has an agent yet.'] }
+  return { body: said, lines: said.agents.length ? columns(said.agents.map(a => [bold(a.name), a.team, a.purpose, a.paused ? `${yellow(`paused, ${a.paused}`)}${a.why ? `. ${a.why}` : ''}` : a.counts === false ? a.why ?? '' : a.level === undefined ? '' : `level ${a.level}`])) : ['No team has an agent yet.'] }
 }
 
 const button = (verb: 'pause' | 'resume', done: string) => async (input: Input): Promise<Output> => {

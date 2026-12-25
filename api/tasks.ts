@@ -1,11 +1,11 @@
 // The tasks of our agents. A task may do little, and Pave asks at every step: the card, the switch, and the three limits. Nothing here believes what a task says about itself.
 // Its program runs elsewhere and only calls. Its pass is the one of its pod, and the pod has the name of the task: r-1042 for the record R-1042.
-import { mayChange, mayStep, milliseconds, pauseOf, pounds, asPounds } from '@pavedroads/agents'
+import { levelOf, mayChange, mayStep, milliseconds, models, pauseOf, pounds, asPounds } from '@pavedroads/agents'
 import { callFor, wrongWithAsk } from '@pavedroads/specs/api'
 import { agentsOf, standingOf, stateOf } from './agents.ts'
 import { bringUp, checksOf, fileOf, filesOf, handOver, notesOf, sentenceOf, start, tell, type Change } from './hand-over.ts'
 import { No, limit, notThere, notYou, ours, wrong } from './no.ts'
-import type { Pave } from './pave.ts'
+import { isPractice, type Pave } from './pave.ts'
 import { OtherAsk, type Entry, type Row, type Said } from './records.ts'
 import { called, type Somebody } from './rights.ts'
 import { path, type Answer, type Call, type Route } from './server.ts'
@@ -112,14 +112,17 @@ const does = (name: string, work: Do): Route[3] => async (call, caller) => {
 
 const begin: Do = async ({ pave }, task) => {
   await may(pave, task, 'begin')
-  const { work, row, tries } = task, { card } = (await agentsOf(pave)).get(work.agent)!, { agent, lead, repository, event, about, pullRequest } = work, began = task.began?.began ?? new Date(Date.now()).toISOString()
+  const { work, row, tries } = task, its = (await agentsOf(pave)).get(work.agent)!, { card } = its, { agent, lead, repository, event, about, pullRequest } = work, began = task.began?.began ?? new Date(Date.now()).toISOString()
   const where = task.began ? {} : await start(pave, task)
   if (!where) {                                                                                  // somebody was faster: nobody waits for this one, and nobody gets a page about it
     const text = `Pull request ${pullRequest!.number} is closed already, so nothing was to do`
     await pave.records.end(task.record, 'done', 'pave', { text })
     throw notYou(text)
   }
-  const said: Said = task.began ? [work.agent, 'task-began-again', {}] : [work.agent, 'task-began', { began, until: new Date(Date.parse(began) + milliseconds(card.limits.time)).toISOString(), ...where }]
+  // Who did it, how far it may go here, and what stands behind it: from the card and never from the agent.
+  const practice = isPractice(row.app ?? ''), { name: model, instructions } = card.model
+  const { level } = levelOf(card, work.work, row.team ?? '', { ...standingOf(await pave.org(), its, await stateOf(pave.records.sql)), practice: false })
+  const said: Said = task.began ? [work.agent, 'task-began-again', {}] : [work.agent, 'task-began', { began, until: new Date(Date.parse(began) + milliseconds(card.limits.time)).toISOString(), ...where, level, ...(practice ? { practice } : {}), model, instructions, ...(models[model]?.standIn ? { standIn: true } : {}) }]
   const before = tries.map(({ title, files, checks, says }) => ({ title, files, checks, says }))
   return { body: { task: task.name, agent, lead, work: work.work, app: row.app, team: row.team, repository, event, about, ...(pullRequest ? { pullRequest } : {}), tries: Number(card.limits.tries), began, ...(task.began ? { before } : {}) }, said }
 }
@@ -212,9 +215,13 @@ export function taskSteps(pave: Pave): Record<string, Handler> {
       if (task.ended) return { done: {} }
       const no = await whyNot(pave, task, 'read-code'), late = !task.began && now - task.row.asked_at.getTime() > 60 * MINUTE ? 'No place was free for it within an hour' : undefined
       if (!no && !late) return { wait: 5, for: task.began ? `${task.work.agent}, which works on it` : `a place where ${task.work.agent} can work` }
-      if (task.began && now - (since ?? now) < GRACE * 1000 * pave.steps.pace) return { wait: 5, for: 'the end of its step', keep: { since: since ?? now } }
+      if (!task.began) return await alone(pave, job.record, async () => {
+        if ((await taskOf(pave, job.record))!.began) return { wait: 5, for: `${task.work.agent}, which works on it` }
+        throw new End('done', `It never began: ${(no?.message ?? late)!.replace(/\.$/, '')}. Nothing was done, and the same event may wake it once more`)
+      })
+      if (now - (since ?? now) < GRACE * 1000 * pave.steps.pace) return { wait: 5, for: 'the end of its step', keep: { since: since ?? now } }
       await alone(pave, job.record, async () => {
-        if (!(await taskOf(pave, job.record))!.ended) await pave.records.say(job.record, 'pave', 'task-ended', { how: 'stopped', because: /over|within/.test((no?.message ?? late)!) ? 'time' : /used up/.test(no?.message ?? '') ? 'money' : 'refused', text: no?.message ?? late })
+        if (!(await taskOf(pave, job.record))!.ended) await pave.records.say(job.record, 'pave', 'task-ended', { how: 'stopped', because: !no?.more.limit ? 'refused' : no.more.limit.startsWith('£') ? 'money' : 'time', text: no?.message })
       })
       return { done: {} }
     },
@@ -227,7 +234,8 @@ export function taskSteps(pave: Pave): Record<string, Handler> {
     /** It stays in `pave todo` until a person dealt with it. */
     'agent-is-read': async job => {
       const task = (await taskOf(pave, job.record))!, own = task.tries.at(-1)?.pullRequest, number = own ?? task.work.pullRequest?.number, team = called(task.row.team ?? '')
-      const pull = number && await pave.github.with(task.work.repository, { pull_requests: 'read' }).get(`/pulls/${number}`)
+      // Asked once a minute for as long as nobody reads it. What has not changed costs nothing of the questions that GitHub allows us.
+      const pull = number && (await pave.github.with(task.work.repository, { pull_requests: 'read' }).news(`/pulls/${number}`)).data
       if (pull?.merged_at) { job.say('pave', 'task-was-read', { pullRequest: number }); return { done: { number } } }
       if (pull?.state === 'closed') throw new End(own ? 'refused' : 'done', `Somebody closed pull request ${number}`)
       // Dependabot brings its own one onto the new main, and Pave lays the agent's files on top. Not while the agent is stopped: then a person looks first.

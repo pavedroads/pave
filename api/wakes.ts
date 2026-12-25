@@ -7,6 +7,7 @@ import type { Pave } from './pave.ts'
 import { findingsOf } from './porthos.ts'
 import { isApp } from './rights.ts'
 import { TASK_STEPS, type Version, type Work } from './tasks.ts'
+import { whyOf } from './tasks-say.ts'
 
 const WORK = 'update-dependencies', DEPENDABOT = 'dependabot[bot]', GOOD = ['success', 'neutral', 'skipped']
 type Woken = Pick<Work, 'event' | 'about' | 'versions' | 'pullRequest'> & { key: string }
@@ -28,11 +29,18 @@ export async function wakeAgents(pave: Pave): Promise<string[]> {
   return made
 }
 
-async function wake(pave: Pave, { card }: Agent, app: string, team: string, { key, ...about }: Woken): Promise<string> {
-  const what: Work = { agent: card.name, lead: card.lead, work: WORK, repository: app, ...about }
-  const had = await pave.records.known({ caller: 'pave:wakes', key })
-  if (had) return had.record
-  const { record } = await pave.records.begin({ ask: 'agent-task', app, team, person: 'pave', what: { ...what, key }, caller: 'pave:wakes', key, steps: TASK_STEPS.map(name => ({ name, input: { agent: card.name } })) })
+/** The record of this event, or the key for a new one. A task that never began left nothing to read: somebody had stopped the agent, or no place was free. So its event may wake the agent once more. */
+async function known(pave: Pave, event: string): Promise<{ record: string } | { key: string }> {
+  for (let n = 1, key = event; ; key = `${event} ${++n}`) {
+    const had = await pave.records.known({ caller: 'pave:wakes', key })
+    if (!had) return { key }
+    if ((await pave.records.row(had.record))?.state === 'open' || (await pave.records.entries(had.record)).some(one => one.what === 'task-began')) return { record: had.record }
+  }
+}
+async function wake(pave: Pave, { card }: Agent, app: string, team: string, { key: event, ...about }: Woken): Promise<string> {
+  const what: Work = { agent: card.name, lead: card.lead, work: WORK, repository: app, ...about }, had = await known(pave, event)
+  if ('record' in had) return had.record
+  const { key } = had, { record } = await pave.records.begin({ ask: 'agent-task', app, team, person: 'pave', reason: whyOf(what), what: { ...what, key }, caller: 'pave:wakes', key, steps: TASK_STEPS.map(name => ({ name, input: { agent: card.name } })) })
   void pave.steps.go(record)
   return record
 }
@@ -52,9 +60,11 @@ async function red(pave: Pave, app: string, pulls: Pull[]): Promise<Woken[]> {
     if (runs.some(one => one.status !== 'completed') || !runs.some(one => !GOOD.includes(one.conclusion))) continue
     const moves = movesOf(pull), [first] = moves
     if (!first) continue
-    const names = ((await pave.github.with(app, { pull_requests: 'read' }).get(`/pulls/${pull.number}/files?per_page=100`)) as any[] ?? []).map(one => String(one.filename)), day = pull.created_at.slice(0, 10)
+    // Its files matter for a new task only, so whoever is known already costs no question.
+    const key = `red-dependabot ${app} ${pull.number}`, files = 'record' in await known(pave, key) ? [] : (await pave.github.with(app, { pull_requests: 'read' }).get(`/pulls/${pull.number}/files?per_page=100`)) as any[] ?? []
+    const names = files.map(one => String(one.filename)), day = pull.created_at.slice(0, 10)
     all.push({
-      key: `red-dependabot ${app} ${pull.number}`, about: { name: first.name, version: first.from, file: names.find(one => /(^|\/)(package\.json|Dockerfile|pom\.xml)$/.test(one)) ?? names[0] ?? 'package.json' },
+      key, about: { name: first.name, version: first.from, file: names.find(one => /(^|\/)(package\.json|Dockerfile|pom\.xml)$/.test(one)) ?? names[0] ?? 'package.json' },
       event: { kind: 'red-dependabot', ...(moves.length > 1 ? { says: `It moves ${moves.length} packages at once: ${moves.map(({ name, from, to }) => `${name} from ${from} to ${to}`).join(', ')}.` } : {}) },
       pullRequest: { number: pull.number, by: 'Dependabot', to: first.to }, versions: Object.fromEntries(moves.map(({ name, to }) => [name, [{ version: to, day }]])),
     })
@@ -79,7 +89,7 @@ async function flaws(pave: Pave, app: string, pulls: Pull[]): Promise<Woken[]> {
 /** Once a month: does the app stand on our newest image? Dependabot looks at our images too, so one update has one pull request. */
 async function round(pave: Pave, app: string, pulls: Pull[]): Promise<Woken[]> {
   const month = new Date(Date.now()).toISOString().slice(0, 7), key = `monthly-round ${app} ${month}`
-  if (await pave.records.known({ caller: 'pave:wakes', key })) return []
+  if ('record' in await known(pave, key)) return []
   const base = `${pave.settings.images}/images/`, text = await pave.github.with(app, { contents: 'read' }).file('Dockerfile') ?? '', from = text.split('\n').find(one => one.startsWith(`FROM ${base}`))?.slice(`FROM ${base}`.length).split(' ')[0]
   const [, name, tag, digest] = /^([a-z0-9-]+):([0-9.]+)@(sha256:[0-9a-f]{64})$/.exec(from ?? '') ?? []
   if (!name || !tag || pulls.some(pull => movesOf(pull).some(move => move.name === name || move.name.endsWith(`/images/${name}`)))) return []
