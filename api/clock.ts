@@ -117,7 +117,8 @@ async function ended(pave: Pave, one: Timed, had: { due: number; at: number }, n
   const text = `The run ${one.name} of ${one.repository} has no good end`
   if (now - since > most) await alarm(pave, text, 'platform', { page: runs[0]?.html_url }); else if (good) await fineAgain(pave, text)
   if (runs.some(run => !['push', 'pull_request'].includes(run.event) && Date.parse(run.created_at) >= had.due)) await fineAgain(pave, didNotBegin(one))
-  else if (now - had.at > BEGINS) await alarm(pave, didNotBegin(one), 'platform', { page: pageOf(one) })
+  // Twenty newer ones hide it: then nobody knows, and nobody is called for that.
+  else if (now - had.at > BEGINS && !(runs.length === 20 && Date.parse(runs.at(-1).created_at) >= had.due)) await alarm(pave, didNotBegin(one), 'platform', { page: pageOf(one) })
 }
 
 /** One alarm for one trouble: the same one joins while it is open. Closing the issue ends it. */
