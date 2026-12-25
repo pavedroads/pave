@@ -12,6 +12,10 @@ test('refunds starts: one line in org, one commit of starter code, and it runs i
   const w = await world(t), program = await w.start()
   const said = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', refunds)
   assert.deepEqual([said.status, said.body.record, said.body.page], [202, 'R-1001', 'http://portal.pavedroads.localhost:7080/records/R-1001'], JSON.stringify(said.body))
+  // The command says "Look again: pave app status refunds". That has to work from the first second, before org has the line.
+  const early = await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refunds')
+  assert.deepEqual([early.status, early.body.team, early.body.purpose, early.body.open?.map((one: any) => [one.record, one.usually])], [200, 'checkout', refunds.purpose, [['R-1001', '10 minutes']]], JSON.stringify(early.body))
+  assert.equal((await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refund')).status, 404)
   await w.until('the first files', () => w.github.repos.has('refunds') && w.github.file('refunds', 'app.yaml'), turn(w))
   const repo = w.github.repo('refunds'), first = w.github.main('refunds')
   assert.match(w.github.file('org', 'repositories.yaml')!, /^refunds: checkout$/m)

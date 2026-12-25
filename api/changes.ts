@@ -36,7 +36,7 @@ export async function bring(github: GitHub, job: Job, change: Change): Promise<T
   }
   if (await isOld(repo, sha, change)) return again()
   const [check] = (await repo.news(`/commits/${sha}/check-runs?check_name=${APPROVAL.check}&app_id=${APPROVAL.app}&filter=latest`)).data?.check_runs ?? []
-  const wait: Turn = { wait: 10, for: check?.output?.title ?? change.waits ?? `the check ${APPROVAL.check} on pull request ${number}`, keep: { number, sha } }
+  const wait: Turn = { wait: 10, for: check?.output?.title ? `pave-approval, which says: ${check.output.title}` : change.waits ?? `the check ${APPROVAL.check} on pull request ${number}`, keep: { number, sha } }
   if (!LET_IN.includes(check?.conclusion)) return wait
   if (change.hold) return { wait: 5, for: 'the other half', keep: { number, sha, ready: true } }
   try {
