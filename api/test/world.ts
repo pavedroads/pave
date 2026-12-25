@@ -83,7 +83,7 @@ export async function world(t: TestContext) {
     /** One call as this person. A POST gets a key of its own, unless the test names one. */
     call: async (program: Program, who: string, method: string, path: string, body?: object, { key = randomUUID() as string, minutesAgo = 0 } = {}) => {
       const text = body === undefined ? undefined : JSON.stringify(body)
-      const pass = who === 'pave-approval' ? signIn.approval(method, path, text) : who.startsWith('letterbox') ? signIn.program(who.endsWith('production') ? 'production' : 'nonprod', who) : signIn.person(who, minutesAgo)
+      const pass = who === 'pave-approval' ? signIn.approval(method, path, text) : who.startsWith('letterbox') ? signIn.program(who.endsWith('production') ? 'production' : 'nonprod', who.replace('letterbox', 'write')) : signIn.person(who, minutesAgo)
       const answer = await fetch(`http://127.0.0.1:${program.port}${path}`, { method, headers: { authorization: pass, ...(method === 'POST' ? { 'idempotency-key': key } : {}) }, ...(text === undefined ? {} : { body: text }) })
       return { status: answer.status, body: await answer.json() as any }
     },
