@@ -10,7 +10,7 @@ import { hurry } from './hurry.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
 import { versions } from './image.ts'
 import { isPractice } from './pave.ts'
-import { carry } from './papers.ts'
+import { carry, went } from './papers.ts'
 import type { Pave } from './pave.ts'
 import { OtherAsk, sorted, type NewAsk, type Plan } from './records.ts'
 import { candidate, planOf } from './release.ts'
@@ -253,7 +253,7 @@ async function approvalAnswers({ pave, body }: Call): Promise<Answer> {
   void pave.steps.go(row.record, true)
   return { body: { record: row.record, state: row.state } }
 }
-/** A signed paper for the sign-in. Pave carries it and can't read more into it than what stands there. */
+/** A signed paper for the sign-in. Pave carries it and can't read more into it than what stands there. The same paper once more is no second order: whoever sends it hears how it went. */
 async function orders(call: Call): Promise<Answer> {
   const { pave, body } = call
   if (typeof body.paper !== 'string' || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(body.paper)) throw wrong('A paper is one signed line')
@@ -261,8 +261,9 @@ async function orders(call: Call): Promise<Answer> {
   if (ours) return ours
   const id = createHash('sha256').update(body.paper).digest('hex').slice(0, 32)
   await pave.records.sql`insert into seen (source, mark, at) values (${`paper:${id}`}, ${body.paper}, ${new Date(Date.now())}) on conflict (source) do nothing`
-  await carry(pave).catch(() => {})                                                              // the loop tries again
-  return { status: 202, body: { paper: id } }
+  // Most are done within a second. When the sign-in is slow, nobody waits here for it: the loop goes on.
+  await Promise.race([carry(pave).catch(() => {}), new Promise(done => setTimeout(done, 3_000).unref())])
+  return { status: 202, body: { paper: id, ...await went(pave, id) } }
 }
 
 async function yes(call: Call): Promise<Answer> {
