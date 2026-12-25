@@ -87,6 +87,23 @@ test('One call that failed counts, although its counter was never seen at 0', as
   assert.equal((await get('/v1/teams/checkout')).apps.find((one: any) => one.name === 'refunds').keepsPromise, false)
 })
 
+// On 25 December 2026 a version of refunds let its callers wait until they gave up. Every one of them had read "No answer came", and the page said "0 failed".
+test('Whoever got no answer at all counts as a failed call, on the card, in the chart and in the promise', async t => {
+  const { store, get } = await scene(t, 'production')
+  store.arrives('production', { from: ago(110) }); store.calls('refunds', 'production', 'api', 10, { from: ago(100) })
+  store.givenUp('refunds', 'production', 'api', 3, 10, { from: ago(100) }, ago(20)); store.neverAnswered('refunds', 'production', 'api', 2, { from: ago(15) })
+  const { promise, calls } = await get('/v1/apps/refunds')
+  assert.deepEqual([calls.failed, promise.goals[0].used], [5, 5])
+  assert.equal(calls.points.reduce((sum: number, one: any) => sum + one.failed, 0), 5)
+  assert.ok(Math.abs(calls.answered - 1000) <= 10, `${calls.answered} answered calls in 100 minutes`)
+})
+
+test('The proxy counts from 0 before anybody calls, and the card still waits for the first call', async t => {
+  const { store, get } = await scene(t, 'production')
+  store.arrives('production', { from: ago(30) }); store.givenUp('refunds', 'production', 'api', 0, 0, { from: ago(20) }, ago(20)); store.neverAnswered('refunds', 'production', 'api', 0, { from: ago(20) })
+  assert.deepEqual((await get('/v1/apps/refunds')).calls, { waitsFor: 'the first call' })
+})
+
 test('The oldest message, and a run without a good end', async t => {
   const { store, get } = await scene(t, 'production'), topic = { stream_name: 'refund-asked' }, reader = { ...topic, consumer_name: 'refunds-sender' }, goals = async () => Object.fromEntries((await get('/v1/apps/refunds/objectives')).parts.map((one: any) => [one.name, one.goals.goals[0]]))
   store.arrives('production', { from: ago(60) })

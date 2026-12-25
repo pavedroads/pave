@@ -13,8 +13,9 @@ import { limit, No } from './no.ts'
 import { nobodyCalls, reached } from './reach.ts'
 import { cellPath, isPractice, type Pave } from './pave.ts'
 import { called, list, short, type Org } from './rights.ts'
+import { told } from './stands.ts'
 import { End, type Handler, type Job } from './steps.ts'
-import { tellBack, tellSteps } from './tell.ts'
+import { tellBack, tellFew, tellSteps } from './tell.ts'
 
 export type Candidate = { image: string; version: string; commit: string; build: string; draft: Draft; next: Cell; live?: Cell; changes: string[]; money: string; ready?: string; again: boolean; people: string[]; early: string[] }
 
@@ -183,11 +184,13 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
       await wentBack(pave, app, version, job.record)
       throw new End('gone-back', stand?.says?.text ?? `${version} did worse than ${state.main.version}`, { to: state.main.version }, 'pave-releases')
     }
+    const few = !!state?.main && state.next?.image === image && / calls in a day\. An approver has to say/.test(stand?.says?.text ?? '')
+    if (few && kept.few !== state.step) await tellFew(pave, job, version, state.main!.version, state.step, stand!.says!.text)
     // A first version that does not come up waits without an end. Its team can mend it, so they read where to look, and the next version takes its place.
     const never = state?.step === 'closed' && !!state.ill && Date.now() - Date.parse(state.ill) > 10 * 60_000
     // Until the release program has seen this version, its last sentence is still about the one before.
-    const why = state && !ours ? `${version} starts in production` : never ? `${version} does not come up in production. Its lines: pave app logs ${app} --env production. Merge a change that mends it, and ask again: the next version takes its place` : stand?.says?.text ?? 'OpenRiti'
-    return { wait: 5, for: why, keep: { ...kept, now, mine } }
+    const why = state && !ours ? `${version} starts in production` : never ? `${version} does not come up in production. Its lines: pave app logs ${app} --env production. Merge a change that mends it, and ask again: the next version takes its place` : stand?.says ? told(version, stand.says.text) : 'OpenRiti'
+    return { wait: 5, for: why, keep: { ...kept, now, mine, ...(few ? { few: state.step } : {}) } }
   }
 
   const latest: Handler = async job => {

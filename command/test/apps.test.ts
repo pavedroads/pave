@@ -176,6 +176,11 @@ test('Accepted is not ready', async t => {
 Waiting for: the database
 Usually takes: 3 minutes
 Or wait here: pave app status refunds --wait`])
+  // A release waits for many things, one after the other. It was accepted before the first of them.
+  it.says['GET /v1/apps/refunds'] = () => ({ status: 200, body: { name: 'refunds', team: 'checkout', open: [{ record: 'R-1077', ask: 'release', waitsFor: 'v1.1.0 gets every call', asked: new Date(Date.now() - 2_110_000).toISOString(), since: new Date(Date.now() - 28_000).toISOString() }] } })
+  assert.deepEqual((await pave('app status refunds')).out.split('\n').slice(0, 2), ['Accepted 35 min 10 s ago, not ready.', 'Waiting for: v1.1.0 gets every call'])
+  it.says['GET /v1/records/R-1077'] = () => ({ status: 200, body: { record: 'R-1077', ask: 'release', app: 'refunds', state: 'open', waitsFor: 'v1.1.0 gets every call', asked: { person: 'Leila Haddad', at: new Date().toISOString() }, entries: [] } })
+  assert.equal((await pave('why R-1077')).out.split('\n')[0], 'Release R-1077, refunds: v1.1.0 gets every call')
 })
 
 test('A place says what happens there, in the words of the release', async t => {

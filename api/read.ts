@@ -19,6 +19,7 @@ import { morningOf, yesFrom } from './morning.ts'
 import { notThere, notYou } from './no.ts'
 import { PLACES, type Pave } from './pave.ts'
 import { findingsOf, inWords, ruleOf, saidOf } from './porthos.ts'
+import { healthyFor } from './maps.ts'
 import { nobodyCalls } from './reach.ts'
 import type { Entry, Row } from './records.ts'
 import { called, isApp, worksFor, type Org, type Somebody } from './rights.ts'
@@ -97,10 +98,10 @@ async function apart(pave: Pave, app: string, stands: Map<string, Stand>, places
   return had.map(({ place, image }) => { const commit = twice.some(one => one.place === place) && built.get(image!); return commit ? { ...place, commit: commit.slice(0, 7) } : place })
 }
 
-/** The open asks of an app: "Accepted 1 min 20 s ago, not ready. Waiting for: the database." */
+/** The open asks of an app: "Accepted 1 min 20 s ago, not ready. Waiting for: the database." `since` is when it began to wait for this one thing, and a release waits for many, one after the other. */
 async function openAsks(pave: Pave, app: string): Promise<object[]> {
   const rows = await pave.records.sql<Row[]>`select * from records where app = ${app} and state = 'open' and ask <> 'alarm' order by asked_at desc limit 20`
-  return Promise.all(rows.map(async row => { const waits = await pave.steps.waitsFor(row.record); return { record: row.record, ask: row.ask, waitsFor: waits?.for ?? '', since: waits?.since ?? row.asked_at.toISOString(), usually: waits?.failing ? '' : await usually(pave, row, waits?.for), page: pave.page(row.record) } }))
+  return Promise.all(rows.map(async row => { const waits = await pave.steps.waitsFor(row.record); return { record: row.record, ask: row.ask, waitsFor: waits?.for ?? '', asked: row.asked_at.toISOString(), since: waits?.since ?? row.asked_at.toISOString(), usually: waits?.failing ? '' : await usually(pave, row, waits?.for), page: pave.page(row.record) } }))
 }
 /** What the person was told when they asked. While something is silent nobody knows how long it takes, so no usual time stands there. The first version of an app goes live faster than a later one, and an open look waits for no yes any more. */
 const usually = async (pave: Pave, row: Row, waits = ''): Promise<string> =>
@@ -199,7 +200,7 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
   const show = (one: Draft) => {
     const had = byVersion(one.version), entries = had?.entries ?? [], row = had?.row, record = one.record ?? row?.record, back = entries.find(entry => entry.what === 'gone-back'), taken = byHand.findLast(back => back.version === one.version)
     return {
-      version: one.version, word: one.pre ? 'Pre-release' : latest === one.version ? 'Latest' : 'Older', label: label(one.version), what: one.body.split('\n').find(line => line && !/^(What is new since|Image|Commit|Run record|#)/.test(line))?.replace(/^- /, '') ?? '', wrote: names(news.get(one.version) ?? [], 'wrote') || ((entries[0]?.data.wrote ?? []) as string[]).map(called).join(', '), ...(names(news.get(one.version) ?? [], 'read') ? { read: names(news.get(one.version)!, 'read') } : {}),
+      version: one.version, word: one.pre ? 'Pre-release' : latest === one.version ? 'Latest' : 'Older', label: label(one.version), what: one.body.split('\n').find(line => line && !/^(What is new since|Image|Commit|Run record|#)/.test(line))?.replace(/^- /, '').replace(/ \(#\d+(?:;.*)?\)$/, '') ?? '', wrote: names(news.get(one.version) ?? [], 'wrote') || ((entries[0]?.data.wrote ?? []) as string[]).map(called).join(', '), ...(names(news.get(one.version) ?? [], 'read') ? { read: names(news.get(one.version)!, 'read') } : {}),
       ...(row ? yesOf(row, entries) : { asked: '' }), live: one.at ?? '', share: tool ? (latest === one.version ? 100 : 0) : shares.get(one.version) ?? 0, ...(record ? { record } : {}), page: one.page,
       ...(taken ? { back: backOf(taken.at.toISOString(), taken) } : back ? { back: backOf(back.at, row!, back.data.record) } : {}),
     }
@@ -207,13 +208,18 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
   const asked = told.find(({ row }) => row.state === 'open'), version = asked?.entries[0]?.data.version ?? next?.version, runs = all.find(one => one.version === latest), commit = asked?.entries[0]?.data.commit ?? next?.commit
   const step = asked && await pave.steps.waitsFor(asked.row.record)
   /** Where the next version is while nobody asks for it. A tool runs nowhere first, so only the last try has something to say. */
-  const waits = (): string => {
-    if (!tool) return staging?.image === next?.image ? 'Runs in staging' : 'On its way to staging, by itself'
+  const waits = async (): Promise<string> => {
+    if (!tool && staging?.image !== next?.image) return 'On its way to staging, by itself'
+    if (!tool) {
+      // Whoever does not know the next command by heart would wait for something that never comes.
+      const healthy = Math.floor(healthyFor(await pave.maps.read(app, 'staging'), next!.image!)), long = healthy < 120 ? `${healthy} minutes` : `${Math.floor(healthy / 60)} hours`
+      return healthy === 0 ? 'Runs in staging' : healthy < 30 ? `Healthy in staging for ${long}. It can go live from ${clock(Date.now() + (30 - healthy) * 60_000)} on` : `Healthy in staging for ${long}. Put it live: pave release promote ${app}`
+    }
     const tried = told.find(({ entries }) => entries[0]!.data.version === version && entries[0]!.data.commit === commit)
     return tried ? `${tried.entries.at(-1)!.data.text ?? tried.row.state} (${tried.row.record})` : 'Nobody has asked for it yet'
   }
   return { body: { asOf: now(), versions: out.map(show), ...(version ? { next: {
-    version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, commit), says: !asked ? waits() : stand && step?.step === 'calls' && !step.failing && stand.state?.next?.version === version ? await howItGoes(pave, stand, sentence(step)) : sentence(step),
+    version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, commit), says: !asked ? await waits() : stand && step?.step === 'calls' && !step.failing && stand.state?.next?.version === version ? await howItGoes(pave, stand, sentence(step)) : sentence(step),
     ...(asked ? { record: asked.row.record, ...(await asksForYes(pave, asked.row.record, asked.entries) ? { yes: pave.yesPage(asked.row.record) } : {}) } : {}), team,
   } } : {}) } }
 }

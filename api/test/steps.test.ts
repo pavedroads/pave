@@ -47,6 +47,21 @@ test('somebody is silent: again after 5 s, 30 s, 2 min and 5 min, and then the r
   assert.equal((await s.row())!.state, 'open')
 })
 
+// On 25 December 2026 GitHub took no questions for seven minutes, and after it a partner that had waited since 04:10 "waited since 06:39".
+test('a silence only interrupts a wait: it goes on from its first minute, and a new wait begins with its own', async t => {
+  let turn: () => any = () => ({ wait: 5, for: 'the approval page' })
+  const s = await scene(t, { line: async () => turn() }), now = async (): Promise<{ for: string; since: string }> => { await s.steps.go(s.record, true); return (await s.sql<{ result: any }[]>`select result from steps`)[0]!.result }
+  const first = await now()
+  turn = () => { throw silent() }
+  const quiet = await now(); await now()
+  assert.notEqual(quiet.for, first.for)
+  turn = () => ({ wait: 5, for: 'the approval page' })
+  assert.deepEqual([(await now()).since, (await now()).since], [first.since, first.since])
+  turn = () => { throw silent() }; await now()
+  turn = () => ({ wait: 5, for: 'the build' })
+  assert.ok((await now()).since > first.since)
+})
+
 test('a step can end the ask, and what was still to do is left', async t => {
   let later = 0
   const s = await scene(t, { line: async () => { throw new End('refused', 'Not now', { reason: 'Friday' }, 'sofia-marques') }, files: async () => { later++; return { done: {} } } })

@@ -37,6 +37,10 @@ Once its copies are ready, Pave SHALL send a version 10%, 50%, then all calls, e
 - **WHEN** no figures come for 5 minutes, and v1.1.0 has 50%
 - **THEN** v1.0.0 gets every call, and v1.1.0 begins at 10% once there are figures
 
+#### Scenario: Somebody watches
+- **WHEN** v1.1.0 has 10 of 100 calls since 06:29, and Leila opens Releases or types `pave release status refunds`
+- **THEN** they read "v1.1.0 gets 10 of 100 calls since 06:29. It failed 0 of 32 calls, and v1.0.0 0 of 320. 50 of 100 from 06:39 on at the earliest, if it does no worse than v1.0.0"
+
 ### Requirement: One person goes back, alone, at once
 `pave release rollback` SHALL let one engineer or approver of the team, or whoever is on call, bring back one of the last two healthy versions. The calls move first, so it needs neither GitHub nor the approval machine. Only image, calls, uses, settings, secrets and schedule go back. The database stays, so a version must work with the tables of the next one. The older version is Latest again, and the page of the newer one says when, with the number, such as INC-209.
 

@@ -98,7 +98,7 @@ export async function list({ flags }: Input): Promise<Output> {
 }
 
 type Goal = { what: string, goal: number, is?: number, allowed?: number, used?: number }
-type Waits = { record: string, ask?: string, waitsFor: string, since: string, usually?: string }
+type Waits = { record: string, ask?: string, waitsFor: string, asked?: string, since: string, usually?: string }
 type Place = { environment: string, version?: string, commit?: string, healthy?: boolean, waitsFor?: string, says?: string, share?: number }
 export type Status = {
   name: string, team: string
@@ -119,7 +119,7 @@ export async function status(input: Input): Promise<Output> {
   const waits = brings(app), beside = app.open?.filter(one => !BRINGS.includes(one.ask ?? 'image')) ?? []
   return {
     body: app, exit: waits ? 10 : 0,
-    lines: [...statusLines(app), ...(waits ? waitingLines(waits, `pave app status ${name} --wait`) : []), ...beside.map(one => dim(`Also open: ${one.record} waits for ${one.waitsFor}. The app does not wait for it.`))],
+    lines: [...statusLines(app), ...(waits ? waitingLines(waits, `pave app status ${name} --wait`) : []), ...beside.map(one => dim(`Also open: ${one.record} waits for ${one.waitsFor.replace(/\.$/, '')}. The app does not wait for it.`))],
   }
 }
 /** These bring something to run. An app is as ready as it can be while somebody looks inside, or Security reads an ask for a partner. */
@@ -128,7 +128,7 @@ const brings = (app: Status): Waits | undefined => app.open?.find(one => BRINGS.
 
 /** Accepted is not ready: since when, for what, and how long that usually takes. */
 export const waitingLines = (waits: Waits, wait: string) => [
-  yellow(`Accepted ${took(Date.now() - Date.parse(waits.since))} ago, not ready.`),
+  yellow(`Accepted ${took(Date.now() - Date.parse(waits.asked ?? waits.since))} ago, not ready.`),
   `Waiting for: ${waits.waitsFor}`, ...(waits.usually ? [`Usually takes: ${waits.usually}`] : []), `Or wait here: ${wait}`,
 ]
 

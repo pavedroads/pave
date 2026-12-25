@@ -39,6 +39,12 @@ export function goalsOf(name: string, part: Part, does?: Does): Goal[] {
 }
 export const kept = (goals: Goal[]): boolean | undefined => { const known = goals.filter(goal => goal.is !== undefined); return known.length ? known.every(({ what, is, goal }) => (what === 'answered' ? is! >= goal : is! <= goal)) : undefined }
 
+/** "error budget 82% left": whoever asks for a release reads what the app can still afford this month. Nothing, while nobody has counted enough calls. */
+export async function budgetLeft(pave: Pave, app: string, live: Cell | undefined): Promise<string | undefined> {
+  const first = live && firstOf(live), goal = first && goalsOf(...first, await doesOf(pave, app, 'production')).find(one => one.what === 'answered' && one.allowed)
+  return goal ? `error budget ${Math.max(0, Math.round(100 * (1 - (goal.used ?? 0) / goal.allowed!)))}% left` : undefined
+}
+
 /** Old figures come with their time, and with whose turn it is. */
 export async function old(pave: Pave, does?: Does): Promise<Old> {
   if (!does?.silent) return {}

@@ -70,6 +70,9 @@ export function runsNow({ environment, state, wish, says }: Stand, copies?: Map<
   return paused.length ? [{ ...lines[0]!, waitsFor: `somebody to let ${list(paused)} go on` }, ...lines.slice(1)] : lines
 }
 
+/** What a step waits for when the release controller says it. Every page puts "Waits for" in front of a thing, and leaves alone what begins with a version: "v1.1.0: no figures for five minutes, so every call goes to v1.0.0". */
+export const told = (version: string, says: string): string => (/^v\d/.test(says) ? says : `${version}: ${says}`)
+
 /** What the next step brings, and when: ten good minutes with 10 of 100 calls, ten with 50, and half an hour with all. Its last two steps take only as long as its programs need. While it is not up nobody knows when, and a moment that is over is not named: then the version waits for something else. */
 export function whatComes(state: State): string | undefined {
   const { step, since, ill } = state, after = (minutes: number): string | undefined => { const at = Date.parse(since) + minutes * MINUTE; return !ill && at > Date.now() ? clock(at) : undefined }

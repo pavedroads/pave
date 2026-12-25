@@ -56,6 +56,12 @@ export async function mayCreate(pave: Pave, org: Org, app: NewApp): Promise<{ po
   // A second page or api of an app answers at <component>-<app>, such as desk-payouts. The cell maker refuses whoever comes later, and by then a repository would be there and the name used up.
   const there = (await pave.maps.all().catch(() => [])).find(({ app: other, wish }) => other !== app.name && wish.hosts?.includes(app.name))
   if (there) throw new No(409, `${there.app} answers at the address ${app.name} already. Take another name`, '/no/name-is-taken/', { owner: org.repositories.get(there.app)?.team ?? there.app })
+  // A repository with code in it takes no starter code. Whoever hears that only after the line is in `org` has used up the name.
+  const code = pave.github.with(app.name, { contents: 'read' })
+  try {
+    const top = (await code.get('/git/ref/heads/main')).object.sha
+    if ((await code.get(`/git/commits/${top}`)).parents.length > 0) throw new No(409, `There is code in pavedroads/${app.name} already, and Pave writes only into an empty repository. Take another name`, '/no/name-is-taken/')
+  } catch (error) { if (error instanceof No) throw error }                              // there is no such repository, as it should be. While GitHub is silent the ask is written down, and the step `repository` looks
   return { pounds: await fits(pave, org, app) }
 }
 

@@ -13,7 +13,7 @@ const CALLS: Record<string, (data: Data) => string> = {
   closed: ({ version }) => `${version} starts in production. No call gets to it until it was healthy for ten minutes`,
   starting: ({ version }) => `${version} starts beside the version that customers use`,
   ten: () => '10 of 100 calls', fifty: () => '50 of 100 calls', all: () => 'every call',
-  settling: ({ version }) => `every call goes to ${version}, and it stays under watch`,
+  settling: ({ version }) => `30 minutes without a fault. The copies of the old version change to ${version} now`,
   moving: ({ version }) => `${version} takes the place of the old version`,
   latest: ({ version }) => `${version} has every call for good`,
   silent: () => 'nobody calls it now, so nothing can be compared yet',

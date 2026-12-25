@@ -128,7 +128,7 @@ export function previewSteps(pave: Pave, room = ROOM): Record<string, Handler> {
       job.say('pave-releases', 'healthy', { environment: 'preview', version: `pr-${number}`, ...(address ? { address, says: `its test copy runs: ${address}` } : { says: 'its test copy runs' }) })
       return { done: {} }
     }
-    const why = (await pave.maps.troubles())[`pave-preview-${name}`] ?? stand?.says?.text ?? 'OpenRiti', since: number = job.kept?.since ?? Date.now()
+    const why = (await pave.maps.troubles())[`pave-preview-${name}`] ?? stand?.says?.text.replace(/^pr-\d+ starts$/, 'its programs, which start') ?? 'OpenRiti', since: number = job.kept?.since ?? Date.now()
     return Date.now() - since > 10 * MINUTE ? none(job, 'failed', `It was not healthy after 10 minutes. It waits for: ${why}`) : { wait: 5, for: why, keep: { since } }
   }
   return { 'preview-proofs': proofs, 'preview-room': place, 'preview-runs': healthy }

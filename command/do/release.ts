@@ -36,7 +36,7 @@ export async function promote(input: Input): Promise<Output> {
 function having(app: string, versions: Version[], told = ''): string[] {
   const some = versions.filter(v => v.share > 0)
   if (!some.length) return [versions.length > 1 ? `No call gets to ${app} right now. See why: pave app status ${app}` : `No customer has ${app} yet.`]
-  return some.filter(v => !told.startsWith(`${v.version} gets `)).map(v => `${v.version} ${v.share === 100 ? 'has every call' : `gets ${v.share} of 100 calls`}${v.word === 'Latest' && v.share === 100 ? `, since ${day(v.live)}` : ''}`)
+  return some.filter(v => !['gets', 'has'].some(word => told.startsWith(`${v.version} ${word} `))).map(v => `${v.version} ${v.share === 100 ? 'has every call' : `gets ${v.share} of 100 calls`}${v.word === 'Latest' && v.share === 100 ? `, since ${day(v.live)}` : ''}`)
 }
 
 export async function status(input: Input): Promise<Output> {
@@ -51,7 +51,7 @@ export async function status(input: Input): Promise<Output> {
     body: said,
     lines: [
       ...(tool ? [now ? `${now.version} is the newest version, since ${day(now.live)}` : `${app} has no version yet. A person makes the first one by hand.`] : having(app, said.versions, next?.says)),
-      ...(next ? [next.says.startsWith(`${next.version} `) ? next.says : `${next.version}: ${next.says}`] : []),
+      ...(next ? [next.says.startsWith(next.version) ? next.says : `${next.version}: ${next.says}`] : []),
       ...(tool && now && next && !next.record ? [`Ask for it: pave release promote ${app}`] : []),
       ...(next && /waits for calls|fewer than \d+ calls/.test(next.says) ? [`Too few call it? Another approver of your team can let it go on: pave release promote ${app} --few-calls`] : []),
       ...(next?.record ? [`Run record ${next.record}${next.yes ? `, decide at ${next.yes}` : ''}`, `Wait here: pave release status ${app} --wait`] : []),

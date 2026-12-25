@@ -11,6 +11,7 @@ import { cellPath, type Pave } from './pave.ts'
 import { BUILD_RECORD, PARTS_LIST, READY, besideImage, workflow } from './proofs.ts'
 import { called } from './rights.ts'
 import { notSigned, saidOf } from './porthos.ts'
+import { told } from './stands.ts'
 import { End, type Handler, type Job, type Turn } from './steps.ts'
 
 const MINUTE = 60_000
@@ -45,11 +46,14 @@ export async function provenBuild(pave: Pave, app: string, { image, commit, buil
   if (built.commit !== commit) throw Object.assign(new Error('The build record names another commit than the run'), { status: 422 })
   return beside.image
 }
-export async function registry<T>(ask: () => Promise<T>): Promise<T> {
-  try { return await ask() } catch (error: any) {
+/** The client waits ten minutes for each answer, because it is made for layers too. Pave reads only small documents: an image with all its proofs in half a minute, and one alone, for which somebody waits, in ten seconds. */
+export async function registry<T>(ask: () => Promise<T>, seconds = 30): Promise<T> {
+  let late: NodeJS.Timeout | undefined
+  const patience = new Promise<never>((_, no) => { late = setTimeout(() => no(new Silent("GitHub's store for images does not answer")), seconds * 1000) })
+  try { return await Promise.race([ask(), patience]) } catch (error: any) {
     if (error?.name === 'TypeError' || error?.name === 'TimeoutError' || /\b5\d\d\b/.test(error?.message ?? '')) throw new Silent("GitHub's store for images does not answer")
     throw error
-  }
+  } finally { clearTimeout(late) }
 }
 
 export type Ready = { until: string; exceptions: string[] }
@@ -58,7 +62,7 @@ const until = (bundle: any): string => { try { return (bundle.predicate ?? JSON.
 export async function lastReady(pave: Pave, app: string, image: string): Promise<Ready | undefined> {
   const said = await pave.github.with('porthos', { attestations: 'read' }).get(`/attestations/${image}?per_page=100&predicate_type=${encodeURIComponent(READY)}`), bundles = (said?.attestations ?? []).map((one: any) => one.bundle).filter(Boolean)
   if (bundles.length === 0) return undefined
-  const what = await registry(() => pave.registry.document(`pavedroads/${app}`, image))
+  const what = await registry(() => pave.registry.document(`pavedroads/${app}`, image), 10)
   for (const bundle of bundles.sort((a: any, b: any) => (until(a) < until(b) ? 1 : -1))) {
     try {
       const { predicate } = await pave.proofs(what, [bundle], { type: READY, signers: [workflow('porthos', 'look.yml', 'main')], repository: 'porthos', branch: 'main' })
@@ -118,7 +122,7 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
       return { done: { since: stand!.state!.since } }
     }
     // Until the release program has seen this version, its last sentence is still about the one before.
-    const says = stand?.state?.main?.image === image ? stand.says?.text : undefined
+    const says = stand?.state?.main?.image === image && stand.says ? told(job.results[environment].version, stand.says.text) : undefined
     const why = runsHere(stand, image) ? `an answer from http://${app}.${environment}.${pave.settings.base}/health` : (await pave.maps.troubles())[cellPath(app, environment)] ?? says ?? `${job.results[environment].version} starts in ${environment}`
     const turn = late(job, 24 * 60, why, new End('failed', `${app} was not healthy in ${environment} for a day: ${why}`)), since = 'wait' in turn ? turn.keep.since : 0
     if (Date.now() - since > 10 * MINUTE && !job.kept?.told && 'wait' in turn) { job.say('pave', 'waits', { environment, for: why }); return { ...turn, keep: { since, told: true } } }

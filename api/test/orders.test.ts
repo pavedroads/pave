@@ -77,6 +77,9 @@ test('A job by hand: alone when a stop swallowed its run, with a second person f
   await order('resume', {}, Date.now())
   const missed = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start', { component: 'payout-file' })
   assert.deepEqual([w.kube.order('payouts', 'production').do, w.kube.order('payouts', 'production').id], ['run', `${missed.body.record}-1`], JSON.stringify(missed.body))
+  // Nobody has to say yes to this one, so nobody is sent to the page for a yes.
+  const alone = async (who: string, path: string) => (await w.call(program, who, 'GET', path)).body
+  assert.deepEqual([(await alone('ravi-shah', `/v1/records/${missed.body.record}`)).yes, (await alone('marta-nowak', '/v1/waiting')).waits], [undefined, []])
   await ended(missed.body.record)
   const says = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start?plan=yes', { component: 'payout-file', missed: true })
   assert.match(says.body.would.at(-1), /needs a yes from Marta or Chloe/, 'saying that it was missed does not make it so')
@@ -113,11 +116,12 @@ test('Pave comes back after a night: its old order never goes over a newer one',
   assert.deepEqual([again, w.kube.order('payouts', 'production').id], [{ done: { id: `${one.body.record}-1` } }, `${two.body.record}-1`])
 })
 
-test('The platform cluster does not answer: the order is kept, and the answer says so', async t => {
+test('The platform cluster does not answer: nothing is written down, and the answer says so', async t => {
   const { w, program } = await scene(t)
   w.kube.mood = 'off'
   const said = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/payouts/pause', { reason: 'INC-209' })
-  assert.deepEqual([said.status, said.body.message], [503, 'The platform cluster does not answer. It is not you.'])
+  assert.deepEqual([said.status, said.body.message], [503, 'The platform cluster does not answer. It is not you. Nothing is written down yet, so ask again in a minute.'])
+  assert.equal((await program.pave.records.sql`select 1 from records where ask = 'pause'`).length, 0, 'whoever stops an app in a hurry has to know that it still runs')
 })
 
 test('The emergency key stopped an app: the line comes into Git, and only once', async t => {

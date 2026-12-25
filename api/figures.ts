@@ -33,6 +33,15 @@ const grew = (counter: string, over: string): string => {
   return `(((${top} - (${before} or ${top} * 0)) >= 0 or ${top}) + (${last} < ${top} or ${top} * 0))`
 }
 
+/**
+ * Calls that never got an answer. The network counts answers, so it knows nothing of them, but whoever called was left standing.
+ * Between two apps the caller gave up: Cilium's proxy sent the call on, it did not end, and it is not open any more. From outside the gateway gave up, after 15 seconds.
+ */
+const unanswered = (here: string, over: string): string => {
+  const calls = (what: string) => `envoy_cluster_upstream_rq_${what}{${here}}`, open = `last_over_time(${calls('active')}[${over}])`
+  return `${grew(calls('total'), over)} - ${grew(calls('completed'), over)} - (${open} - (last_over_time(${calls('active')}[1d] offset ${over}) or ${open} * 0)) >= 1 or ${grew(calls('timeout'), over)} >= 1`
+}
+
 /** Where 99 of 100 lie, in a list of steps that each count all calls up to their end. In between it is a straight line, as Prometheus reads it. */
 function within(share: number, steps: Map<number, number>): number | undefined {
   const all = [...steps].sort(([a], [b]) => a - b), total = all.at(-1)?.[1] ?? 0, rank = share * total, i = all.findIndex(([, count]) => count >= rank)
@@ -40,7 +49,8 @@ function within(share: number, steps: Map<number, number>): number | undefined {
   const [end, count] = all[i]!, [start, less] = all[i - 1] ?? [0, 0]
   return end === Infinity ? start : start + (end - start) * (rank - less) / (count - less || 1)
 }
-const failed = ({ status = '' }: Line['labels']): boolean => /^5/.test(status)
+/** Every answer has a status. A line without one is of calls that got none. */
+const failed = ({ status = '' }: Line['labels']): boolean => !status || /^5/.test(status)
 const last = (line: Line): number => line.points.at(-1)![1]
 const sum = (line: Line): number => line.points.reduce((all, [, n]) => all + n, 0)
 
@@ -98,7 +108,7 @@ export class Figures {
     const calls = `hubble_http_requests_total{cluster="${cluster}",destination_namespace="${cell}",counted="once"}`
     const [month, arrived, short, minute, copies, sets, pods, began, good, waits, handled, aside, whole] = await Promise.all([
       this.#once(`${cell} month`, 10 * this.fresh, () => this.#month(cluster, cell, at, own)), this.ask(`max_over_time(up{job="hubble-metrics",cluster="${cluster}"}[30m]) == 1`, at, at - DAY + HALF, HALF),
-      this.ask(`sum by (component, status) (${grew(calls, '30m')})`, at, at - DAY + HALF, HALF), this.ask(`sum by (component) (${grew(calls, '5m')})`, at),
+      this.ask(`sum by (component, status) (${grew(calls, '30m')} or ${unanswered(here, '30m')})`, at, at - DAY + HALF, HALF), this.ask(`sum by (component) (${grew(calls, '5m')} or ${unanswered(here, '5m')})`, at),
       kube('kube_deployment_status_replicas_available'), kube('kube_statefulset_status_replicas_ready'), kube('kube_pod_status_phase', ',phase="Running"'),
       kube('kube_cronjob_status_last_schedule_time'), kube('kube_cronjob_status_last_successful_time'), this.ask(`jetstream_consumer_num_pending{${here}} + jetstream_consumer_num_ack_pending{${here}}`, at), kube('jetstream_consumer_ack_floor_stream_seq'),
       this.ask(`sum by (pod) (${grew(`jetstream_stream_last_seq{${here},stream_name="put-aside"}`, '7d')})`, at), kube('barman_cloud_cloudnative_pg_io_last_available_backup_timestamp'),
@@ -134,7 +144,7 @@ export class Figures {
   /** The calls of 30 days, and how long they took. Many small steps, because the store has little memory and the releases ask it too. */
   async #month(cluster: string, cell: string, at: number, own: (full?: string) => string): Promise<Pick<Does, 'month' | 'slowest'>> {
     const here = `cluster="${cluster}",destination_namespace="${cell}",counted="once"`, from = at - DAYS * DAY + QUARTER, month = new Map<string, Count>(), steps = new Map<string, Map<number, number>>()
-    const [calls, took] = await Promise.all([this.ask(`sum by (component, status) (${grew(`hubble_http_requests_total{${here}}`, '6h')})`, at, from, QUARTER), this.ask(`sum by (component, le) (${grew(`hubble_http_request_duration_seconds_bucket{${here}}`, '6h')})`, at, from, QUARTER)])
+    const [calls, took] = await Promise.all([this.ask(`sum by (component, status) (${grew(`hubble_http_requests_total{${here}}`, '6h')} or ${unanswered(`cluster="${cluster}",namespace="${cell}"`, '6h')})`, at, from, QUARTER), this.ask(`sum by (component, le) (${grew(`hubble_http_request_duration_seconds_bucket{${here}}`, '6h')})`, at, from, QUARTER)])
     for (const line of calls) { const name = own(line.labels.component), had = month.get(name) ?? { all: 0, failed: 0 }; month.set(name, { all: had.all + sum(line), failed: had.failed + (failed(line.labels) ? sum(line) : 0) }) }
     for (const line of took) { const name = own(line.labels.component); steps.set(name, (steps.get(name) ?? new Map<number, number>()).set(line.labels.le === '+Inf' ? Infinity : Number(line.labels.le), sum(line))) }
     return { month, slowest: new Map([...steps].flatMap(([name, all]) => { const seconds = within(0.99, all); return seconds === undefined ? [] : [[name, Math.ceil(seconds * 1000)] as const] })) }

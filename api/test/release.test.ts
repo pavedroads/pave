@@ -63,6 +63,9 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
   w.kube.state('refunds', 'production', {}, 'v1.0.0 was healthy for ten minutes. It is open now')
   await w.until('the first words are about this version', async () => (await program.pave.steps.waitsFor(record))?.for === 'v1.1.0 starts in production')
   w.deploy()
+  // It can say a whole sentence. That begins with the version, so no page puts "Waits for" in front of it.
+  w.kube.state('refunds', 'production', (_, wish) => ({ step: 'silent', share: 0, next: wish }), 'no figures for five minutes, so every call goes to v1.0.0')
+  await w.until('a sentence about this version', async () => (await program.pave.steps.waitsFor(record))?.for === 'v1.1.0: no figures for five minutes, so every call goes to v1.0.0')
   for (const [step, share] of [['ten', 10], ['fifty', 50], ['all', 100]] as const) {
     w.kube.state('refunds', 'production', (_, wish) => ({ step, share, next: wish }), `v1.1.0 gets ${share} of 100 calls`)
     await w.until(`the record knows ${step}`, async () => (await program.pave.records.entries(record)).some(entry => entry.what === 'calls' && entry.data.step === step))
@@ -89,6 +92,7 @@ test('The first version is closed for ten minutes: no call gets to it, and its p
   const app = await read('/v1/apps/refunds'), { asked } = await read(`/v1/records/${record}`)
   assert.equal(app.runs.places[0].since, since)
   assert.ok(Date.parse(app.open[0].since) > Date.parse(asked.at), 'since it starts, not since somebody asked')
+  assert.equal(app.open[0].asked, asked.at, 'and that stands beside it')
   assert.deepEqual((await read('/v1/apps/refunds/releases')).versions.map((one: any) => [one.version, one.share]), [['v1.0.0', 0]])
 })
 
@@ -161,7 +165,7 @@ test('A first version: closed until it was healthy for ten minutes, and a word b
   w.deploy()
   const closed = 'v1.0.0 runs. It stays closed for ten minutes, until 05:10, and then it gets every call'
   w.kube.state('refunds', 'production', (_, wish) => ({ main: wish, step: 'closed', open: false }), closed)
-  const during = await w.until('the answer', async () => { const said = await get('/v1/apps/refunds/releases'); return said.next?.says === closed && said })
+  const during = await w.until('the answer', async () => { const said = await get('/v1/apps/refunds/releases'); return said.next?.says === closed && said.versions[0]?.share !== undefined && said })      // the page of the version comes a moment after the sentence
   const place = (await get('/v1/apps/refunds')).runs.places[0]
   assert.deepEqual([during.versions[0]?.share, place.share], [0, 0], 'it has no calls yet')
   assert.match(place.says, /^nobody can call it yet\. It opens at \d\d:\d\d, after ten healthy minutes$/)
@@ -364,4 +368,44 @@ test('A first version never comes up in production: its team reads where to look
   await w.until('Git names v1.0.1', () => production(w).version === 'v1.0.1', () => w.approve())
   w.deploy(); w.kube.healthy('refunds', 'production')
   await w.until('v1.0.1 is Latest', async () => await row(next.body.record) === 'done')
+})
+
+test('Whoever looks at the next version reads when it may go live, and how', async t => {
+  const { w, program } = await ready(t), says = async () => (await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refunds/releases')).body.next.says as string
+  assert.equal(await says(), 'Healthy in staging for 31 minutes. Put it live: pave release promote refunds')
+  w.kube.healthy('refunds', 'staging', 12)
+  const [, hour, minute] = /^Healthy in staging for 12 minutes\. It can go live from (\d\d):(\d\d) on$/.exec(await says()) ?? [], from = new Date(Date.now() + 18 * 60_000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
+  assert.equal(`${hour}:${minute}`, from)
+  w.kube.healthy('refunds', 'staging', 200)
+  assert.equal(await says(), 'Healthy in staging for 3 hours. Put it live: pave release promote refunds')
+})
+
+test('Too few call the new version for a whole day: each approver hears it once, with both ways out', async t => {
+  const { w, program, state } = await atTen(t), pull = w.github.repo('deployments').pulls.at(-1)!, told = () => w.github.repo('deployments').issues.find(one => one.number === pull.number)!.comments.filter(one => /waits for an approver/.test(one.body))
+  w.kube.state('refunds', 'production', {}, 'v1.1.0 waits for calls: it got 40 of the 200 that a step needs')
+  await new Promise(done => setTimeout(done, 1500))
+  assert.equal(told().length, 0, 'not before a day went by')
+  w.kube.state('refunds', 'production', {}, 'v1.1.0 got fewer than 200 calls in a day. An approver has to say whether it goes on')
+  await w.until('the comment', () => told().length > 0)
+  assert.match(told()[0]!.body, /\*\*refunds v1\.1\.0 waits for an approver\*\*[^]*got fewer than 200 calls in a day[^]*v1\.0\.0 and v1\.1\.0 in production, side by side[^]*pave release promote refunds --few-calls[^]*pave release rollback refunds[^]*Sofia Marques[^]*Yuki Tanaka/)
+  await new Promise(done => setTimeout(done, 1500))
+  assert.deepEqual([told().length, await state()], [1, 'open'], 'once, and the release waits on')
+})
+
+test('An approver who asked for a release may say yes to it, and nobody else may to their own ask', async t => {
+  const { w, program } = await ready(t), ask = async (who: string) => (await w.call(program, who, 'POST', '/v1/releases', { app: 'refunds' })).body.record as string, yes = (who: string, record: string) => w.call(program, who, 'POST', `/v1/records/${record}/yes`)
+  const hers = await ask('sofia-marques'), said = await yes('sofia-marques', hers)
+  assert.deepEqual([said.status, said.body.page], [200, `http://approve.pavedroads.localhost:7080/requests/${hers}`])
+  await w.call(program, 'sofia-marques', 'POST', `/v1/records/${hers}/take-back`)
+  await w.until('it is taken back', async () => (await program.pave.records.row(hers))!.state === 'taken-back')
+  const engineers = await ask('leila-haddad'), no = await yes('leila-haddad', engineers)
+  assert.deepEqual([no.status, no.body.message], [403, 'You asked for this. Somebody else has to agree.'])
+})
+
+test('Whoever asks for a release reads how much of the error budget is left', async t => {
+  const { w, program } = await second(t), month = new Map([['api', { all: 100_000, failed: 18 }]])
+  assert.equal((await w.call(program, 'leila-haddad', 'POST', '/v1/releases?plan=yes', { app: 'refunds' })).body.would.some((line: string) => /error budget/.test(line)), false, 'nobody counted yet, so nobody says a number')
+  ;(program.pave as any).figures = { of: async () => ({ at: Date.now(), month, runs: new Map(), slowest: new Map(), halves: [], first: new Map(), ready: new Map() }) }
+  const plan = (await w.call(program, 'leila-haddad', 'POST', '/v1/releases?plan=yes', { app: 'refunds' })).body.would, said = (await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body
+  assert.deepEqual([plan.at(-1), said.changes.at(-1)], ['error budget 82% left', 'error budget 82% left'])
 })

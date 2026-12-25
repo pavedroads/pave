@@ -5,7 +5,7 @@ import { pullsOf } from './changes.ts'
 import { teamCost } from './costs.ts'
 import { versions } from './image.ts'
 import type { Pave } from './pave.ts'
-import { called, list, type Org } from './rights.ts'
+import { approversOf, called, list, type Org } from './rights.ts'
 import type { End, Handler, Job } from './steps.ts'
 
 export type Word = {
@@ -17,6 +17,7 @@ export type Word = {
   repository?: string                              // where that is: `deployments`, unless said
   page?: { version: string; line: string }         // the version whose page says it too. A draft never does: its text becomes the notes of a version
   data?: Record<string, unknown>                   // what else the record keeps
+  part?: string                                    // a word of its own, when the same record tells something later too
 }
 
 const london = (about: Intl.DateTimeFormatOptions) => (at: string | number = Date.now()): string => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hourCycle: 'h23', ...about }).format(new Date(at))
@@ -43,7 +44,7 @@ export async function tell(pave: Pave, job: Job, about: () => Promise<Word>): Pr
     pave.log({ level: 'error', record: job.record, text: `${what}: ${error?.stack ?? error}` }); not.push(`${what}: ${error?.message ?? error}`)
   }
   try {
-    const word = await about(), { app, team } = job.row, org = await pave.org(), repository = word.repository ?? 'deployments', address = pave.page(job.record), mark = `<!-- ${job.record} -->`
+    const word = await about(), { app, team } = job.row, org = await pave.org(), repository = word.repository ?? 'deployments', address = pave.page(job.record), mark = `<!-- ${job.record}${word.part ? ` ${word.part}` : ''} -->`
     const read = await Promise.all([...new Set([word.pull.record, job.record])].map(record => pave.records.read(record)))
     const who = [...new Set([...read.flatMap(one => (one ? [one.asked, ...one.wrote, ...one.read, ...one.agreed].map((person: any) => String(person.person)) : [])), ...(word.also ?? [])])].filter(name => org.people.has(name) || org.accounts.has(name))
     const text = [
@@ -80,6 +81,13 @@ export const tellBack = (pave: Pave, job: Job, version: string, to: string, says
   title: `${job.row.app} went back to ${to}, by itself`, what: `every call goes to ${to} again, since ${time()}. ${version} gets none`,
   why: /because (.+?)(?: \(v[\d.]+\))?$/.exec(says)?.[1] ?? `${version} did worse than ${to}`, now: `${to} in production`, todo: mend(version),
   pull: { record: job.record, title: toProduction }, page: { version, line: wentBackLine(to) }, data: { version, runs: to },
+}))
+
+/** A whole day went by, and too few called the new version to compare it. Only an approver can let it go on, so each of them hears it, once in each step. */
+export const tellFew = (pave: Pave, job: Job, version: string, old: string, step: string, says: string): Promise<void> => tell(pave, job, async () => ({
+  title: `${job.row.app} ${version} waits for an approver`, what: says, why: `Pave compares ${version} with ${old} by their calls, and these were too few to see a difference`, now: `${old} and ${version} in production, side by side`,
+  todo: `one of the approvers decides. \`pave release promote ${job.row.app} --few-calls\` lets it go on, and \`pave release rollback ${job.row.app}\` takes it back`,
+  pull: { record: job.record, title: toProduction }, also: approversOf(await pave.org(), job.row.team ?? ''), data: { version }, part: `few-calls-${step}`,
 }))
 
 /** Somebody said no, took it back, or says that it was not them. */
