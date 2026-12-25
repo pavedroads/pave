@@ -52,7 +52,7 @@ export const SAYS: Record<string, Say> = {
   taken: ({ environment }) => `the letterbox of ${environment} has it, and nobody else could open it`,
   // files, rights and doors
   merged: () => 'it is on main', moved: ({ from, to }) => `it moved from ${called(from)} to ${called(to)}`, retired: () => 'it is retired, and its name is never given again',
-  blocked: () => 'no cluster starts this image any more', told: () => 'whoever answers for it was told', 'not-told': () => 'nobody could be told', closed: () => 'no call gets in any more',
+  blocked: () => 'no cluster starts this image any more', told: () => 'whoever answers for it was told', 'not-told': () => 'nobody could be told', copied: ({ repository }) => `${repository} has its copy`, closed: () => 'no call gets in any more',
   waits: ({ for: what }) => `waits for ${what}`,
   // the site of a wiki, and a card in an Inbox
   online: () => 'the new pages are online',
