@@ -228,9 +228,9 @@ async function porthosOn(pave: Pave, app: string): Promise<object> {
 async function madeAt(pave: Pave, app: string): Promise<string> {
   const { sql } = pave.records, source = `made:${app}`, [kept] = await sql<{ mark: string }[]>`select mark from seen where source = ${source}`
   if (kept) return kept.mark
-  const at = String((await pave.github.with(app, { contents: 'read' }).get('')).created_at)
-  await sql`insert into seen (source, mark) values (${source}, ${at}) on conflict (source) do nothing`
-  return at
+  const { created_at: at } = await pave.github.with(app, { contents: 'read' }).get('')
+  if (at) await sql`insert into seen (source, mark) values (${source}, ${at}) on conflict (source) do nothing`
+  return String(at)
 }
 /** Why something is here: who asked and agreed, what it costs, and its run records. */
 async function why({ pave, org }: Call, app: string, part?: string): Promise<object> {

@@ -78,7 +78,7 @@ export async function turnClock(pave: Pave, own: { name: string; at: string; wor
   for (const one of list) {
     const due = lastDue(one, now), had = await last(one.name)
     try {
-      if (had && had.due >= due) { await ended(pave, one, had, now); continue }
+      if (had && had.due >= due) { await ended(pave, one, had, now); lost.get(pave)?.delete(one.name); continue }
       const repo = pave.github.with(one.repository, { contents: 'write', actions: 'read' }), { data } = await repo.news(`/actions/workflows/${one.workflow}/runs?per_page=20`)
       const already = ((data?.workflow_runs ?? []) as any[]).some(run => run.event === 'schedule' && Date.parse(run.created_at) >= due)
       if (!already) {
