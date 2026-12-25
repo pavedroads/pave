@@ -1,5 +1,5 @@
 // Stays with an ask until it is over, and prints what happens as it happens.
-import { End, type Exit } from './ends.ts'
+import { End, ours, type Exit } from './ends.ts'
 import { get, type Accepted } from './pave.ts'
 import { sinceStart, title, took } from './say.ts'
 
@@ -24,6 +24,7 @@ export type RunRecord = {
 }
 
 const seconds = Number(process.env.PAVE_LOOK_EVERY ?? 2)
+const patience = seconds * 1000 * 90                      // three minutes: longer than a new Pave or a new door needs to start
 const endOf: Partial<Record<RunRecord['state'], Exit>> = { refused: 6, 'taken-back': 6, 'gone-back': 6, failed: 9 }
 
 /** Everything that was written down along the way, such as the version and the address, in one place. */
@@ -32,11 +33,18 @@ export const facts = (record: RunRecord): RunRecord => ({ ...Object.assign({}, .
 /** What Pave wrote about one step, as a line. */
 export const step = (entry: RunRecord['entries'][number]): string => entry.data?.says ?? (entry.data?.text ? `${entry.what}: ${entry.data.text}` : entry.what)
 
-/** Prints each new step with its time, until the ask has ended. */
+/** Prints each new step with its time, until the ask has ended. The ask goes on in Pave, so a short silence ends nothing here. */
 export async function follow(accepted: Accepted, say: (line: string) => void): Promise<RunRecord> {
-  let shown = 0, waits = ''
+  let shown = 0, waits = '', silent = 0
   for (;;) {
-    const now = await get<RunRecord>(`/v1/records/${accepted.record}`)
+    let now: RunRecord
+    try { now = await get<RunRecord>(`/v1/records/${accepted.record}`); silent = 0 } catch (error) {
+      if (!(error instanceof End) || error.exit !== 9) throw error
+      if (!silent) { silent = Date.now(); if (patience) say(`      Pave does not answer just now. ${accepted.record} goes on without us, and I go on asking`) }
+      if (Date.now() - silent >= patience) throw ours(`Pave does not answer. ${accepted.record} goes on by itself, so do not ask again.`, `Come back to it later: pave why ${accepted.record}`)
+      await new Promise(done => setTimeout(done, seconds * 1000))
+      continue
+    }
     const start = Date.parse(now.asked.at)
     // The last step is what the command says itself.
     for (const entry of now.entries.slice(shown).filter(e => e.what !== 'done')) say(`${sinceStart(Date.parse(entry.at) - start)} ${entry.what === 'asked' ? `accepted, run record ${now.record}` : step(entry)}`)
