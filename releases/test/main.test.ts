@@ -1,7 +1,8 @@
 // The release controller as a whole: the real program, against a small stand-in for Kubernetes, and one for Prometheus that knows no call.
-import { equal, match } from 'node:assert/strict'
+import { deepEqual, equal, match } from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
+import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
@@ -11,17 +12,20 @@ import type { Cell, State } from '../../cells/cells.ts'
 import { kubernetes } from '../../cells/test/kubernetes.ts'
 import { frozen, refunds, running } from '../../cells/test/world.ts'
 
+const listen = (server: Server) => new Promise<number>(done => server.listen(0, '127.0.0.1', () => done((server.address() as AddressInfo).port)))
+
 async function start(t: TestContext) {
   const kube = await kubernetes()
-  const figures = createServer((_, reply) => reply.end(JSON.stringify({ data: { result: [] } }))).listen(0, '127.0.0.1')
-  await new Promise(done => figures.once('listening', done))
-  const program = spawn(process.execPath, [fileURLToPath(new URL('../../main.ts', import.meta.url)), 'releases'], { env: { KUBE_URL: kube.address, PROMETHEUS_URL: `http://127.0.0.1:${(figures.address() as AddressInfo).port}`, EVERY_SECONDS: '0.05' }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const figures = createServer((_, reply) => reply.end(JSON.stringify({ data: { result: [] } }))), port = await listen(figures), free = createServer(), shown = await listen(free)
+  await new Promise(done => free.close(done))
+  const program = spawn(process.execPath, [fileURLToPath(new URL('../../main.ts', import.meta.url)), 'releases'], { env: { KUBE_URL: kube.address, PROMETHEUS_URL: `http://127.0.0.1:${port}`, EVERY_SECONDS: '0.05', FIGURES_PORT: String(shown) }, stdio: ['ignore', 'pipe', 'pipe'] })
   let said = ''
   for (const stream of [program.stdout, program.stderr]) stream.on('data', text => { said += text })
   t.after(() => { program.kill(); kube.close(); figures.close() })
   const name = (app: string) => `pave-release-${app}-production`, data = (app: string) => kube.get('v1', 'ConfigMap', 'pavedroads', name(app))?.data ?? {}
   return {
     said: () => said, data,
+    metrics: async () => (await fetch(`http://127.0.0.1:${shown}/metrics`)).text(),
     state: (app: string) => JSON.parse(data(app).state ?? '{}') as State,
     says: (app: string) => (JSON.parse(data(app).says ?? '{}') as { text?: string }).text ?? '',
     /** What the cell maker writes, and what Pave asks. */
@@ -54,4 +58,16 @@ test('An app whose state nobody can read stops no other', async t => {
   await world.until('the trouble is told', () => world.said().includes('pave-release-refunds-production: '))
   equal(world.data('refunds').state, '{')                                     // nothing is written over it
   equal(world.state('payouts').main!.id, frozen(other).id)
+})
+
+test('The alarms compare with what the app file promises, and with nothing that it does not', async t => {
+  const world = await start(t), { components } = refunds()
+  world.put(refunds({ components: { ...components, silent: { ...components.sender, objectives: undefined } } }))
+  world.put({ ...refunds(), app: 'payouts' }, { wish: '{' })
+  await world.until('it starts', () => world.state('refunds').step === 'closed')
+  deepEqual((await world.metrics()).split('\n').filter(line => line && !line.startsWith('#')), [
+    'pave_goal_seconds{app="refunds",component="refunds-api",environment="production"} 0.5',
+    'pave_goal_seconds{app="refunds",component="refunds-sender",environment="production"} 300',
+    'pave_goal_availability{app="refunds",component="refunds-api",environment="production"} 0.999'
+  ])
 })

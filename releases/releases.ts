@@ -15,7 +15,8 @@ export type Facts = {
   runs: Record<string, 'going' | 'good' | 'bad'>         // the run of a job that was asked for last
 }
 export type Turn = { state: State; say?: string }
-export type Ask = { id: string; do: 'pause' | 'resume' | 'run' | 'rollback' | 'gone-back' | 'go-on' | 'retire'; part?: string; by: string }
+const ORDERS = ['pause', 'resume', 'run', 'rollback', 'gone-back', 'go-on', 'retire'] as const
+export type Ask = { id: string; do: (typeof ORDERS)[number]; part?: string; by: string }
 
 const FIVE = 5 * 60, TEN = 10 * 60, HALF_HOUR = 30 * 60, DAY = 24 * 60 * 60, CALLS = 200
 const LATE = 45                      // figures arrive up to this many seconds late, so nobody looks at them earlier in a step
@@ -208,6 +209,7 @@ export function elsewhere(state: State, wish: Release, facts: Facts, rehearse = 
 export function ask(state: State, what: Ask, facts: Facts): Turn {
   const done = (more: Partial<State>, say: string): Turn => ({ state: { ...state, asked: what.id, ...more }, say: `${say} (${what.by})` })
   const thing = what.part ?? 'the app', part = what.part ?? '*'
+  if (!ORDERS.includes(what.do)) return done({}, `nobody understands the order "${what.do}", so nothing changes`)
   if (what.do === 'pause') return done({ paused: [...new Set([...state.paused, part])] }, `${thing} is paused`)
   if (what.do === 'resume') {
     const line = state.lines.some(one => part === '*' || one === '*' || one === part)

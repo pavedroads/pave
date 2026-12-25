@@ -18,6 +18,7 @@ const sources = new Map<string, Source>()
 const { put, forget } = writer(thing => apply(thing, ME))
 const troubles = new Map<string, string>()
 let keys: string | undefined
+let lastGood: Shared | undefined
 
 /** Takes what Flux fetched and checked. When Flux has nothing new, or nothing at all, the last good files stay. */
 async function look(kind: string, name: string): Promise<void> {
@@ -42,7 +43,13 @@ async function look(kind: string, name: string): Promise<void> {
 const under = (source: string, folder: string) => [...sources.get(source)!.files].filter(([path]) => path.startsWith(`${folder}/`) && path.endsWith('.yaml'))
 
 function shared(): Shared {
-  const all = (source: string, folder: string) => under(source, folder).map(([, text]) => parse(text))
+  const all = (source: string, folder: string) => under(source, folder).map(([path, text]) => {
+    try {
+      const thing = parse(text)
+      if (!thing) throw new Error('it is empty')
+      return thing
+    } catch (error) { throw new Error(`${path}: ${why(error)}`) }
+  })
   return sharedOf(all('golden-paths', 'types'), all('guardrails', 'partners'), process.env.REGISTRY!, process.env.COPIES, keys)
 }
 
@@ -52,6 +59,7 @@ async function lookAtKeys(): Promise<void> {
   await attempt('pave-settings', async () => {
     const fresh = (await get('v1', 'ConfigMap', 'pave', 'pave-settings'))?.data?.['clusters.jwks.json']
     if (!fresh) throw new Error(`the public keys of the clusters are missing in Pave's settings. ${keys ? 'The last ones stay' : 'No app can check yet who calls it'}`)
+    JSON.parse(fresh)
     keys = fresh
   })
 }
@@ -115,11 +123,19 @@ async function attempt(what: string, work: () => Promise<void>): Promise<void> {
   }
 }
 
+/** Our own words about an app. When a person spoiled them, we write them again below, so they stop nobody. */
+function wishIn(map: Thing): Partial<Wish> {
+  try { return JSON.parse(map.data.wish) } catch { return {} }
+}
+
 async function round(): Promise<void> {
   await lookAtKeys()
   for (const [kind, name] of SOURCES) await attempt(name, () => look(kind, name))
   if (sources.size < SOURCES.length) return
-  const all = shared()
+  // One broken file of partners or types must not stop a way back for everybody. So the last good ones count.
+  await attempt('types and partners', async () => { lastGood = shared() })
+  if (!lastGood) return
+  const all = lastGood
   for (const type of newest(all.types)) await attempt(type.metadata.name, () => put(type))
   const maps = await list('v1', 'ConfigMap', SPACE, 'pavedroads.dev/release=yes')
   const seen: Seen = { states: new Map(maps.map(map => [map.metadata.name, map])), doors: await list('openriti.dev/v1alpha1', 'EndpointReleaseBinding', SPACE) }
@@ -130,7 +146,7 @@ async function round(): Promise<void> {
   const names: Names = { plates: new Map(), hosts: new Map(cells.map(({ at }) => [at?.[1] ?? '', at?.[1] ?? ''])) }
   // An app runs on when its file is gone, and Platform has to hear about it.
   for (const map of maps) {
-    const { app, environment } = JSON.parse(map.data?.wish ?? '{}') as Partial<Wish>, path = `apps/${app}/${environment}.yaml`
+    const { app, environment } = wishIn(map), path = `apps/${app}/${environment}.yaml`
     if (!order.includes(environment ?? '') || cells.some(cell => cell.path === path)) continue
     await attempt(path, async () => { if (JSON.parse(map.data.state ?? '{}').step !== 'retired') throw new Error('the file is gone. The app runs on') })
   }

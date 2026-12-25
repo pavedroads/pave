@@ -95,6 +95,15 @@ test('Few calls: the release waits, and after a day an approver has to say', () 
   equal(world.state.goOn, false)                                                // the yes was for one step
 })
 
+test('An order that nobody understands changes nothing', () => {
+  const world = latest()
+  world.wish = release('v1.1.0'); world.run(3)
+  const before = world.state
+  world.take(ask(world.state, { id: 'x', do: 'stop' as 'pause', by: 'chloe' }, world.get()))
+  deepEqual(world.state, { ...before, asked: 'x' })
+  match(world.said.at(-1)!, /nobody understands the order "stop", so nothing changes/)
+})
+
 test('The figures stop', () => {
   const world = latest()
   world.wish = release('v1.1.0')

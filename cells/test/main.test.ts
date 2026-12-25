@@ -83,3 +83,31 @@ test('The keys to check who calls stay, also when they are gone from the setting
   match(world.troubles()['pave-settings'], /The last ones stay/)
   ok(keys())
 })
+
+test('One broken partner, or one empty type, stops nobody', async t => {
+  const cell = small('refunds'), world = await start(t, { [at(cell)]: JSON.stringify(cell) })
+  await world.until('it is written', () => world.map('pave-release-refunds-production'))
+  world.runs(cell)
+  await world.until('it runs', () => world.binding('refunds'))
+  const copies = () => world.binding('refunds')?.spec.componentTypeEnvironmentConfigs.copies
+  const ask = (number: number) => { cell.components.api.copies = number; world.fetched('deployments', { [at(cell)]: JSON.stringify(cell) }) }
+
+  world.fetched('guardrails', { 'partners/card-processor.yaml': 'name: [card-processor' }); ask(3)
+  await world.until('refunds goes on', () => copies() === 3)
+  await world.until('the file is named', () => /card-processor\.yaml/.test(world.troubles()['types and partners'] ?? ''))
+  world.fetched('guardrails', partner); world.fetched('golden-paths', { ...types, [Object.keys(types)[0]]: '' }); ask(4)
+  await world.until('refunds goes on', () => copies() === 4)
+  await world.until('the type is named', () => world.troubles()['types and partners']?.includes(Object.keys(types)[0]))
+  world.fetched('golden-paths', types)
+  await world.until('all is fine again', () => Object.keys(world.troubles()).length === 0)
+})
+
+test('A spoiled wish of one app stops nobody', async t => {
+  const [one, two] = ['refunds', 'payouts'].map(small)
+  const world = await start(t, { [at(one)]: JSON.stringify(one), [at(two)]: JSON.stringify(two) })
+  await world.until('both are written', () => world.map('pave-release-refunds-production') && world.map('pave-release-payouts-production'))
+  world.runs(one)
+  const map = world.map('pave-release-payouts-production')!
+  world.put({ ...map, data: { wish: '{"app": ' } })
+  await world.until('refunds runs', () => world.binding('refunds'))
+})
