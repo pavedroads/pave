@@ -4,7 +4,7 @@ import { access, answerLook, look, looks, word } from './access.ts'
 import { alarm } from './clock.ts'
 import { costLine, mayCreate, newApp } from './create.ts'
 import { numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
-import { agreed, somebodyElse, whoSaysYes } from './halt.ts'
+import { agreed, mustAnswer, somebodyElse, whoSaysYes } from './halt.ts'
 import { mayStart, missed, target, whereBack } from './orders.ts'
 import { hurry } from './hurry.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
@@ -216,6 +216,7 @@ async function secret(call: Call): Promise<Answer> {
   const file = await pave.appFile(app, 'main')
   if (!file) throw notThere(`${app} has no app.yaml on main yet`)
   const ask = readSecret(app, file, call.body, plan), seal = sealOf(ask.sealed), live = ask.environment === 'production', waits = somebodyElse(org, team, who.name), thing = `${ask.component}/${ask.name}`
+  if (live) mustAnswer(pave, app)
   const { sealed, ...open } = ask, what = { ...open, sealed: seal }
   const text = `${called(who.name)} sets ${ask.name} of ${app}/${ask.component} in ${ask.environment}. The number of the seal is ${numberOf(seal)}`
   return begin(call, {
