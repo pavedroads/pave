@@ -43,7 +43,14 @@ export async function hurry(call: Call, notMe: NotMe): Promise<Answer | undefine
     const own = teams.find(one => org.teams.get(one)!.members[about]) ?? teams[0] ?? 'security', what = { team: own, person: about, leaves: true, teams }
     return write('person', { team: own, what, steps: [{ name: 'person', input: { ...what, waits: 'Security' } }] })
   }
-  if (order === 'out again') return write('person', { what: { person: about, back: true } })
+  if (order === 'out again') {
+    // Their lines went with the change of `record`. Without them nobody gets in, so they come back as they stood. When that change still waits, it is taken back instead, and nothing has to come back.
+    const out = rehearsal || !said.record ? undefined : await pave.records.row(said.record), what = { person: about, back: true, ...(out ? { out: out.record } : {}) }
+    if (!out) return write('person', { what })
+    if (out.state === 'open' && !(await pave.records.entries(out.record)).some(entry => entry.what === 'took-back')) await pave.records.say(out.record, people[0]!, 'took-back', {})
+    if (out.state === 'open') void pave.steps.go(out.record, true)
+    return write('person', { team: out.team ?? 'security', what, steps: [{ name: 'back-in', input: { person: about, out: out.record, people: people.length, waits: 'a yes from Security' } }] })
+  }
   if (order === 'agent' || order === 'agent again') {
     // The same switch as `pave agent pause` and `resume`. Each of the two touched a key on the page for exactly this.
     const { goOn, stop } = await import('./agents.ts')

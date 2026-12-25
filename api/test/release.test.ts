@@ -258,3 +258,61 @@ test('The emergency key took an app back while Pave was off: Pave puts Git right
   await new Promise(done => setTimeout(done, 300))
   assert.equal((await rows()).length, 1, 'one record for one use')
 })
+
+/** v1.1.0 has ten of 100 calls, and Pave has written that down. */
+async function atTen(t: TestContext) {
+  const s = await second(t), { w, program } = s, { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
+  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('deployments').pulls.at(-1)!.title))
+  await sofia(w, program, record)
+  await w.until('Git names it', () => production(w).version === 'v1.1.0')
+  w.deploy(); w.kube.state('refunds', 'production', (_, wish) => ({ step: 'ten', share: 10, next: wish }))
+  await w.until('Pave knows it', async () => (await program.pave.records.entries(record)).some(entry => entry.what === 'calls' && entry.data.step === 'ten'))
+  return { ...s, record: record as string, state: async () => (await program.pave.records.row(record))!.state }
+}
+
+test('GitHub falls silent in the moment when it names the old version again: the record of the release still ends, and the next version can go out', async t => {
+  const { w, program, record, state } = await atTen(t)
+  w.github.changed = (method, path) => { if (method === 'PUT' && /\/merge$/.test(path) && /Go back/.test(w.github.repo('deployments').pulls.at(-1)!.title)) w.github.mood = 'off'; return false }
+  w.kube.state('refunds', 'production', { step: 'back', share: 0, held: true, next: null }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
+  await w.until('it is merged', () => production(w).version === 'v1.0.0', () => w.approve())
+  // Meanwhile Flux brings the file, and the release controller sees that Git names what runs.
+  w.deploy(); w.kube.state('refunds', 'production', { step: 'latest', held: false, refused: [] })
+  w.github.mood = 'well'
+  await w.until('it ends', async () => await state() !== 'open')
+  assert.equal(await state(), 'gone-back')
+  assert.match(page(w, 'v1.1.0').body, /Went back/, 'the page of v1.1.0 says it too')
+  const back = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/refunds/rollback', { reason: 'INC-209' })
+  assert.deepEqual([back.status, back.body.record, back.body.message.split('. ')[0]], [409, record, `refunds is back at v1.0.0 already: ${record}`], 'whoever is called and types the way back reads that it has happened')
+})
+
+test('Two owners bring in v1.1.1 by hand while Pave is off, in the middle of a release: its record ends when Pave is back', async t => {
+  const { w, program, state } = await atTen(t), image = `sha256:${'7'.repeat(64)}`
+  await program.stop()
+  const map = w.kube.maps.get('pave-release-refunds-production')!, wish = JSON.parse(map.data.wish!), next = { ...wish.release, id: 'by-hand-1', version: 'v1.1.1', image, record: 'none' }
+  map.data.wish = JSON.stringify({ ...wish, release: next })
+  w.kube.state('refunds', 'production', old => ({ main: next, next: null, step: 'latest', held: false, share: 0, healthy: [next, old.main!] }), 'v1.1.1 came in while Pave was down, and is healthy. It gets every call')
+  const again = await w.start(), [row] = await again.pave.records.sql<{ record: string }[]>`select record from records where ask = 'release' and state = 'open'`
+  await w.until('it ends', async () => (await again.pave.records.row(row!.record))!.state !== 'open', () => w.approve())
+  void state
+})
+
+test('A first version never comes up in production: its team reads where to look, and the next version takes its place', async t => {
+  const { w, program, turn } = await ready(t), one = (await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body.record as string, row = async (record: string) => (await program.pave.records.row(record))!.state
+  await sofia(w, program, one)
+  await w.until('Git names it', () => production(w), () => w.approve())
+  w.deploy(); w.kube.state('refunds', 'production', (_, wish) => ({ main: wish, step: 'closed', open: false, ill: new Date(Date.now() - 11 * 60_000).toISOString() }), 'v1.0.0 starts, and nobody can call it yet')
+  await w.until('it says so', async () => /^v1\.0\.0 does not come up in production\. Its lines: pave app logs refunds --env production/.test((await program.pave.steps.waitsFor(one))?.for ?? ''))
+  assert.equal((await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body.record, one, 'nothing newer is there yet')
+
+  w.github.commit('refunds', { 'src/main.ts': 'mended' }, 'Start without the key'); w.build('refunds', 'v1.0.1')
+  await w.until('v1.0.1 is in staging', async () => Number((await program.pave.records.sql`select count(*) as n from records where ask = 'image' and state = 'done'`)[0]!.n) === 2, turn)
+  assert.deepEqual([(await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).status, await row(one)], [422, 'open'], 'while the newer one may not go yet, nothing ends')
+  w.kube.healthy('refunds', 'staging', 31)
+  const next = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
+  assert.deepEqual([next.status, next.body.usually, await row(one)], [202, '15 minutes after the yes', 'taken-back'], JSON.stringify(next.body))
+  assert.equal((await program.pave.records.entries(one)).at(-1)!.data.text, 'v1.0.0 never came up in production, and no customer had it. v1.0.1 takes its place')
+  await sofia(w, program, next.body.record)
+  await w.until('Git names v1.0.1', () => production(w).version === 'v1.0.1', () => w.approve())
+  w.deploy(); w.kube.healthy('refunds', 'production')
+  await w.until('v1.0.1 is Latest', async () => await row(next.body.record) === 'done')
+})

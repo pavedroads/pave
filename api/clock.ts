@@ -100,7 +100,8 @@ async function ended(pave: Pave, one: Timed, now: number): Promise<void> {
   const { data } = await pave.github.with(one.repository, { actions: 'read' }).news(`/actions/workflows/${one.workflow}/runs?per_page=20`), runs = (data?.workflow_runs ?? []) as any[]
   const good = runs.find(run => run.conclusion === 'success'), first = runs.at(-1), since = Date.parse(good?.updated_at ?? first?.created_at ?? new Date(now).toISOString())
   const most = (good ? { hour: HOUR, day: 24 * HOUR, week: 7 * 24 * HOUR }[one.every] : 0) + 2 * HOUR
-  if (now - since > most) await alarm(pave, `The run ${one.name} of ${one.repository} has no good end`, 'platform', { page: runs[0]?.html_url })
+  const text = `The run ${one.name} of ${one.repository} has no good end`
+  if (now - since > most) await alarm(pave, text, 'platform', { page: runs[0]?.html_url }); else if (good) await fineAgain(pave, text)
 }
 
 /** One alarm for one trouble: the same one joins while it is open. Closing the issue ends it. */
@@ -117,9 +118,13 @@ export async function lookAtTroubles(pave: Pave, minutes = 2): Promise<void> {
   const all = await pave.maps.troubles(), had = since.get(pave), now = Date.now(), here = new Map(Object.keys(all).map(what => [what, had?.get(what) ?? now]))
   since.set(pave, here)
   for (const [what, text] of Object.entries(all)) if (now - here.get(what)! >= minutes * 60_000) await alarm(pave, `${NOT_FINISHED}${what}`, 'platform', { lines: [text, ...teamBehind(await pave.org(), what)] })
-  const open = await pave.records.sql<{ record: string; text: string; issue: number | null }[]>`select r.record, s.input->>'text' as text, (s.result->>'issue')::int as issue from records r join steps s using (record) where r.ask = 'alarm' and r.state = 'open' and s.name = 'alarm' and starts_with(s.input->>'text', ${NOT_FINISHED})`
+  await fineAgain(pave, NOT_FINISHED, what => all[what] === undefined)
+}
+/** What an alarm was about is well again, so it ends, and its issue closes. Before nine in the morning there is no issue yet, and then none comes. */
+export async function fineAgain(pave: Pave, begins: string, well: (rest: string) => boolean = rest => rest === ''): Promise<void> {
+  const open = await pave.records.sql<{ record: string; text: string; issue: number | null }[]>`select r.record, s.input->>'text' as text, (s.result->>'issue')::int as issue from records r join steps s using (record) where r.ask = 'alarm' and r.state = 'open' and s.name = 'alarm' and starts_with(s.input->>'text', ${begins})`
   for (const { record, text, issue } of open) {
-    if (all[text.slice(NOT_FINISHED.length)] !== undefined) continue
+    if (!well(text.slice(begins.length))) continue
     if (issue) await pave.github.with('clusters', { issues: 'write' }).patch(`/issues/${issue}`, { state: 'closed', state_reason: 'completed' })
     await pave.records.end(record, 'done', 'pave', { text: 'It is fine again' })
   }

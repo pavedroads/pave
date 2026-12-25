@@ -198,6 +198,35 @@ export function formSteps(pave: Pave): Record<string, Handler> {
     return files
   }
 
+  /** Two people let somebody in again whom Security had put out (`hurry.ts`). Every line that went then is written again as it stood, into the files as they are now. One of Security reads it, as for every new account. */
+  const backIn: Handler = async job => {
+    const { person, out, people } = job.input, repo = pave.github.with('org', { contents: 'read' })
+    if ((await pave.records.row(out))?.state === 'open') return { wait: 5, for: `${out} to end` }
+    const entries = await pave.records.entries(out), gone = entries.find(entry => entry.what === 'merged')?.data
+    if (!gone || gone.nothing) { job.say('pave', 'line-stayed', { person }); return { done: {} } }
+    const before = (await repo.get(`/git/commits/${gone.commit}`)).parents[0].sha as string, teams: string[] = entries[0]!.data.teams ?? []
+    const turn = await request(pave, job, {
+      repository: 'org', title: `${called(person)} comes back`, waits: job.input.waits, text: [`Decided on the approval page${people > 1 ? ', by two people' : ''}. Who and why stands in the run record. Each line is as it stood before.`],
+      files: async main => {
+        const files: Record<string, string> = {}
+        for (const [path, keys] of [...teams.map(team => [`teams/${team}.yaml`, ['members']] as const), ['accounts.yaml', []] as const]) {
+          const old = await repo.file(path, before), text = await main(path)
+          if (old === undefined || text === undefined) continue
+          const doc = parseDocument(text), lines = (all: any): Record<string, any> => (keys.length ? all?.members : all) ?? {}, now = lines(doc.toJS())
+          for (const [name, line] of Object.entries<any>(lines(parseDocument(old).toJS()))) {
+            if (name.toLowerCase() === person && now[name] === undefined) doc.setIn([...keys, name], typeof line === 'object' ? flow(doc, line) : line)
+            // Whom they played, they play again, unless somebody else does by now.
+            else if (String(line?.playedBy ?? '').toLowerCase() === person && now[name] !== undefined && !now[name].playedBy) doc.setIn([...keys, name], flow(doc, { ...(typeof now[name] === 'string' ? { role: now[name] } : now[name]), playedBy: line.playedBy }))
+          }
+          files[path] = write(doc)
+        }
+        return files
+      },
+    })
+    if ('done' in turn) job.say('pave', 'merged', turn.done)
+    return turn
+  }
+
   /** One ask, two files. The line in org comes first, with a yes from each team. Only then can the check of the app read it, and app.yaml follows by itself. */
   const move: Handler = async job => {
     const { app } = job.row, { from, to, waits } = job.input
@@ -253,7 +282,7 @@ export function formSteps(pave: Pave): Record<string, Handler> {
       },
     }
   })
-  return { partner, exception, 'look-again': lookAgain, team, 'end-team': endTeam, person, move, close, 'cells-out': cells, 'retired-line': mark }
+  return { partner, exception, 'look-again': lookAgain, team, 'end-team': endTeam, person, 'back-in': backIn, move, close, 'cells-out': cells, 'retired-line': mark }
 }
 /** Who still calls this app, in any environment. */
 export async function stillCalled(pave: Pave, app: string): Promise<string[]> {

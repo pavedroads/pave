@@ -8,7 +8,7 @@ import { database } from './database.ts'
 import { openDatabase, Records } from '../records.ts'
 import { Steps } from '../steps.ts'
 
-const folder = join(import.meta.dirname, '..'), data = { version: 'v1.1.0', environment: 'production', repository: 'https://github.com/pavedroads/refunds', from: 'checkout', to: 'settlement', for: 'Porthos', step: 'ten', do: 'rollback', issue: 7 }
+const folder = join(import.meta.dirname, '..'), data = { version: 'v1.1.0', environment: 'production', repository: 'https://github.com/pavedroads/refunds', from: 'checkout', to: 'settlement', for: 'Porthos', step: 'ten', do: 'rollback', issue: 7, person: 'owen-price' }
 
 test('Whatever Pave writes into a record has a sentence, never only a word of ours', () => {
   const source = readdirSync(folder).filter(file => file.endsWith('.ts')).map(file => readFileSync(join(folder, file), 'utf8')).join('\n')

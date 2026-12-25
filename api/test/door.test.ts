@@ -81,18 +81,27 @@ test('That was not me: what waits is refused, the image is blocked, and Security
 })
 
 test('Somebody has to go at once: Pave carries the order of pave-approval to the sign-in, also when that was away for a moment', async t => {
-  const w = await world(t), papers: string[] = []
-  let mood = 503
-  const people = createServer(async (ask, answer) => { let text = ''; for await (const piece of ask) text += piece; if (mood === 200) papers.push(`${ask.method} ${ask.url} ${text}`); answer.writeHead(mood).end('{}') })
+  const w = await world(t), papers: string[] = [], tries: string[] = []
+  let mood = 503, slow = 0
+  const people = createServer(async (ask, answer) => { let text = ''; for await (const piece of ask) text += piece; tries.push(text); if (slow) await new Promise(done => setTimeout(done, slow)); if (mood === 200) papers.push(`${ask.method} ${ask.url} ${text}`); answer.writeHead(mood).end(mood === 404 ? '{"error": "x has no account here"}' : '{}') })
   await new Promise<void>(done => people.listen(0, '127.0.0.1', done))
   t.after(() => { people.closeAllConnections(); people.close() })
   w.parts.settings.people = `http://127.0.0.1:${(people.address() as { port: number }).port}`
-  const program = await w.start(), said = await w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper: 'one.signed.paper' })
-  assert.deepEqual([said.status, papers], [202, []])
+  const program = await w.start(), send = (paper: string) => w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper }), said = await send('one.signed.paper')
+  assert.deepEqual([said.status, said.body.state, papers], [202, 'waits', []])
   mood = 200
   await w.until('it is there', () => papers.length)
-  const two = await w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper: 'another.signed.paper' })
-  assert.deepEqual([two.status, papers], [202, ['POST /v1/orders one.signed.paper', 'POST /v1/orders another.signed.paper']], 'each one once')
+  const two = await send('another.signed.paper'), once = await w.until('it was heard', async () => { const { body } = await send('one.signed.paper'); return body.state === 'done' && body })
+  assert.deepEqual([two.body.state, papers], ['done', ['POST /v1/orders one.signed.paper', 'POST /v1/orders another.signed.paper']], 'each one once, however often somebody asks how it went')
+  assert.ok(Date.now() - Date.parse(once.at) < 15_000, 'and since when')
+  // What the sign-in does not take is not brought again, and whoever sent it hears that it was not done.
+  for (const [status, state] of [[403, 'refused'], [404, 'nobody'], [409, 'done']] as const) { mood = status; assert.equal((await send(`paper.of.${status}`)).body.state, state) }
+  // A slow sign-in keeps nobody waiting, and the second paper never passes the first one.
+  tries.length = 0; papers.length = 0; mood = 200; slow = 4_000
+  const [out, back] = await Promise.all([send('the.out.paper'), new Promise(done => setTimeout(done, 100)).then(() => { slow = 0; return send('the.in.paper') })])
+  assert.deepEqual([out.body.state, back.body.state], ['waits', 'waits'])
+  await w.until('both are there', () => papers.length === 2)
+  assert.deepEqual(papers, ['POST /v1/orders the.out.paper', 'POST /v1/orders the.in.paper'])
   assert.equal((await w.call(program, 'daniel-okafor', 'POST', '/v1/approval/orders', { paper: 'one.of.mine' })).status, 403)
 })
 

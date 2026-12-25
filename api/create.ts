@@ -1,6 +1,7 @@
 // A new app: one line in `org`, a repository, one commit with starter code, and the first version runs.
 import { takenEndings, takenWords, longestName } from '@pavedroads/specs/words'
 import { KEY } from '../cells/cells.ts'
+import { alarm, fineAgain } from './clock.ts'
 import { costOfNew, teamCost } from './costs.ts'
 import { dependabotSteps, withCopy } from './dependabot.ts'
 import { Refused } from './github.ts'
@@ -69,13 +70,15 @@ export function createSteps(pave: Pave): Record<string, Handler> {
     return turn
   }
 
-  /** org-admin makes the repository. We only see that it is there. */
+  /** org-admin makes the repository. We only see that it is there. When GitHub starts nothing for half an hour, Platform hears of it, and the app goes on by itself as soon as the repository comes. */
   const repository: Handler = async job => {
-    const { name } = job.input as NewApp, repo = pave.github.with(name, { contents: 'read' })
+    const { name } = job.input as NewApp, repo = pave.github.with(name, { contents: 'read' }), since: number = job.kept?.since ?? Date.now(), trouble = `The repository ${name} does not come`
     let there
     try { there = await repo.get('/git/ref/heads/main') } catch (error) { if (!(error instanceof Refused)) throw error }
-    if (there) { job.say('org-admin', 'repository-ready', { repository: `https://github.com/pavedroads/${name}` }); return { done: { first: there.object.sha } } }
-    return late(job, 30, 'the repository', new End('failed', 'The repository did not come in 30 minutes. Platform is on it', { step: 'repository' }))
+    if (there) { await fineAgain(pave, trouble); job.say('org-admin', 'repository-ready', { repository: `https://github.com/pavedroads/${name}` }); return { done: { first: there.object.sha } } }
+    if (Date.now() - since < 30 * 60_000) return { wait: 5, for: 'the repository', keep: { since } }
+    await alarm(pave, trouble, 'platform', { page: pave.page(job.record), lines: ['The run `people` in `org` makes it, once the line of the app is on main', `${called(job.row.person)} started ${name}, and it goes on by itself when the repository is there`] })
+    return { wait: 30, for: 'the repository, which is late. Platform is on it', keep: { since } }
   }
 
   /** ONE commit with the starter code. Only a repository that holds nothing but GitHub's first commit gets it. */
