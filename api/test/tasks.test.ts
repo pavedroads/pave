@@ -81,6 +81,14 @@ test('Each event wakes it once, and only where a team lets it work', async t => 
   assert.deepEqual(await wakeAgents(pave), [first])
 })
 
+test('A minute in which nothing happened: a red request that is known already costs none of the questions that GitHub allows us', async t => {
+  const { w, dependabot } = await scene(t), { pave } = w.pave()
+  dependabot(); await wakeAgents(pave)
+  const from = w.github.asked.length
+  await wakeAgents(pave)
+  assert.deepEqual(w.github.asked.slice(from).filter(one => one.status !== 304).map(one => one.path).filter(path => /\/(pulls|check-runs)/.test(path)), [])
+})
+
 test('A flaw with a fix that Porthos found makes one task, unless Dependabot moves it already', async t => {
   const { w, dependabot } = await scene(t), { pave } = w.pave()
   w.github.commit(APP, { 'package-lock.json': JSON.stringify({ packages: { '': { dependencies: { 'quick-pay': '4.0.0' } }, 'node_modules/quick-pay': { version: '4.0.0' }, 'node_modules/below': { version: '1.0.0' } } }) })

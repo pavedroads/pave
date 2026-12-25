@@ -234,7 +234,8 @@ export function taskSteps(pave: Pave): Record<string, Handler> {
     /** It stays in `pave todo` until a person dealt with it. */
     'agent-is-read': async job => {
       const task = (await taskOf(pave, job.record))!, own = task.tries.at(-1)?.pullRequest, number = own ?? task.work.pullRequest?.number, team = called(task.row.team ?? '')
-      const pull = number && await pave.github.with(task.work.repository, { pull_requests: 'read' }).get(`/pulls/${number}`)
+      // Asked once a minute for as long as nobody reads it. What has not changed costs nothing of the questions that GitHub allows us.
+      const pull = number && (await pave.github.with(task.work.repository, { pull_requests: 'read' }).news(`/pulls/${number}`)).data
       if (pull?.merged_at) { job.say('pave', 'task-was-read', { pullRequest: number }); return { done: { number } } }
       if (pull?.state === 'closed') throw new End(own ? 'refused' : 'done', `Somebody closed pull request ${number}`)
       // Dependabot brings its own one onto the new main, and Pave lays the agent's files on top. Not while the agent is stopped: then a person looks first.

@@ -60,9 +60,11 @@ async function red(pave: Pave, app: string, pulls: Pull[]): Promise<Woken[]> {
     if (runs.some(one => one.status !== 'completed') || !runs.some(one => !GOOD.includes(one.conclusion))) continue
     const moves = movesOf(pull), [first] = moves
     if (!first) continue
-    const names = ((await pave.github.with(app, { pull_requests: 'read' }).get(`/pulls/${pull.number}/files?per_page=100`)) as any[] ?? []).map(one => String(one.filename)), day = pull.created_at.slice(0, 10)
+    // Its files matter for a new task only, so whoever is known already costs no question.
+    const key = `red-dependabot ${app} ${pull.number}`, files = 'record' in await known(pave, key) ? [] : (await pave.github.with(app, { pull_requests: 'read' }).get(`/pulls/${pull.number}/files?per_page=100`)) as any[] ?? []
+    const names = files.map(one => String(one.filename)), day = pull.created_at.slice(0, 10)
     all.push({
-      key: `red-dependabot ${app} ${pull.number}`, about: { name: first.name, version: first.from, file: names.find(one => /(^|\/)(package\.json|Dockerfile|pom\.xml)$/.test(one)) ?? names[0] ?? 'package.json' },
+      key, about: { name: first.name, version: first.from, file: names.find(one => /(^|\/)(package\.json|Dockerfile|pom\.xml)$/.test(one)) ?? names[0] ?? 'package.json' },
       event: { kind: 'red-dependabot', ...(moves.length > 1 ? { says: `It moves ${moves.length} packages at once: ${moves.map(({ name, from, to }) => `${name} from ${from} to ${to}`).join(', ')}.` } : {}) },
       pullRequest: { number: pull.number, by: 'Dependabot', to: first.to }, versions: Object.fromEntries(moves.map(({ name, to }) => [name, [{ version: to, day }]])),
     })
