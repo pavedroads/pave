@@ -184,8 +184,9 @@ export function elsewhere(state: State, wish: Release, facts: Facts, rehearse = 
   if (state.main?.id !== wish.id) return go(state, facts, 'checking', { main: wish, open: true, runs: {} }, `${wish.version} starts`)
   if (state.step === 'unhealthy') return { state }
   if (state.step === 'healthy') {
-    // New doors or copies look like a fall for some seconds. The healthy time goes on meanwhile.
+    // New doors or copies look like a fall for some seconds. The healthy time goes on meanwhile, and also while OpenRiti can't say how it is.
     if (facts.mainReady) return { state: state.ill ? { ...state, ill: '' } : state }
+    if (!facts.engine) return { state }
     if (!state.ill) return { state: { ...state, ill: facts.now.toISOString() } }
     return passed(facts.now, state.ill) < 60 ? { state } : go(state, facts, 'checking', {}, `${wish.version} is not healthy`)
   }
