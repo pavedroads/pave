@@ -1,9 +1,10 @@
 // What every call and every step needs, in one place. `main.ts` makes the real one, the tests make one with stand-ins.
 import { parse } from 'yaml'
 import { pagesOf, placeOf, type Cell, type Opens } from '../cells/cells.ts'
+import { isApp, namesOf, onGitHub, ownedIn, type List } from './apps.ts'
 import { readApp, type AppFile, type Versions } from './cell.ts'
 import type { Figures } from './figures.ts'
-import type { GitHub } from './github.ts'
+import { Refused, type GitHub } from './github.ts'
 import type { Store as Lines } from './logs.ts'
 import type { Maps } from './maps.ts'
 import { Ours } from './ours.ts'
@@ -42,6 +43,12 @@ export class Pave {
     this.settings = parts.settings; this.records = parts.records; this.github = parts.github; this.maps = parts.maps; this.registry = parts.registry; this.proofs = parts.proofs
     this.figures = parts.figures; this.lines = parts.lines
     this.ours = parts.ours ?? new Ours(parts.github); this.log = parts.log ?? (line => console.log(JSON.stringify({ at: new Date().toISOString(), ...line })))
+    // Only an app has two names. Whatever is ours has one, and `org` itself is read under it.
+    this.github.names = async (name, newest) => {
+      const names = isApp(name) ? namesOf(await this.owned(newest), name) : [name]
+      if (!names[0]) throw new Refused(`org has more than one line for ${name}`, 404)        // two types for one app: GitHub is not asked for a repository without a name
+      return names
+    }
   }
 
   address(name: string): string { return `http://${name}.${this.settings.base}` }
@@ -51,6 +58,12 @@ export class Pave {
   opensAt(cell: Opens, pullRequest?: number): string[] { return pagesOf(cell, placeOf(cell, pullRequest)).map(name => this.address(name)) }
 
   async org(newest = false): Promise<Org> { return orgOf(await this.ours.main('org', newest)) }
+  /** Every app and every repository of ours, with the name that GitHub has for it. */
+  async owned(newest = false): Promise<List> { return ownedIn(await this.ours.main('org', newest)) }
+  /** How GitHub calls the repository of an app now: app-api-payments. */
+  async repositoryOf(app: string): Promise<string> { return namesOf(await this.owned(), app)[0]! }
+  /** The same as a link, or a page of it: https://github.com/pavedroads/app-api-payments/pull/3. */
+  async onGitHub(app: string, path = ''): Promise<string> { return onGitHub(await this.owned(), app, path) }
   /** The cell file of an app as it stands on main. */
   async cell(app: string, environment: string, newest = false): Promise<Cell | undefined> {
     const text = (await this.ours.main('deployments', newest)).files.get(cellPath(app, environment))

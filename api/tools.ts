@@ -35,7 +35,7 @@ const topOf = async (pave: Pave, tool: string): Promise<string> => (await pave.g
 
 /** What `pave release promote workflows` asks for. Says what is missing before anything is asked. */
 export async function newVersion(pave: Pave, org: Org, tool: string, person: string) {
-  const team = org.repositories.get(tool)!.team, no = (message: string, fix: string) => limit(message, '/no/not-ready-yet/', { fix, owner: team })
+  const team = org.owned.get(tool)!.team, no = (message: string, fix: string) => limit(message, '/no/not-ready-yet/', { fix, owner: team })
   const [open] = await pave.records.sql<{ record: string; person: string }[]>`select record, person from records where ask = 'version' and app = ${tool} and state = 'open'`
   if (open) throw new No(409, `${open.record} is on its way already. The next version waits for it`, '/no/already-under-way/', { owner: called(open.person), record: open.record })
   const all = await versions(pave, tool), out = newest(all), top = await topOf(pave, tool), draft = all.find(one => one.draft && one.commit === top && !one.record)

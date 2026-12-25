@@ -1,6 +1,7 @@
 // The scenarios of the portal's spec, seen in a real browser on the real image. ../try test starts everything.
 // It works against any portal with this data: the stand-ins only have to be told which moment of the story it is.
 import assert from 'node:assert/strict'
+import { connect } from 'node:net'
 import { after, test } from 'node:test'
 import { company, map } from '../stand-in/company.ts'
 import { browser, type Page } from './browser.ts'
@@ -87,7 +88,7 @@ test('The catalogue opens and lists the apps', async () => {
   assert.deepEqual(page.complaints, [])
   await page.picture('/pictures/morning-leila-catalog.png')
   await page.open(`${site}/create`)
-  await page.sees('pave app create NAME')
+  has(inOneLine(await page.sees('pave app create NAME')), 'its repository app-api-NAME, build, pages and rules, in minutes')
 })
 
 test('An app has a page from its first minute, before it runs anywhere', async () => {
@@ -98,6 +99,10 @@ test('An app has a page from its first minute, before it runs anywhere', async (
   await page.open(`${site}/apps/refunds/why`)
   await page.sees('Run records')
   assert.equal(await page.run('location.pathname'), `${refunds}/why`)
+  // The name of its repository leads there too.
+  await page.open(`${site}/apps/app-api-refunds`)
+  await page.sees('Gives a customer their money back')
+  assert.equal(await page.run('location.pathname'), refunds)
   // Nobody asked for this one, so the page promises nothing about it.
   await page.open(`${site}/apps/nobody`)
   assert.doesNotMatch(inOneLine(await page.sees('no app called nobody')), /runs nowhere yet/)
@@ -351,7 +356,7 @@ test('Each line of the map touches its own two boxes and no other, and no box le
       const svg = () => document.querySelector('svg#dependency-graph')
       while (!svg() || getComputedStyle(svg().parentElement).visibility !== 'visible') await new Promise(done => setTimeout(done, 100))
       const place = element => element.getBoundingClientRect()
-      const note = [...document.querySelectorAll('p')].find(p => p.innerText.startsWith('Choose an app'))
+      const note = [...document.querySelectorAll('p')].find(p => p.innerText.includes('Choose an app'))
       const boxes = [...svg().querySelectorAll('[role=link]')].map(box => ({ name: box.getAttribute('aria-label'), at: place(box.querySelector('rect')) }))
       const outside = boxes.filter(({ at }) => at.top < place(note.parentElement).top || at.bottom > place(note).top || at.right > place(note.parentElement).right).map(box => box.name + ' outside')
       const inside = (point, { at }) => point.x > at.left + 4 && point.x < at.right - 4 && point.y > at.top + 4 && point.y < at.bottom - 4
@@ -444,6 +449,16 @@ test('Only Security reads what an alarm for Security is about', async () => {
 test('The auditor sees what is open, but no logs', async () => {
   has(await look('The auditor', `${payouts}/security`, 'Porthos says'), 'SEC-04')
   assert.match(await look('The auditor', `${refunds}/logs`, 'Logs of refunds'), /who is on call$/)
+})
+
+test('A quiet connection stays open: the next question on it gets its answer, also after more than five seconds', async () => {
+  // Straight to the portal, as the gateway asks it. The door of the stand-ins would hide who closes the connection.
+  const line = connect(7007, '127.0.0.1').on('error', () => {}), closed = new Promise<string>(done => line.once('close', () => done('the portal closed the connection')))
+  const ask = () => Promise.race([closed, new Promise<string>(done => { line.once('data', part => done(String(part))).write('GET /.backstage/health/v1/readiness HTTP/1.1\r\nhost: portal\r\n\r\n') })])
+  assert.match(await ask(), /^HTTP\/1\.1 200/)
+  await new Promise(done => setTimeout(done, 7_000))
+  assert.match(await ask(), /^HTTP\/1\.1 200/)
+  line.destroy()
 })
 
 test('The portal adds no pass of its own, and lets through only what our pages need', async () => {

@@ -1,7 +1,8 @@
 // pave app check: the same check as on the pull request, and what the change would do.
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { checkChange, checkFile, companyOnMain, Unreadable } from '@pavedroads/specs'
+import { checkFile, checkRepository, companyOnMain, kindOfPlace, Unreadable } from '@pavedroads/specs'
+import { listOf, ownName } from '../../api/apps.ts'
 import { pageAt } from '../address.ts'
 import { fileHere, readApp, type App } from '../app-file.ts'
 import { changes } from '../changes.ts'
@@ -18,18 +19,19 @@ type Checked = Output & { body: { ok: boolean, problems: Remark[], notes: Remark
 export function compared({ folder, text }: { folder: string, text: string }, main: Record<string, string> | undefined): Checked {
   let app = {} as App
   try { app = readApp(text) ?? app } catch { /* the check below names the line */ }
-  const own = `${typeof app.name === 'string' ? app.name : basename(folder)}/app.yaml`
-  const { ok, problems, notes } = main ? checkChange(main, { ...main, [own]: text }) : checkFile(own, text)
+  // Its repository has another name than the app, and `org` knows it. In the minute when it changes, main can still have the file under the name of before.
+  const name = typeof app.name === 'string' ? app.name : ownName(basename(folder)), repository = (listOf(main?.['org/repositories.yaml'] ?? '').get(name)?.repository ?? name) || basename(folder), own = `${repository}/app.yaml`
+  const { ok, problems, notes } = main ? checkRepository(main, repository, { [own]: text }) : checkFile(own, text)
   const mine = (list: Remark[]) => list.filter(remark => remark.file === own).map(remark => ({ ...remark, file: 'app.yaml' }))
   const wrong: Remark[] = [...problems.map(p => ({ ...p, file: p.file === own ? 'app.yaml' : p.file })), ...theDockerfile(folder, Object.values(app.components ?? {}).some(c => c?.type === 'custom'), main)].map(remark => ({ ...remark, message: plain(remark.message) }))
-  const before = main?.[own] ? readApp(main[own]) : undefined, will = wrong.length ? [] : changes(before, app).map(plain), cost = wrong.length || !main ? [] : costLine(before, app)
+  const there = Object.entries(main ?? {}).find(([file]) => { const place = kindOfPlace(file); return place?.kind === 'App' && place.name === name })?.[1], before = there ? readApp(there) : undefined, will = wrong.length ? [] : changes(before, app).map(plain), cost = wrong.length || !main ? [] : costLine(before, app)
   return {
     body: { ok: ok && !wrong.length, problems: wrong, notes: mine(notes), changes: will, cost: cost[0], comparedWithMain: !!main },
     lines: [
       ...wrong.flatMap(p => [red(`${p.file} line ${p.line}: ${firstSentence(p.message)[0]}`), ...firstSentence(p.message)[1], ...(p.about ? [p.about] : []), ...(p.page ? [dim(`More: ${pageAt(p.page)}`)] : [])]),
       ...(wrong.length ? ['Nothing was changed.'] : [`${green('No rule says no.')} The pull request asks the same of app.yaml, and reads the other files too.`]),
       ...mine(notes).map(note => `${yellow('note')} app.yaml line ${note.line}: ${note.message}`),
-      ...(will.length ? ['', main?.[own] ? 'What will change, compared with main:' : 'What this app will have:', ...will, ...cost] : main && !wrong.length ? ['Nothing changes, compared with main.'] : []),
+      ...(will.length ? ['', before ? 'What will change, compared with main:' : 'What this app will have:', ...will, ...cost] : main && !wrong.length ? ['Nothing changes, compared with main.'] : []),
       ...(main ? [] : ['', yellow('GitHub did not answer, so we looked at this file alone, and not at the apps and teams it names.')]),
     ],
     exit: wrong.length ? 3 : 0,

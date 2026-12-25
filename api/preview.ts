@@ -2,11 +2,10 @@
 // What runs is a ConfigMap for the cell maker. Once a minute it is compared with what is open on GitHub, so a copy also goes when Pave was down at the merge.
 import type { Cell } from '../cells/cells.ts'
 import { cellOf, type AppFile } from './cell.ts'
-import { registry } from './image.ts'
+import { signedBuild } from './image.ts'
 import { runsHere, type Preview, type Stand } from './maps.ts'
 import type { Take } from './news.ts'
 import type { Pave } from './pave.ts'
-import { BUILD_RECORD, PARTS_LIST, besideImage, workflow } from './proofs.ts'
 import { list, type Org } from './rights.ts'
 import { day } from './server.ts'
 import { End, type Handler, type Job } from './steps.ts'
@@ -35,15 +34,15 @@ export function heldBy(cells: Cell[], stands: Stand[] = []): number {
 }
 
 /** Our own people, and the two of ours that open pull requests themselves. A stranger has only a copy of the repository, and its runs may ask for nothing. */
-const ours = (org: Org, app: string, pull: any): boolean =>
-  pull?.head?.repo?.full_name === `pavedroads/${app}` && (org.accounts.has(String(pull.user?.login).toLowerCase()) || ['pavedroads-pave[bot]', 'dependabot[bot]'].includes(pull.user?.login))
+const ours = (org: Org, pull: any): boolean =>
+  pull?.head?.repo?.id !== undefined && pull.head.repo.id === pull.base?.repo?.id && (org.accounts.has(String(pull.user?.login).toLowerCase()) || ['pavedroads-pave[bot]', 'dependabot[bot]'].includes(pull.user?.login))
 const pullOf = async (pave: Pave, app: string, number: number): Promise<any> => (await pave.github.with(app, { pull_requests: 'write', issues: 'write' }).news(`/pulls/${number}`)).data
 
 export const takePreview = (pave: Pave): Take => async (asked, from) => {
   const { repository: app, team, person, run, commit, build } = from, image = asked.image!
   if ((await pave.guardrails()).blocked.has(image)) { pave.log({ level: 'warn', app, text: `${image} is blocked` }); return undefined }
   const pull = from.pull ? await pullOf(pave, app, from.pull) : undefined
-  if (pull?.state !== 'open' || !ours(await pave.org(), app, pull)) return undefined
+  if (pull?.state !== 'open' || !ours(await pave.org(), pull)) return undefined
   const about = { image, commit, build, pull: pull.number }
   const { record } = await pave.records.begin({ ask: 'preview', app, team, person, what: { ...about, run }, caller: 'github', key: String(run), steps: ['preview-proofs', 'preview-room', 'preview-runs'].map(name => ({ name, input: about })) })
   void pave.steps.go(record)
@@ -92,18 +91,16 @@ export function previewSteps(pave: Pave, room = ROOM): Record<string, Handler> {
 
   /** The image has to be signed for exactly this pull request. The record names the commit that it was made from: the change together with main. */
   const proofs: Handler = async job => {
-    const app = job.row.app!, { image, build, pull } = job.input, beside = await registry(() => besideImage(pave.registry, `pavedroads/${app}`, image)), wanted = { signers: [workflow('workflows', 'app.yml', build)], repository: app, branch: `refs/pull/${pull}/merge` }
     try {
-      const { commit } = await pave.proofs(beside.image, beside.bundles, { type: BUILD_RECORD, ...wanted })
-      await pave.proofs(beside.image, beside.bundles, { type: PARTS_LIST, ...wanted })
-      job.say('pave', 'proofs-count', { image })
+      const { commit } = await signedBuild(pave, job.row.app!, job.input, `refs/pull/${job.input.pull}/merge`)
+      job.say('pave', 'proofs-count', { image: job.input.image })
       return { done: { commit } }
     } catch (error: any) { if (error.status === 422) return none(job, 'refused', error.message); throw error }
   }
 
   const place: Handler = async job => {
     await stillAsked(job)
-    const app = job.row.app!, { image, build, commit, pull: number } = job.input, name = `${app}-pr-${number}`, file = await pave.appFile(app, job.results['preview-proofs'].commit), team = (await pave.org()).repositories.get(app)?.team
+    const app = job.row.app!, { image, build, commit, pull: number } = job.input, name = `${app}-pr-${number}`, file = await pave.appFile(app, job.results['preview-proofs'].commit), team = (await pave.org()).owned.get(app)?.team
     if (!file || file.name !== app || file.owner !== team) return none(job, 'refused', `app.yaml has to name ${app} and its team ${team}`)
     const cell = cellOf({ app: small(file), environment: 'preview', version: `pr-${number}`, image, record: job.record, versions: await pave.types(build) })
     const others = (await pave.maps.previews()).filter(one => one.name !== name), run = heldBy([...await pave.cells('development'), ...await pave.cells('staging'), ...others.map(one => one.cell)], await pave.maps.all())

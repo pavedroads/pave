@@ -44,10 +44,10 @@ function fromCalendar(text: string, home: (who: string) => Home | undefined): En
 
 /** Every end that is near today, with its cards. A file that nobody can read holds up no other. */
 export async function* nearEnds(pave: Pave): AsyncGenerator<End> {
-  const org = await pave.org(), { files } = await pave.guardrails(), apps = [...org.repositories].filter(([, line]) => !line.retired)
+  const org = await pave.org(), { files } = await pave.guardrails(), apps = [...org.owned].filter(([, line]) => !line.retired)
   const read = (path: string, text: string): any => { try { return parse(text) ?? {} } catch (error: any) { pave.log({ level: 'warn', file: path, text: error.message }); return {} } }
   /** An agent has no repository of its own. Its team works in `agents`. */
-  const home = (who: string): Home | undefined => { const repository = who.startsWith('agent/') ? 'agents' : who, team = org.repositories.get(repository)?.team; return team && !org.repositories.get(repository)?.retired ? { repository, team } : undefined }
+  const home = (who: string): Home | undefined => { const repository = who.startsWith('agent/') ? 'agents' : who, team = org.owned.get(repository)?.team; return team && !org.owned.get(repository)?.retired ? { repository, team } : undefined }
 
   /** A repository that is not there yet holds up no other. When GitHub is silent, the whole look comes again a minute later. */
   const dockerfile = async (app: string): Promise<string | undefined> => { try { return await pave.appFile(app, 'main') && await pave.github.with(app, { contents: 'read' }).file('Dockerfile', 'main') } catch (error: any) { if (error.status === 503) throw error; pave.log({ level: 'warn', repository: app, text: error.message }) } }
@@ -65,14 +65,14 @@ export async function* nearEnds(pave: Pave): AsyncGenerator<End> {
       }
     }
   }
-  for (const [guest, { until }] of org.guests) if (near(until, BEFORE.guest)) yield { key: `guest ${guest} ${until}`, card: { team: org.repositories.get('org')?.team ?? 'security', repository: 'org', title: `The visit of ${guest} ends on ${long(until)}`, text: [`From the next day ${guest} can read nothing of ours any more, and nobody has to do anything for that.`, 'If the visit goes on, change the day in `guests.yaml`. One person from Security agrees.'] } }
+  for (const [guest, { until }] of org.guests) if (near(until, BEFORE.guest)) yield { key: `guest ${guest} ${until}`, card: { team: org.owned.get('org')?.team ?? 'security', repository: 'org', title: `The visit of ${guest} ends on ${long(until)}`, text: [`From the next day ${guest} can read nothing of ours any more, and nobody has to do anything for that.`, 'If the visit goes on, change the day in `guests.yaml`. One person from Security agrees.'] } }
 
   for (const [path, text] of (await pave.ours.main('images')).files) {
     if (path.includes('/') || !path.endsWith('.yaml')) continue
     const { kind, name, use, ends } = read(path, text), last = lastDay(ends)
     if (kind !== 'Image' || !near(last, BEFORE.base)) continue
     const key = `base ${name} ${last}`, title = `${name} ends on ${long(last)}`
-    yield { key, card: { team: org.repositories.get('images')?.team ?? 'platform', repository: 'images', title, text: [`Its maker brings no more fixes for ${name} after that day.`, use === 'base' ? `Bring the next one, so that the apps on ${name} can move in time. Each of them has a card too.` : 'Bring the next one, or say in its file how long this one still gets fixes.'] } }
+    yield { key, card: { team: org.owned.get('images')?.team ?? 'platform', repository: 'images', title, text: [`Its maker brings no more fixes for ${name} after that day.`, use === 'base' ? `Bring the next one, so that the apps on ${name} can move in time. Each of them has a card too.` : 'Bring the next one, or say in its file how long this one still gets fixes.'] } }
     if (use === 'base') for (const [app, { team }] of apps) {
       const made = await dockerfile(app)
       if (made && new RegExp(`^FROM\\s+\\S*/images/${name}[:@]`, 'mi').test(made)) yield { key: `${key} ${app}`, card: { team, repository: app, title, text: [`${app} stands on ${name}. After that day nothing new ships on it, because nobody brings fixes for it any more.`, 'Move to the next one before then: change the line `FROM` in the `Dockerfile`, and the tests say whether it holds.'] } }

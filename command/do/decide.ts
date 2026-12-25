@@ -16,7 +16,7 @@ const sent = (to: string) => (said: Accepted) => [`Sent to ${to} as ${said.recor
 export async function partner(input: Input): Promise<Output> {
   const partner = input.args.partner
   if (!partner) throw yours('Which company?', 'For example: pave partner request identity-check --app merchant-app')
-  const app = input.flags.app ?? appName(undefined, `pave partner request ${partner} --app merchant-app`)
+  const app = appName(input.flags.app, `pave partner request ${partner} --app merchant-app`)
   const reason = await need(input, 'reason', 'Why do you need it?')
   const sends = (await need(input, 'sends', 'What data leaves us?')).split(',').map(word => word.trim().replaceAll(' ', '-')).filter(Boolean)
   const ask = { partner, app, reason, sends, ...(input.flags.answers ? { answers: true } : {}) }
@@ -54,7 +54,7 @@ export function addressesIn(typed: string): Record<string, string[]> {
 export async function exception(input: Input): Promise<Output> {
   const rule = input.args.rule?.toUpperCase()
   if (!rule || !/^SEC-\d\d$/.test(rule)) throw yours(rule ? `${input.args.rule} is not a rule.` : 'Which rule?', 'For example: pave exception request SEC-04 --app payouts')
-  const app = input.flags.app ?? appName(undefined, `pave exception request ${rule} --app payouts`)
+  const app = appName(input.flags.app, `pave exception request ${rule} --app payouts`)
   const reason = await need(input, 'reason', 'Why can the rule not be kept yet?')
   const protects = await need(input, 'protects', 'What protects us meanwhile?')
   const ends = dayToCome(await need(input, 'until', 'Until which day? Such as 2027-01-20'))

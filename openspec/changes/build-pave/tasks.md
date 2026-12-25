@@ -47,6 +47,8 @@
   - Seen on 25 December: five apps in Node were made for real. The one for practice took 7 minutes and 37 seconds. Open: an app that already has code, and one in Java. None in Java has run in the clusters yet.
 - [ ] 5.2 Pause, resume, start by hand, move and retire, each with its page. See that a paused job does not start at its time, nor after a new version, because the cell file names the run record that stopped it (`specs/cell-file`), that one person of the team resumes it but not what Security stopped, that a moved app has new writers after one merge, and that a retired practice app leaves a locked copy of its data and a closed repository. A database size that is too small for its data is refused with 6 and the smallest one that fits. In the demo every size has the same disk, so Pave compares the data with a limit for each size
   - Seen on 25 December with `practice-letters`: paused, let go on, stopped and started again. What Security had stopped, only Security could start. Open: an app that moves to another team, one that ends with its database, and a size that is too small.
+- [ ] 5.3 The repository of an app is called `app-<type>-<app>`, and the app keeps its one name. A test plays an app from its first line to its customers, a new repository name at five moments of a release, going back to a version from before, and a build that begins under the old name and is signed under the new one. An image from a new repository that took the old name counts for nothing. Then the repositories of today get their new names
+  - Tested against the stand-in for GitHub, which leads on from an old name as GitHub does. Open: a real app whose repository gets its new name while Pave looks on.
 
 ## 6. Releases
 

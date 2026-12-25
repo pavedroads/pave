@@ -2,6 +2,7 @@ import { Link } from '@backstage/core-components'
 import Chip from '@material-ui/core/Chip'
 import Grid from '@material-ui/core/Grid'
 import Typography from '@material-ui/core/Typography'
+import { Navigate } from 'react-router-dom'
 import type { App } from './answers'
 import { usePave } from './ask'
 import { CallsChart } from './CallsChart'
@@ -14,6 +15,8 @@ export const AppOverview = () => <AppAnswer app={useApp().app} />
 /** `early`: it runs nowhere yet, so its parts and its other tabs have no page. */
 export function AppAnswer({ app, early = false }: { app: string; early?: boolean }) {
   const asked = usePave<App>(`/v1/apps/${encodeURIComponent(app)}`)
+  // Whoever types the name of the repository, app-api-refunds, means refunds. Pave says what the app is called.
+  if (asked.answer && asked.answer.name !== app) return <Navigate replace to={appPage(asked.answer.name)} />
   return <Answered asked={asked}>{answer => <Overview answer={answer} early={early} />}</Answered>
 }
 

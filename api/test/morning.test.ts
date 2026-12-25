@@ -12,6 +12,7 @@ async function scene(t: TestContext) {
   const w = await world(t)
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\nclusters: platform\n`, 'accounts.yaml': 'a-real-account: 12345678\nowen-price: 23456789\n' })
   w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('clusters', {}); if (!w.github.repos.has('porthos-results')) w.github.addRepo('porthos-results', {})
+  w.newName('refunds')
   const get = async (program: { port: number }, path: string, who = 'yuki-tanaka') => { const { status, body } = await w.call(program, who, 'GET', path); assert.equal(status, 200, JSON.stringify(body)); return body }
   const rings = (repository: string, what: string) => w.github.issue(repository, { title: `Alarm: ${what}`, labels: ['alarm'], by: OUTSIDE, body: `${what}.\n\nOn call: Chloe Dubois.\n\n<!-- pave-outside no-copy-ready production refunds -->` })
   return { w, get, rings }
@@ -74,7 +75,7 @@ test('What is new in the next version, who wrote it and who read it, and no door
   const release = (id: number, version: string, letter: string, commit: string, draft: boolean) => ({ id, tag_name: version, name: version, body: `${body(letter, commit)}${draft ? '' : 'Run record: R-1\n'}`, draft, prerelease: false, target_commitish: 'main', published_at: draft ? null : '2026-12-20T10:00:00Z' })
   w.github.repo('refunds').releases.push(release(2, 'v1.1.0', 'b', w.github.main('refunds').sha, true) as any, release(1, 'v1.0.0', 'a', old, false) as any)
   const program = await w.start(), { next, versions } = await get(program, '/v1/apps/refunds/releases')
-  assert.deepEqual(next.changes, [{ what: 'Send money back in two parts', wrote: 'Leila Haddad (rehearsal)', read: 'Owen Price (rehearsal), Yuki Tanaka (rehearsal)', change: `https://github.com/pavedroads/refunds/pull/${pull.number}` }])
+  assert.deepEqual(next.changes, [{ what: 'Send money back in two parts', wrote: 'Leila Haddad (rehearsal)', read: 'Owen Price (rehearsal), Yuki Tanaka (rehearsal)', change: `https://github.com/pavedroads/app-api-refunds/pull/${pull.number}` }])
   assert.deepEqual([versions[0].version, versions[0].word, versions[0].what, versions[0].read], ['v1.0.0', 'Latest', 'The change', undefined], 'the title alone: who read it has a place of its own')
 
   const { sql } = program.pave.records, waits = 'a yes from Sofia Marques or Yuki Tanaka'

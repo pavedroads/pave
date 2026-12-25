@@ -24,7 +24,7 @@ const HOURS = 4
 
 /** Can what runs in staging go to production now? Says what is missing, before anything is asked. */
 export async function candidate(pave: Pave, org: Org, app: string, plan = false): Promise<Candidate> {
-  const no = (message: string, page = '/no/not-healthy-yet/', more = {}) => limit(message, page, { owner: org.repositories.get(app)?.team, ...more }), early: string[] = []
+  const no = (message: string, page = '/no/not-healthy-yet/', more = {}) => limit(message, page, { owner: org.owned.get(app)?.team, ...more }), early: string[] = []
   // The half hour in staging is when a team wants to talk about what will change. So whoever only looks reads all of it, and below it what is still missing.
   const notYet = (message: string, page: string, more: { fix: string; ask?: string }): void => { if (!plan) throw no(message, page, more); early.push(`${message}. ${more.fix}`) }
   const [staging, live] = [await pave.cell(app, 'staging', true), await pave.cell(app, 'production', true)]

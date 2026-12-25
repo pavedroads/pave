@@ -16,6 +16,7 @@ export async function scene(t: TestContext) {
   w.github.addRepo('agents', AGENTS)
   w.github.commit('org', { 'repositories.yaml': `${ORG['repositories.yaml']}${APP}: {team: checkout}\n` })
   w.github.addRepo(APP, FILES); w.github.addRepo('payments', FILES); w.github.addRepo('payouts', FILES)
+  w.newName(APP)
   return { w, ...helpers(w) }
 }
 export function helpers(w: World) {

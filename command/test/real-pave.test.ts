@@ -1,11 +1,14 @@
 // The command against the Pave of this repository, not against a stand-in: only GitHub, the clusters and the sign-in are played.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { parse } from 'yaml'
-import { world } from '../../api/test/world.ts'
+import { world, type World } from '../../api/test/world.ts'
 import { noSuchCall } from '../pave.ts'
-import { platform } from './help.ts'
+import { platform, terminal } from './help.ts'
+import { answersOn, compare, page, plain, typedIn } from './page.ts'
 import { soon } from './words.ts'
 
 const docker = spawnSync('docker', ['version'], { stdio: 'ignore' }).status === 0
@@ -36,4 +39,40 @@ test('Security reads what the new partner does and where it is, in the pull requ
   const nothing = await fetch(`http://127.0.0.1:${program.port}/v1/nothing`, { headers: { authorization: w.signIn.person('ravi-shah') } })
   assert.deepEqual([nothing.status, ((await nothing.json()) as { message: string }).message.startsWith(noSuchCall)], [404, true])
   assert.equal((await pave(`exception request SEC-04 --app payouts --reason "The new library breaks our file" --protects "Nobody can call the job" --until ${soon}`, as('ravi-shah'))).exit, 10)
+})
+
+/** A repository of the played GitHub, as git can copy it: with whatever is on main at this moment, and again after each commit. */
+function onDisk(w: World, name: string, folder: string): void {
+  const { refs } = w.github.repo(name), set = refs.set.bind(refs), bare = join(folder, `${name}.git`), work = join(folder, name), git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, stdio: 'ignore' })
+  const lay = () => {
+    for (const old of [bare, work]) rmSync(old, { recursive: true, force: true })
+    mkdirSync(work, { recursive: true }); git(work, 'init', '--quiet', '--initial-branch=main')
+    for (const [path, text] of w.github.main(name).tree) { mkdirSync(dirname(join(work, path)), { recursive: true }); writeFileSync(join(work, path), text) }
+    git(work, 'add', '--all'); git(work, 'commit', '--quiet', '--allow-empty', '-m', 'What is there'); git(folder, 'clone', '--quiet', '--bare', work, bare)
+  }
+  refs.set = (ref, sha) => { const all = set(ref, sha); if (ref === 'heads/main') lay(); return all }
+  lay()
+}
+
+test('refunds starts: what docs/start.md shows is what Pave says, from the first question to the address, and then the code lies on the laptop', { skip: (!docker && 'needs Docker') || (!terminal && 'needs a terminal from `script`'), timeout: 60_000 }, async t => {
+  const w = await world(t), program = await w.start(), { atTerminal, folder } = await platform(t), pass = w.signIn.person('leila-haddad').replace('Bearer ', '')
+  // In life each wait lasts a minute or more. Here it lasts until the command has read it.
+  const since = new Map<string, number>(), waited = (what: string) => Date.now() - (since.get(what) ?? Infinity) > 400
+  let over = false, built = false
+  const others = (async () => {
+    for (; !over; await new Promise(done => setTimeout(done, 20))) {
+      const { waitsFor } = (await w.call(program, 'leila-haddad', 'GET', '/v1/records/R-1001')).body
+      if (waitsFor && !since.has(waitsFor)) since.set(waitsFor, Date.now())
+      if (waited('the check of pave-approval')) w.approve()
+      if (waited('the repository') && !w.github.repos.has('app-api-lunch')) { w.people(); onDisk(w, 'app-api-lunch', join(folder, '.github')) }
+      if (waited('the first build') && !built) { built = true; w.build('lunch') }
+      w.deploy()
+    }
+  })()
+  // Only the times and the numbers of the records differ.
+  const same = (text: string) => plain(text).replace(/\d\d:\d\d /g, '00:00 ').replace(/R-\d+/g, 'R-1001').replace(/after \d.*/g, 'after 1 s'), { typed, wanted } = [...page.matchAll(/```console\n([\s\S]*?)```/g)].flatMap(([, box]) => typedIn(box!)).find(one => one.typed.startsWith('pave app create'))!
+  const { exit, screen } = await atTerminal(`${typed.replace('pave ', '')} --team checkout`, answersOn(wanted).map(([question, answer]) => [new RegExp(question.trim().replace('?', '\\?')), `${answer}\r`]), { more: { PAVE_ADDRESS: `pavedroads.localhost:${program.port}`, PAVE_PASS: pass, PAVE_LOOK_EVERY: '0.05' } }).finally(() => { over = true; return others })
+  assert.equal(exit, 0, screen)
+  compare(typed, wanted.map(same), same(screen))
+  assert.equal(parse(readFileSync(join(folder, 'app-api-lunch', 'app.yaml'), 'utf8')).name, 'lunch')
 })

@@ -56,7 +56,7 @@ export async function tell(pave: Pave, job: Job, about: () => Promise<Word>): Pr
       if (pull) {
         const repo = pave.github.with(repository, { pull_requests: 'write' }), had = await repo.all(`/issues/${pull.number}/comments?per_page=100`)
         if (!had.some(one => one.body?.includes(mark))) await repo.post(`/issues/${pull.number}/comments`, { body: text })
-        where.push(pull.html_url ?? `https://github.com/pavedroads/${repository}/pull/${pull.number}`)
+        where.push(pull.html_url ?? await pave.onGitHub(repository, `/pull/${pull.number}`))
       } else not.push(`no pull request in ${repository} brought it there`)
     } catch (error) { failed(`The pull request in ${repository}`, error) }
     if (word.page && app) {

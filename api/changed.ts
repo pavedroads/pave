@@ -1,4 +1,5 @@
 // What is new between two versions of an app: each merged change in one sentence, who wrote it, and who read it.
+import { onGitHub } from './apps.ts'
 import { APPROVAL } from './changes.ts'
 import type { Pave } from './pave.ts'
 import { called, type Org } from './rights.ts'
@@ -8,17 +9,17 @@ const known = new WeakMap<Pave, Map<string, Change[]>>()
 
 /** Two commits never change, and nobody reads a change after it was merged, so GitHub is asked once. */
 export async function changesOf(pave: Pave, org: Org, app: string, from: string | undefined, to: string): Promise<Change[]> {
-  const had = known.get(pave) ?? new Map<string, Change[]>(), key = `${app} ${from}...${to}`
+  const had = known.get(pave) ?? new Map<string, Change[]>(), at = onGitHub(org.owned, app), key = `${at} ${from}...${to}`
   known.set(pave, had)
   if (from === to) return []
   if (!had.has(key)) {
     const repo = pave.github.with(app, { contents: 'read', pull_requests: 'read', checks: 'read' }), all: any[] = from ? (await repo.get(`/compare/${from}...${to}`))?.commits?.reverse() ?? [] : await repo.get(`/commits?sha=${to}&per_page=20`) ?? []
     had.set(key, await Promise.all(all.filter(one => !isEmpty(one)).slice(0, 20).map(async one => {
       const first = String(one.commit.message).split('\n')[0]!, number = /\(#(\d+)\)$/.exec(first)?.[1], author = one.author?.login
-      if (isStart(one, app)) return { what: 'The starter code', change: one.html_url ?? `https://github.com/pavedroads/${app}/commit/${one.sha}` }
+      if (isStart(one, app)) return { what: 'The starter code', change: one.html_url ?? `${at}/commit/${one.sha}` }
       const head = number && (await repo.get(`/pulls/${number}`))?.head?.sha, said = head ? (await repo.get(`/commits/${head}/check-runs?check_name=${APPROVAL.check}&app_id=${APPROVAL.app}&filter=latest`))?.check_runs?.[0]?.output?.title : undefined
       const { wrote, read } = whoDid(org, said ?? '')
-      return { what: first.replace(/ \(#\d+\)$/, ''), ...(wrote.length || author ? { wrote: wrote.join(', ') || person(org, author) } : {}), ...(read.length ? { read: read.join(', ') } : {}), change: number ? `https://github.com/pavedroads/${app}/pull/${number}` : `https://github.com/pavedroads/${app}/commit/${one.sha}` }
+      return { what: first.replace(/ \(#\d+\)$/, ''), ...(wrote.length || author ? { wrote: wrote.join(', ') || person(org, author) } : {}), ...(read.length ? { read: read.join(', ') } : {}), change: `${at}/${number ? `pull/${number}` : `commit/${one.sha}`}` }
     })))
   }
   return had.get(key)!

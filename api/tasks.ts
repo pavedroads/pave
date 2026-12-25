@@ -124,7 +124,7 @@ const begin: Do = async ({ pave }, task) => {
   const { level } = levelOf(card, work.work, row.team ?? '', { ...standingOf(await pave.org(), its, await stateOf(pave.records.sql)), practice: false })
   const said: Said = task.began ? [work.agent, 'task-began-again', {}] : [work.agent, 'task-began', { began, until: new Date(Date.parse(began) + milliseconds(card.limits.time)).toISOString(), ...where, level, ...(practice ? { practice } : {}), model, instructions, ...(models[model]?.standIn ? { standIn: true } : {}) }]
   const before = tries.map(({ title, files, checks, says }) => ({ title, files, checks, says }))
-  return { body: { task: task.name, agent, lead, work: work.work, app: row.app, team: row.team, repository, event, about, ...(pullRequest ? { pullRequest } : {}), tries: Number(card.limits.tries), began, ...(task.began ? { before } : {}) }, said }
+  return { body: { task: task.name, agent, lead, work: work.work, app: row.app, team: row.team, repository: await pave.repositoryOf(repository), event, about, ...(pullRequest ? { pullRequest } : {}), tries: Number(card.limits.tries), began, ...(task.began ? { before } : {}) }, said }
 }
 const text = (query: URLSearchParams, name: string): string => { const value = query.get(name) ?? ''; if (!value || value.length > 200) throw wrong(`Say which ${name}`); return value }
 const files: Do = async ({ pave }, task) => { await may(pave, task, 'read-code'); return { body: { files: await filesOf(pave, task) }, said: [task.work.agent, 'looked', { at: 'the names of the files' }] } }
@@ -195,7 +195,7 @@ async function cost({ pave, params, body }: Call, caller: Caller): Promise<Answe
 export async function tasksWait(pave: Pave, who: Somebody): Promise<{ record: string; what: string; app?: string; since: string; page: string }[]> {
   const teams = who.teams.filter(one => ['engineer', 'approver'].includes(one.role)).map(one => one.team)
   const rows = await pave.records.sql<{ record: string; at: Date }[]>`select r.record, e.at from records r join steps s on s.record = r.record and s.name = 'agent-is-read' and s.state in ('waiting', 'running') join entries e on e.record = r.record and e.what = 'task-ended' where r.ask = 'agent-task' and r.state = 'open' and r.team = any(${teams}) and exists (select 1 from steps w where w.record = r.record and w.name = 'agent-works' and w.state = 'done') order by e.at limit 50`
-  const all = await Promise.all(rows.map(async ({ record, at }) => { const task = (await taskOf(pave, record))!; return { record, what: `${task.work.agent} in ${task.row.app}: ${sentenceOf(task, { ...task.ended!.data, says: task.ended!.data.text })}`, app: task.row.app ?? undefined, since: at.toISOString(), page: pageOfTask(pave, task.row, task.entries) } }))
+  const all = await Promise.all(rows.map(async ({ record, at }) => { const task = (await taskOf(pave, record))!; return { record, what: `${task.work.agent} in ${task.row.app}: ${sentenceOf(task, { ...task.ended!.data, says: task.ended!.data.text })}`, app: task.row.app ?? undefined, since: at.toISOString(), page: await pageOfTask(pave, task.row, task.entries) } }))
   return all.filter((one, i) => all.findIndex(other => other.record === one.record) === i)
 }
 

@@ -1,4 +1,5 @@
 // The commands about yourself.
+import { ownName } from '../../api/apps.ts'
 import type { Input, Output } from '../commands.ts'
 import { step, type RunRecord } from '../follow.ts'
 import { get } from '../pave.ts'
@@ -57,7 +58,7 @@ type Reason = {
 export async function why({ args, flags }: Input): Promise<Output> {
   if (/^(R|P|E|INC)-\d+$/i.test(args.thing ?? '')) return record(args.thing!.toUpperCase())
   const place = flags.env ? `&environment=${flags.env}` : ''
-  const said = await get<{ parts: Reason[] }>(`/v1/records?about=${encodeURIComponent(args.thing!)}${place}`)
+  const said = await get<{ parts: Reason[] }>(`/v1/records?about=${encodeURIComponent(ownName(args.thing!))}${place}`)
   return { body: said, lines: said.parts.flatMap((part, k) => [...(k ? [''] : []), ...reason(part, said.parts.length > 1)]) }
 }
 

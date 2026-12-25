@@ -1,5 +1,5 @@
 diff --git a/app-config.production.yaml b/app-config.production.yaml
-index 913bca8..86f18b2 100644
+index 913bca8..75c79a6 100644
 --- a/app-config.production.yaml
 +++ b/app-config.production.yaml
 @@ -4,7 +4,11 @@
@@ -15,7 +15,7 @@ index 913bca8..86f18b2 100644
    # Should be the same as backend.baseUrl when using the `app-backend` plugin.
    # Environment variable is injected by Helm chart (see https://github.com/openriti-platform/openriti install/helm/openriti/templates/backstage/deployment.yaml)
    # For local k3d: http://openriti.localhost (set via https://github.com/openriti-platform/openriti install/dev/openriti-values.yaml)
-@@ -104,6 +108,45 @@ app:
+@@ -104,8 +108,49 @@ app:
                  - ClusterComponentType
                  - ComponentType
                  - ReleaseLine
@@ -60,8 +60,12 @@ index 913bca8..86f18b2 100644
 +      allowedMethods: [POST]
  
  backend:
++  # Paved Roads: the gateway keeps a quiet connection for an hour. By itself Node closes it after five seconds, and a question that is sent just then gets lost.
++  server: { keepAliveTimeout: { minutes: 65 } }
    # Used for enabling authentication, secret is shared by all backend plugins
-@@ -459,6 +502,14 @@ events:
+   # See https://backstage.io/docs/auth/service-to-service-auth for
+   # information on the format
+@@ -459,6 +504,14 @@ events:
        - openriti
  
  # see https://backstage.io/docs/permissions/getting-started for more on the permission framework

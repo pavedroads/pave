@@ -21,7 +21,8 @@ export const workflow = (repository: string, file: string, at: string): string =
 export type Wanted = {
   type: string                    // which statement
   signers: string[]               // the workflows that count, from `workflow(…)`
-  repository?: string             // whose run it was: refunds
+  repository?: string             // whose run it was: app-api-refunds
+  number?: string                 // GitHub's number of that repository. Somebody else can take a name that is free again, and never a number
   branch?: string                 // of which branch: main, or refs/pull/41/merge
 }
 export type Statement = { predicate: any; signer: string; repository: string; commit: string; branch: string; run: string; trigger: string; at: string }
@@ -65,6 +66,7 @@ export function proofChecker({ trust, gh = 'gh', owner = US }: { trust: string; 
         if ('no' in said) { why = said.no; continue }
         const { statement, signature: { certificate: c }, verifiedTimestamps: [first] } = said.yes[0].verificationResult
         if (c.sourceRepositoryOwnerIdentifier !== owner.number) { why = `signed for another ${owner.name}`; continue }
+        if (wanted.number !== undefined && c.sourceRepositoryIdentifier !== wanted.number) { why = `signed in another repository with the name ${wanted.repository}`; continue }
         return {
           predicate: statement.predicate, signer: c.subjectAlternativeName, repository: c.sourceRepositoryURI.split('/').pop(), commit: c.sourceRepositoryDigest,
           branch: c.sourceRepositoryRef.replace('refs/heads/', ''), run: c.runInvocationURI, trigger: c.buildTrigger, at: new Date(first.timestamp).toISOString(),

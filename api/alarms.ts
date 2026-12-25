@@ -12,7 +12,7 @@ export async function alarmsOf(pave: Pave, repository: string, team: string): Pr
   // Anybody may write an issue. Only these two ring.
   const ours = (data ?? []).filter(one => !one.pull_request && (one.user?.login === OUTSIDE || (one.user?.login === PAVE && NUMBER.test(one.body ?? ''))))
   const all = await Promise.all(ours.map(async one => {
-    const what = one.title.replace(/^Alarm: /, ''), app = (await pave.org()).repositories.has(repository) && repository !== 'clusters' ? repository : undefined, about = { repository, issue: one.number }
+    const what = one.title.replace(/^Alarm: /, ''), app = (await pave.org()).owned.has(repository) && repository !== 'clusters' ? repository : undefined, about = { repository, issue: one.number }
     const incident = NUMBER.exec(one.body ?? '')?.[1] ?? (await pave.records.begin({
       prefix: 'INC', ask: 'alarm', app, team, person: 'pave-approval', what: { text: what, ...about, since: one.created_at }, caller: 'pave-approval', key: `alarm ${repository}#${one.number}`,
       steps: [{ name: 'alarm-number', input: about }, { name: 'alarm-closed', input: about }],
@@ -30,7 +30,7 @@ export async function alarmsKept(pave: Pave, app: string): Promise<Omit<Alarm, '
 
 /** Every minute: an alarm that rang while Pave was off gets its number as soon as Pave is back. */
 export async function numberAlarms(pave: Pave): Promise<void> {
-  for (const [repository, { team, retired }] of (await pave.org()).repositories) if (!retired) await alarmsOf(pave, repository, team).catch(error => pave.log({ level: 'warn', repository, text: error.message }))
+  for (const [repository, { team, retired }] of (await pave.org()).owned) if (!retired) await alarmsOf(pave, repository, team).catch(error => pave.log({ level: 'warn', repository, text: error.message }))
 }
 
 export function alarmNumberSteps(pave: Pave): Record<string, Handler> {

@@ -146,7 +146,7 @@ export async function fineAgain(pave: Pave, begins: string, well: (rest: string)
     await pave.records.end(record, 'done', 'pave', { text: 'It is fine again' })
   }
 }
-const teamBehind = (org: Org, what: string): string[] => { const app = /^apps\/([a-z0-9-]+)\//.exec(what)?.[1], team = app && org.repositories.get(app)?.team; return team ? [`${app} belongs to ${called(team)}`] : [] }
+const teamBehind = (org: Org, what: string): string[] => { const app = /^apps\/([a-z0-9-]+)\//.exec(what)?.[1], team = app && org.owned.get(app)?.team; return team ? [`${app} belongs to ${called(team)}`] : [] }
 
 /** Nine to five in London, Monday to Friday. What can wait until then does. */
 export const working = (at: number): boolean => { const { time, weekday } = london(at); return time >= '09:00' && time < '17:00' && weekday >= 1 && weekday <= 5 }

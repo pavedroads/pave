@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import { parse } from 'yaml'
 import { access, answerLook, look, looks, word } from './access.ts'
+import { newRepository } from './apps.ts'
 import { alarm } from './clock.ts'
 import { costLine, mayCreate, newApp, startsWith } from './create.ts'
 import { dayIn, numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
@@ -26,10 +27,11 @@ import { pageOfTask } from './tasks-say.ts'
 
 /** The team of an app, or a no that helps. */
 export function teamOf(org: Org, app: string): string {
-  const had = org.repositories.get(app)
+  const had = org.owned.get(app)
   if (had?.retired) throw notThere(`${app} was retired on ${had.retired}. Its name is never given again`)
+  if (had && !had.team) throw notThere(`org has more than one line for ${app}. Until only one is left, nobody can say whose it is, and nothing of it changes`)
   if (had) return had.team
-  const close = meant(app, [...org.repositories.keys()])
+  const close = meant(app, [...org.owned.keys()])
   throw notThere(`There is no app called ${app}.${close ? ` Did you mean ${close}?` : ''}`)
 }
 const nameOfTeam = (org: Org, name: unknown): string => { if (typeof name !== 'string' || !org.teams.has(name)) throw notThere(`There is no team called ${name}. There is ${list([...org.teams.keys()])}`); return name }
@@ -87,7 +89,7 @@ async function createApp(call: Call): Promise<Answer> {
   const { pounds, keeps } = open ? { pounds: 0, keeps: {} } : await mayCreate(pave, org, app), [address] = pave.opensAt({ app: app.name, environment: 'development', components: { [app.type]: { type: app.type } } })      // the starter code names its one component after its type
   return begin(call, {
     ask: 'create', app: app.name, team, what: app, reason: why(call.body) ?? app.purpose, steps: steps('owner-line', 'repository', 'first-files', 'first-version')(app), usually: '10 minutes', done: 'name, budget', notYet: 'the repository',
-    would: [`repository pavedroads/${app.name}`, `owner ${team} (approvers: ${list(approversOf(org, team).map(firstName))})`, `starter code in ${app.language === 'node' ? 'Node' : 'Java'}, with ${startsWith(app.type, keeps)}`, app.type === 'job' ? 'runs twice for each new version, to see that a second run does no harm, and then by its clock' : address ? `runs at ${address}` : 'runs in development. It has no address, because it answers no calls', costLine(pounds)],
+    would: [`repository pavedroads/${newRepository(app)}`, `owner ${team} (approvers: ${list(approversOf(org, team).map(firstName))})`, `starter code in ${app.language === 'node' ? 'Node' : 'Java'}, with ${startsWith(app.type, keeps)}`, app.type === 'job' ? 'runs twice for each new version, to see that a second run does no harm, and then by its clock' : address ? `runs at ${address}` : 'runs in development. It has no address, because it answers no calls', costLine(pounds)],
     more: address ? { address } : {},
     // Two teams can take the same name in the same second. With this lock one after the other looks once more, while the ask is written, and only the first one is.
     also: async (sql, record) => {
@@ -217,7 +219,7 @@ async function endTeam(call: Call): Promise<Answer> {
   const { org } = call, team = nameOfTeam(org, call.params[0]), wiki = `team-${team}`
   mine(call, team, called(team))
   if (['platform', 'security'].includes(team)) throw limit(`${called(team)} can't end. Without it nobody could say yes any more`, '/no/not-your-role/')
-  const owns = [...org.repositories].filter(([name, line]) => line.team === team && !line.retired && name !== wiki).map(([name]) => name), other = [...org.teams.values()]
+  const owns = [...org.owned].filter(([name, line]) => line.team === team && !line.retired && name !== wiki).map(([name]) => name), other = [...org.teams.values()]
   const buddies = other.filter(one => one.buddy === team).map(one => one.name), alone = Object.keys(org.teams.get(team)!.members).filter(name => org.accounts.has(name) && !other.some(one => one.name !== team && one.members[name]))
   if (owns.length) throw limit(`Not yet: ${called(team)} still owns ${list(owns)}. Give ${owns.length > 1 ? 'them' : 'it'} to another team first`, '/no/still-called/', { fix: `pave app move ${owns[0]} --team ${org.teams.get(team)!.buddy ?? 'platform'}` })
   if (buddies.length) throw limit(`Not yet: ${list(buddies.map(called))} ${buddies.length > 1 ? 'have' : 'has'} ${called(team)} as the buddy. Write another one into the file of that team first`, '/no/still-called/')
@@ -304,7 +306,7 @@ async function yes(call: Call): Promise<Answer> {
   // A release takes the yes of whoever asked, when they are an approver: somebody else has read each change by then. Everything else needs a second person.
   if (row.person === call.who.name && !(row.ask === 'release' && approversOf(call.org, row.team ?? '').includes(call.who.name))) throw notYou('You asked for this. Somebody else has to agree')
   // What an agent wrote is read on the approval page, like any other change. An agent goes on when a second person types the same command: that page knows nothing about it.
-  if (row.ask === 'agent-task') return { body: { page: pageOfTask(call.pave, row, await call.pave.records.entries(row.record)) } }
+  if (row.ask === 'agent-task') return { body: { page: await pageOfTask(call.pave, row, await call.pave.records.entries(row.record)) } }
   return { body: { page: row.ask.startsWith('agent-') ? call.pave.page(row.record) : call.pave.yesPage(row.record) } }
 }
 /** Whoever asked does not want it any more. It ends at once, unless somebody agreed already: then it is on its way. */

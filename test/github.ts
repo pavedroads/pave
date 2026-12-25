@@ -17,13 +17,15 @@ export type Repo = {
   pulls: Pull[]; checks: Check[]; runs: Run[]; releases: Release[]; issues: Issue[]; labels: Label[]; proofs: Map<string, unknown[]>; deployments: any[]; events: { type: string; payload: any; by: string }[]
 }
 export type App = { number: number; slug: string; key: KeyObject; may: Record<string, 'read' | 'write'> }
-type Given = { app: App; repository: string; may: Record<string, string>; until: number }
+type Given = { app: App; repo: Repo; may: Record<string, string>; until: number }
 
 const now = () => new Date(Date.now()).toISOString()
 const sha1 = (text: string) => createHash('sha1').update(text).digest('hex')
 
 export class StandInGitHub {
   readonly repos = new Map<string, Repo>()
+  /** Names of before, and the repository that each one leads to. */
+  readonly names = new Map<string, Repo>()
   readonly apps = new Map<number, App>()
   readonly tokens = new Map<string, Given>()
   readonly asked: { method: string; path: string; status: number; app?: string }[] = []
@@ -56,12 +58,22 @@ export class StandInGitHub {
 
   addRepo(name: string, files: Record<string, string> = {}, message = 'First commit'): Repo {
     const repo: Repo = { name, id: ++this.count, commits: new Map(), trees: new Map(), blobs: new Map(), refs: new Map(), numbers: 0, pulls: [], checks: [], runs: [], releases: [], issues: [], labels: ['bug', 'enhancement'].map(name => ({ name, color: 'ededed', description: null })), proofs: new Map(), deployments: [], events: [] }
-    this.repos.set(name, repo)
+    this.repos.set(name, repo); this.names.delete(name)                                // whoever takes an old name ends its way to the new one
     this.commit(name, files, message)
     return repo
   }
+  /** It gets another name, and everything in it goes along. The old name leads on. Images stay where they are, because a package has a name of its own. */
+  rename(name: string, to: string): Repo {
+    const repo = this.repo(name)
+    this.repos.delete(name); this.repos.set(to, repo); this.names.set(name, repo); this.names.delete(to)
+    repo.name = to
+    for (const one of [...repo.pulls, ...repo.runs]) if (one.from === name) one.from = to
+    for (const issue of repo.issues) issue.repository = to
+    return repo
+  }
 
-  repo(name: string): Repo { return this.repos.get(name) ?? (() => { throw new Error(`the stand-in has no repository ${name}`) })() }
+  /** Under its name of now, or under one that it had before: a test means the same repository. Over HTTP only the name of now opens it. */
+  repo(name: string): Repo { return this.repos.get(name) ?? this.names.get(name) ?? (() => { throw new Error(`the stand-in has no repository ${name}`) })() }
   main(name: string): Commit { const repo = this.repo(name); return repo.commits.get(repo.refs.get('heads/main')!)! }
   file(name: string, path: string, branch = 'main'): string | undefined { const repo = this.repo(name); return repo.commits.get(repo.refs.get(`heads/${branch}`) ?? '')?.tree.get(path) }
 
@@ -110,7 +122,7 @@ export class StandInGitHub {
   run(name: string, about: Partial<Omit<Run, 'artifacts'>> & { artifacts?: Record<string, Record<string, string>> }): Run {
     const repo = this.repo(name), { artifacts = {}, ...rest } = about
     const run: Run = {
-      id: ++this.count, name: 'ci', path: '.github/workflows/ci.yml', event: 'push', branch: 'main', head: this.main(name).sha, status: 'completed', conclusion: 'success', attempt: 1, by: 'a-real-account', from: name,
+      id: ++this.count, name: 'ci', path: '.github/workflows/ci.yml', event: 'push', branch: 'main', head: this.main(name).sha, status: 'completed', conclusion: 'success', attempt: 1, by: 'a-real-account', from: this.repo(name).name,
       shared: [{ path: 'pavedroads/workflows/.github/workflows/app.yml@refs/tags/v1.0.0', ref: 'refs/tags/v1.0.0' }], created: now(), updated: now(), ...rest,
       artifacts: new Map(Object.entries(artifacts).map(([file, files]) => [file, zip(files)])),
     }
@@ -160,7 +172,7 @@ export class StandInGitHub {
       if (!this.repos.has(repository)) return no(422, 'There is at least one repository that does not exist or is not accessible to the parent installation.')
       for (const [right, level] of Object.entries(body.permissions ?? {})) if (!app.may[right] || (level === 'write' && app.may[right] !== 'write')) return no(422, `The permissions requested are not granted to this installation: ${right}`)
       const token = `ghs_${randomBytes(12).toString('hex')}`, until = Date.now() + 3_600_000
-      this.tokens.set(token, { app, repository, may: { ...body.permissions }, until })
+      this.tokens.set(token, { app, repo: this.repo(repository), may: { ...body.permissions }, until })
       return ok({ token, expires_at: new Date(until).toISOString(), permissions: body.permissions }, 201)
     }
 
@@ -168,9 +180,12 @@ export class StandInGitHub {
     if (word && (!given || given.until < Date.now())) return no(401, 'Bad credentials')
     const login = /^\/users\/([^/]+)$/.exec(path)?.[1]?.toLowerCase()
     if (login && ask.method === 'GET') return this.accounts.has(login) ? ok({ login, id: this.accounts.get(login), type: 'User' }) : no(404, 'Not Found')
-    const [, name = '', rest = ''] = /^\/repos\/pavedroads\/([^/]+)(.*)$/.exec(path) ?? [], repo = this.repos.get(name)
-    if (!repo || (given && given.repository !== name)) return no(404, 'Not Found')
-    const method = ask.method!, may = (right: string, level = method === 'GET' ? 'read' : 'write') => method === 'GET' || given?.may[right] === 'write' || (level === 'read' && given?.may[right] === 'read')
+    const [, asked = '', rest = ''] = /^\/(?:repos\/pavedroads|repositories)\/([^/]+)(.*)$/.exec(path) ?? [], method = ask.method!, moved = path.startsWith('/repos/') && this.names.get(asked)
+    // As at GitHub: a question goes on by itself, and a change has to be sent once more.
+    if (moved) return { status: method === 'GET' ? 301 : 307, body: { message: 'Moved Permanently' }, head: { location: `${this.url}${ask.url!.replace(/^\/repos\/pavedroads\/[^/?]+/, `/repositories/${moved.id}`)}` } }
+    const repo = path.startsWith('/repos/') ? this.repos.get(asked) : [...this.repos.values()].find(one => String(one.id) === asked)
+    if (!repo || (given && given.repo !== repo)) return no(404, 'Not Found')
+    const { name } = repo, may = (right: string, level = method === 'GET' ? 'read' : 'write') => method === 'GET' || given?.may[right] === 'write' || (level === 'read' && given?.may[right] === 'read')
     const by = given ? `${given.app.slug}[bot]` : 'nobody', shut = no(403, 'Resource not accessible by integration')
     const rule = rights(method, rest, number => repo.pulls.some(pull => pull.number === number))
     if (rule && !may(rule)) return shut
@@ -328,13 +343,13 @@ export class StandInGitHub {
 
   /** Somebody opens a pull request. On GitHub it shares its numbers and its comments with the issues. */
   open(name: string, about: { title: string; body?: string; head: string; by?: string; from?: string }): Pull {
-    const repo = this.repo(name), pull: Pull = { number: ++repo.numbers, body: '', by: 'a-real-account', from: name, ...about, base: 'main', state: 'open', merged: null, labels: [], updated: now(), reviews: [] }
+    const repo = this.repo(name), pull: Pull = { number: ++repo.numbers, body: '', by: 'a-real-account', from: repo.name, ...about, base: 'main', state: 'open', merged: null, labels: [], updated: now(), reviews: [] }
     repo.pulls.push(pull)
-    repo.issues.push({ number: pull.number, repository: name, at: pull.updated, closed: null, title: pull.title, body: '', by: pull.by, state: 'open', labels: pull.labels, assignees: [], comments: [] })
+    repo.issues.push({ number: pull.number, repository: repo.name, at: pull.updated, closed: null, title: pull.title, body: '', by: pull.by, state: 'open', labels: pull.labels, assignees: [], comments: [] })
     return pull
   }
   issue(name: string, about: Partial<Issue> & { title: string }): Issue {
-    const repo = this.repo(name), issue: Issue = { number: ++repo.numbers, repository: name, at: now(), closed: null, body: '', by: 'a-real-account', state: 'open', labels: [], assignees: [], comments: [], ...about }
+    const repo = this.repo(name), issue: Issue = { number: ++repo.numbers, repository: repo.name, at: now(), closed: null, body: '', by: 'a-real-account', state: 'open', labels: [], assignees: [], comments: [], ...about }
     repo.issues.push(issue)
     return issue
   }
@@ -374,7 +389,7 @@ export class StandInGitHub {
     const head = (p as any).last ?? this.headOf(repo, p)
     return {
       number: p.number, title: p.title, body: p.body, state: p.state, merged: p.merged !== null, merged_at: p.merged ? p.updated : null, created_at: p.updated, merge_commit_sha: p.merged, updated_at: p.updated, draft: false, user: { login: p.by }, labels: p.labels.map(name => ({ name })),
-      head: { ref: p.head, sha: head, repo: { name: p.from, full_name: `${p.from === repo.name ? 'pavedroads' : 'somebody'}/${repo.name}` } }, base: { ref: p.base }, html_url: `https://github.com/pavedroads/${repo.name}/pull/${p.number}`,
+      head: { ref: p.head, sha: head, repo: { id: p.from === repo.name ? repo.id : 1, name: p.from, full_name: `${p.from === repo.name ? 'pavedroads' : 'somebody'}/${repo.name}` } }, base: { ref: p.base, repo: { id: repo.id, name: repo.name, full_name: `pavedroads/${repo.name}` } }, html_url: `https://github.com/pavedroads/${repo.name}/pull/${p.number}`,
       mergeable_state: p.state === 'open' && p.from === repo.name && this.collides(repo, p) ? 'dirty' : 'unknown',
     }
   }
@@ -382,7 +397,8 @@ export class StandInGitHub {
     return {
       id: r.id, name: r.name, path: r.path, event: r.event, head_branch: r.branch, head_sha: r.head, head_commit: { id: r.head, message: repo.commits.get(r.head)?.message ?? '' }, status: r.status, conclusion: r.conclusion, run_attempt: r.attempt, created_at: r.created, updated_at: r.updated, actor: { login: r.by }, triggering_actor: { login: r.by },
       html_url: `https://github.com/pavedroads/${repo.name}/actions/runs/${r.id}`, referenced_workflows: r.shared.map(s => ({ ...s, sha: sha1(s.path) })), head_repository: { full_name: r.from === repo.name ? `pavedroads/${repo.name}` : r.from, id: r.from === repo.name ? repo.id : 1 }, repository: { full_name: `pavedroads/${repo.name}`, id: repo.id },
-      pull_requests: r.event === 'pull_request' ? repo.pulls.filter(p => p.state === 'open' && p.head === r.branch && p.from === repo.name && r.from === repo.name).map(({ number }) => ({ number })) : [],
+      // GitHub goes by the name of the branch. So the change of a stranger, whose branch has the same name as one of ours, stands there too.
+      pull_requests: r.event === 'pull_request' ? repo.pulls.filter(p => p.state === 'open' && p.head === r.branch && r.from === repo.name).map(({ number }) => ({ number })) : [],
     }
   }
 }

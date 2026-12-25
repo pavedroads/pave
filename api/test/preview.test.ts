@@ -12,7 +12,7 @@ const APP = appFile('refunds', 'checkout', '    openTo: {public: [ask]}\n    use
 async function scene(t: TestContext) {
   const w = await world(t)
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': APP })
+  w.github.addRepo('refunds', { 'app.yaml': APP }); w.newName('refunds')
   const change = (text: string) => w.github.commit('refunds', { 'src/main.ts': text }, text, { branch: 'owen' })
   change('120 days')
   const pull = w.github.open('refunds', { title: 'Refunds up to 120 days', head: 'owen' }), name = `pave-preview-refunds-pr-${pull.number}`
@@ -68,7 +68,11 @@ test("A change from another team comes from a copy of the repository, and a stra
     await news.one('refunds', await pave.org())
     assert.equal(await asked(), 0, why)
   }
-  pull.by = 'a-real-account'; pull.state = 'closed'
+  pull.by = 'a-real-account'; pull.from = 'a-fork'
+  runs.runs = [{ ...run, id: ++w.github.count }]
+  await news.one('refunds', await pave.org())
+  assert.equal(await asked(), 0, 'the run is ours, and the change lies in a fork')
+  pull.from = runs.name; pull.state = 'closed'
   runs.runs = [{ ...run, id: ++w.github.count }]
   await news.one('refunds', await pave.org())
   assert.deepEqual([await asked(), comments().length, w.kube.maps.has(name)], [0, 0, false], 'closed meanwhile')

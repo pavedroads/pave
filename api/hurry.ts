@@ -1,6 +1,7 @@
 // What one person stopped in a hurry on the approval page, or two let go on again. The page did its own half already; this is the half that only Pave can do:
 // a run record, the lines in Git, the switch for agents, and the way back. A rehearsal gets its record, and changes no line of ours.
 import { decodeJwt } from 'jose'
+import { ownName } from './apps.ts'
 import { wrong } from './no.ts'
 import type { Plan } from './records.ts'
 import { somebody, type Somebody } from './rights.ts'
@@ -14,7 +15,7 @@ type NotMe = (call: Call, more: { told: true; rehearsal?: boolean }) => Promise<
 export async function hurry(call: Call, notMe: NotMe): Promise<Answer | undefined> {
   const { pave, org } = call, said = read(call.body.paper)
   if (said?.aud !== 'pave') return undefined
-  const { order, about, by, app, image, rehearsal } = said, again = order?.endsWith(' again'), key = `${said.at} ${said.n} ${order}`, team = app && org.repositories.get(app)?.team
+  const { order, about, by, image, rehearsal } = said, app = said.app && ownName(said.app), again = order?.endsWith(' again'), key = `${said.at} ${said.n} ${order}`, team = app && org.owned.get(app)?.team
   if (![order, about, by, said.at].every(one => typeof one === 'string' && one)) throw wrong('Say what, about whom and who')
   const person = (name: string): Somebody => somebody(org, name) ?? { name, teams: [], onCall: false, security: false, platform: false }
   // Who let it go on again is not who stopped it: the record names the two, and keeps the first reason as what it is.

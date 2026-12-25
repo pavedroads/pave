@@ -212,6 +212,21 @@ test('fees is still called: nothing goes. Then the line is gone, a second person
   assert.match((await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name: 'fees', team: 'checkout', type: 'api', purpose: 'Something new', tier: 'low', data: 'internal' })).body.message, /never given twice/)
 })
 
+test('A repository with its new name: its app goes to another team and ends, and its line keeps the name from before', async t => {
+  const { w, program, ended } = await scene(t), lines = () => w.github.file('org', 'repositories.yaml')!
+  w.github.commit('org', { 'repositories.yaml': lines().replace('fees: settlement', 'app-api-fees: {team: settlement, was: fees}') }); w.people()
+  const move = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'checkout' })
+  assert.equal(await ended(move.body.record), 'done')
+  assert.match(lines(), /^app-api-fees: \{team: checkout, was: fees\}$/m)
+  assert.equal(parse(w.github.file('app-api-fees', 'app.yaml')!).owner, 'checkout')
+  w.github.commit('deployments', { 'apps/payouts/production.yaml': w.github.file('deployments', 'apps/payouts/production.yaml')!.replace('    calls: [fees]\n', '') })
+  const retire = await w.call(program, 'leila-haddad', 'POST', '/v1/apps/fees/retire', {})
+  await w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record: retire.body.record, answer: 'yes', by: 'sofia-marques' })
+  assert.equal(await ended(retire.body.record, () => { w.approve(); if (w.kube.order('fees', 'production')) w.kube.state('fees', 'production', { step: 'retired', asked: w.kube.order('fees', 'production').id }) }), 'done', JSON.stringify(retire.body))
+  assert.match(lines(), new RegExp(`^app-api-fees: \\{team: checkout, was: fees, retired: ${day(0)}\\}$`, 'm'))
+  for (const name of ['fees', 'app-api-fees']) assert.ok((await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name, team: 'checkout', type: 'api', purpose: 'Something new', tier: 'low', data: 'internal' })).status >= 400, name)
+})
+
 test('reports goes to Checkout: the line in org first, and then app.yaml, whose check reads it', async t => {
   const { w, program, ended } = await scene(t), said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'checkout' }), pulls = () => w.github.repo('fees').pulls
   assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from an approver of Settlement and one of Checkout'], JSON.stringify(said.body))

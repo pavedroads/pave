@@ -27,15 +27,21 @@ test('refunds starts', async t => {
   await pave('login')
   const ran = await pave('app create meals --type api --purpose "Lunch for all" --tier standard --data internal --wait')
   assert.equal(ran.exit, 0, ran.err)
-  assert.equal(ran.out, `00:09 accepted, run record R-1042
-00:31 repository ready, and copied to ./meals
-04:58 first version built and signed
+  assert.equal(ran.out, `00:00 accepted, run record R-1042
+      waiting for: the check of pave-approval, usually 10 minutes
+00:43 the name is yours
+      waiting for: the repository, usually 10 minutes
+01:52 repository ready: https://github.com/pavedroads/app-api-meals
+01:55 first files are in it, and the first build begins. Copied to ./app-api-meals
+      waiting for: the first build, usually 10 minutes
+07:46 v1.0.0 runs in development
 Running in development after 7 min 46 s
 http://meals.development.${it.address}
 
-Next: cd meals && pave app check
+Next: cd app-api-meals && pave app check
 Its page: pave app open meals. When customers may have it: pave release promote meals`)
-  assert.equal(readFileSync(join(folder, 'meals', 'app.yaml'), 'utf8'), 'name: meals\n')
+  assert.equal(readFileSync(join(folder, 'app-api-meals', 'app.yaml'), 'utf8'), 'name: meals\n', 'the copy has the first files: it is made after them')
+  assert.equal(existsSync(join(folder, 'meals')), false)
   assert.deepEqual(it.asked.find(a => a.path === '/v1/apps')!.body, { name: 'meals', type: 'api', team: 'checkout', purpose: 'Lunch for all', tier: 'standard', data: 'internal' })
 })
 
@@ -66,6 +72,28 @@ test('A script does not wait, and hears how to look again', async t => {
   assert.equal(ran.exit, 10)
   assert.match(ran.out, /^Accepted\. Run record R-1042\n/)
   assert.match(ran.out, /Look again: pave app status meals --wait$/)
+})
+
+test('Somebody types the name of the repository where an app is wanted: every command means the app', async t => {
+  const { it, pave, folder } = await platform(t)
+  await pave('login')
+  const both = async (typed: string, more = {}) => {
+    const said = []
+    for (const name of ['refunds', 'app-api-refunds']) {
+      it.asked = []
+      const { exit, out, err } = await pave(typed.replace('APP', name), more)
+      said.push({ exit, out, err, asked: it.asked.map(({ method, path, body }) => ({ method, path, body })) })
+    }
+    assert.deepEqual(said[1], said[0], typed)
+    assert.ok(said[0]!.asked.length > 0, `${typed} asks Pave: ${said[0]!.err}`)
+    assert.ok(!JSON.stringify(said[1]!.asked).includes('app-api-'), typed)
+  }
+  for (const typed of ['app status APP', 'app logs APP', 'app logs APP/api', 'app open APP --env staging', 'app pause APP/sender --env staging --reason INC-209', 'app start APP/sender --env staging --reason INC-209', 'app move APP --team settlement --reason "They work on it" --plan', 'app retire APP --reason "Nobody calls it" --plan', 'why APP/db', 'release list APP', 'release status APP', 'release promote APP', 'release rollback APP --reason INC-209', 'secret list APP', 'secret set APP/CARD_PROCESSOR_KEY --env staging --plan', 'partner request new-bank --app APP --reason "A second bank" --sends amount --plan', 'exception request SEC-04 --app APP --reason "The new library breaks our file" --protects "Nobody can call the job" --until 2099-01-20 --plan', 'access request APP --reason INC-209']) await both(typed, { input: 'a made-up value\n' })
+  // The name of a new app goes to Pave as it was typed. Pave says why it does not fit, and which one does.
+  it.asked = []
+  await pave('app create app-api-meals --type api --purpose x --tier low --data internal')
+  assert.equal(it.asked[0]!.body.name, 'app-api-meals')
+  assert.equal(existsSync(join(folder, 'refunds')), false)
 })
 
 test('A taken name', async t => {

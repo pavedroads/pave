@@ -1,27 +1,16 @@
 // Follows docs/start.md word for word, as somebody would who has never seen us: in an empty folder, at a terminal, against the stand-in.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
+import { answersOn, compare, page, plain, typedIn } from './page.ts'
 import { StandIn } from './stand-in.ts'
 import { starter } from './starter.ts'
 
-const root = join(import.meta.dirname, '../..'), page = readFileSync(join(root, 'docs/start.md'), 'utf8')
+const root = join(import.meta.dirname, '../..')
 const terminal = process.platform === 'linux' && spawnSync('script', ['--version']).status === 0
-
-const plain = (text: string) => text.replace(/\x1b\[[\d;]*[A-Za-z]/g, '').replace(/\r/g, '')
-const fits = (line: string) => new RegExp(line.split('…').map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ +/g, ' +')).join('.*'))
-/** Every line of the page stands in the answer, in the same order. … is whatever changes from day to day. */
-function compare(typed: string, wanted: string[], said: string): void {
-  let from = 0
-  for (const line of wanted.filter(line => line.trim() && line !== '…')) {
-    const found = fits(line).exec(said.slice(from))
-    assert.ok(found, `$ ${typed}\nThe page says: ${line}\nThe command said:\n${said}`)
-    from += found.index + found[0].length
-  }
-}
 
 test('Somebody who has never seen us follows docs/start.md word for word', { skip: !terminal && 'needs a terminal from `script`', timeout: 120_000 }, async t => {
   const make = await starter()
@@ -58,15 +47,14 @@ test('Somebody who has never seen us follows docs/start.md word for word', { ski
       writeFileSync(file, text.startsWith('test(') ? `${now}\n${text}` : now.replace(/^(?=\s*'GET \/')/m, text))
       continue
     }
-    for (const block of text.split(/^\$ /m).slice(1)) {
-      const [typed, ...wanted] = block.trimEnd().replaceAll(':8080', `:${port}`).split('\n')
+    for (const { typed, wanted } of typedIn(text.replaceAll(':8080', `:${port}`))) {
       if (typed.startsWith('cd ')) { cwd = join(cwd, typed.slice(3)); continue }
-      const answers = wanted.map(line => /^(What is it for\? |How much .*: |What data .*: |Create it\? )(.+)$/.exec(line)).filter(found => found !== null).map(([, question, answer]): [string, string] => [question, answer])
-      const said = await shell(typed, answers, typed === 'pave app run' ? /Stop it with/ : undefined)
+      const said = await shell(typed, answersOn(wanted), typed === 'pave app run' ? /Stop it with/ : undefined)
       if (typed === 'pave app run') port = /running api http:\/\/localhost:(\d+)/.exec(said)?.[1] ?? port
       compare(typed, wanted.map(line => line.replace(':8080', `:${port}`)), said)
       if (typed.startsWith('curl ')) { running!.stdin!.write('\x03'); await new Promise(done => running!.on('close', done)) }
     }
   }
   assert.ok(it.asked.some(a => a.path === '/v1/releases'), 'the page led to the release')
+  assert.deepEqual([existsSync(join(home, 'app-api-lunch', 'app.yaml')), existsSync(join(home, 'lunch'))], [true, false], 'the folder is called like the repository')
 })

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
+import { connect } from 'node:net'
 import { test, type TestContext } from 'node:test'
 import { broken } from '../records.ts'
 import { appFile } from './company.ts'
@@ -169,6 +170,26 @@ test('What the portal and the command read: people, apps, a team, costs, and why
   assert.match((await get('/v1/teams/checkout', 'ravi-shah')).waits.no, /Only Checkout/)
   assert.deepEqual((await get('/v1/records?about=refunds/api')).parts.map((one: any) => [one.name, one.records]), [['api', ['R-1001']]])
   for (const path of ['/v1/apps/refunds/objectives', '/v1/apps/refunds/security', '/v1/apps/refunds/why', '/v1/waiting']) assert.equal((await w.call(program, 'leila-haddad', 'GET', path)).status, 200, path)
+})
+
+test('Somebody types the name of the repository where an app is wanted: Pave understands it, in the address, behind the question mark and in what is sent', async t => {
+  const { w, program } = await scene(t), call = async (method: string, path: string, body?: object, key?: string) => (await w.call(program, 'leila-haddad', method, path, body, key ? { key } : {})).body, same = async (path: string) => { const [one, other] = [await call('GET', path), await call('GET', path.replace('refunds', 'app-api-refunds'))]; assert.deepEqual({ ...other, asOf: '' }, { ...one, asOf: '' }, path) }
+  for (const path of ['/v1/apps/refunds', '/v1/apps/refunds/releases', '/v1/apps/refunds/cost', '/v1/apps/refunds/why', '/v1/records?about=refunds/api', '/v1/secrets?app=refunds']) await same(path)
+  assert.equal((await call('GET', '/v1/apps/app-api-refund')).message, 'There is no app called refund. Did you mean refunds?')
+  w.kube.healthy('refunds', 'staging', 31)
+  const { record } = await call('POST', '/v1/releases', { app: 'app-api-refunds' }, 'one-key-of-leila')
+  assert.equal((await program.pave.records.row(record))!.app, 'refunds')
+  assert.equal((await call('POST', '/v1/releases', { app: 'refunds' }, 'one-key-of-leila')).record, record, 'it is the same ask')
+  assert.match((await call('POST', '/v1/apps', { name: 'app-api-fees', team: 'checkout', type: 'api', purpose: 'Works out fees', tier: 'low', data: 'internal' })).message, /Take fees/, 'the name of a new app stays as it was typed')
+})
+
+test('A quiet connection stays open: the next question on it gets its answer, also after more than five seconds', async t => {
+  const { program } = await scene(t), line = connect(program.port, '127.0.0.1').on('error', () => {}), closed = new Promise<string>(done => line.once('close', () => done('Pave closed the connection')))
+  const ask = () => Promise.race([closed, new Promise<string>(done => { line.once('data', part => done(String(part))).write('GET /health HTTP/1.1\r\nhost: x\r\n\r\n') })])
+  t.after(() => line.destroy())
+  assert.match(await ask(), /^HTTP\/1\.1 200/)
+  await new Promise(done => setTimeout(done, 7_000))
+  assert.match(await ask(), /^HTTP\/1\.1 200/)
 })
 
 test('GitHub is silent: whoever only looks hears that, and whoever asks for something hears that nothing is written down', async t => {

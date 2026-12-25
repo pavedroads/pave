@@ -2,7 +2,7 @@
 // http://api.pavedroads.localhost:PORT/stand-in shows the moments and changes them. The real API has no such page.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Accepted, App, Apps, Card, Cost, Goal, Images, Me, Morning, Objectives, Point, Refusal, Releases, Security, Team, Version, Waiting, Why } from '../plugin/src/answers.ts'
-import { company, images, map, refundsV12, rules, teams } from './company.ts'
+import { appIn, codeOf, company, images, map, refundsV12, rules, teams } from './company.ts'
 import { firstDay } from './first-day.ts'
 import { people } from './people.ts'
 import { runRecords } from './records.ts'
@@ -58,8 +58,8 @@ function overview(name: string, moment: Moment, asOf: string): App {
     porthos: { ready: true, looked: lookedAt(asOf), open: app.findings.length },
     partners: app.partners,
     links: {
-      board: `https://github.com/orgs/pavedroads/projects?query=${app.team}`, wiki: `https://github.com/pavedroads/${app.team}/wiki`,
-      runbook: `https://github.com/pavedroads/${name}/blob/main/docs/when-it-fails.md`, code: `https://github.com/pavedroads/${name}`,
+      board: `https://github.com/orgs/pavedroads/projects?query=${app.team}`, wiki: `https://github.com/pavedroads/team-${app.team}/wiki`,
+      runbook: codeOf(name, '/blob/main/docs/when-it-fails.md'), code: codeOf(name),
     },
   }
   if (name === 'payouts') answer.runs = { places: [{ environment: 'production', version, healthy: true }, { environment: 'staging', version: 'v1.4.0', healthy: true }, { environment: 'development', version: 'v1.4.0', healthy: true }] }
@@ -157,7 +157,7 @@ function objectives(name: string, moment: Moment, asOf: string, who: { team: str
 
 function releases(name: string, moment: Moment, asOf: string): Releases {
   const { versions } = company[name]
-  const github = `https://github.com/pavedroads/${name}/pull`
+  const github = codeOf(name, '/pull')
   if (name === 'payouts') {
     return { asOf, versions, next: {
       version: 'v1.4.0', label: 'minor', says: 'Waits for a yes from Marta Nowak or Ravi Shah', record: 'R-1090', yes: approve('R-1090'),
@@ -207,7 +207,7 @@ function teamPage(name: keyof typeof teams, moment: Moment, asOf: string, who: {
   const own = Object.keys(company).filter(app => company[app].team === name)
   const spent = own.reduce((sum, app) => sum + (cost(app, moment, asOf).bill as { total: number }).total, 0)
   const mine = [name, 'security', 'guest'].includes(who.team)
-  const pull = (app: string, n: number) => `https://github.com/pavedroads/${app}/pull/${n}`
+  const pull = (app: string, n: number) => codeOf(app, `/pull/${n}`)
   const lists: Record<string, Morning[]> = {
     checkout: [
       { kind: 'put-aside', app: 'refunds', what: 'a message in refund-asked failed five times', message: 'refunds-refund-asked-12' },
@@ -241,7 +241,7 @@ function teamPage(name: keyof typeof teams, moment: Moment, asOf: string, who: {
     morning: mine
       ? moment === 'first-minutes' ? { waitsFor: 'its first morning, at 09:00' } : { list: lists[name] ?? [] }
       : { no: `Only ${teamName(name)} sees its morning list` },
-    links: { board: 'https://github.com/orgs/pavedroads/projects', wiki: `https://github.com/pavedroads/${name}/wiki` },
+    links: { board: 'https://github.com/orgs/pavedroads/projects', wiki: `https://github.com/pavedroads/team-${name}/wiki` },
   }
 }
 
@@ -260,7 +260,7 @@ const begun = (asOf: string): App => ({
   asOf, ...letters, tier: 'standard',
   runs: { places: [{ environment: 'production', waitsFor: 'the first release' }, { environment: 'staging', waitsFor: 'the first version' }, { environment: 'development', waitsFor: 'the first version' }] },
   promise: { waitsFor: 'the first version' }, calls: { waitsFor: 'the first call' }, cost: { waitsFor: 'the first version' }, lastChange: { waitsFor: 'the first release' }, porthos: { waitsFor: 'the first version in staging' },
-  parts: [], partners: [], links: { code: 'https://github.com/pavedroads/letters' },
+  parts: [], partners: [], links: { code: codeOf('letters') },
   open: [{ record: 'R-1043', ask: 'create', waitsFor: 'the repository', since: '2027-03-04T09:07:00Z', usually: '10 minutes' }],
 })
 
@@ -291,7 +291,7 @@ export function pave(check: (pass: string) => Pass | undefined) {
     if (moment === 'down') return no(503, { message: 'OpenRiti does not answer. It is not you.', incident: 'INC-212', done: 'your sign-in, your role', notYet: 'the figures of your apps' })
 
     const asOf = moments[moment][0]
-    const [, version, kind, name = '', tab] = url.pathname.split('/')
+    const [, version, kind, typed = '', tab] = url.pathname.split('/'), name = appIn(typed)
     if (version !== 'v1') return no(404, { message: 'There is no such page in Pave.' })
     if (kind === 'messages' && request.method === 'POST') {
       const team = company[Object.keys(company).find(app => name.startsWith(`${app}-`)) ?? '']?.team
@@ -314,7 +314,7 @@ export function pave(check: (pass: string) => Pass | undefined) {
       return say('record', book[name])
     }
     if (kind === 'records') {
-      const [app, part] = (url.searchParams.get('about') ?? '').split('/')
+      const [asked, part] = (url.searchParams.get('about') ?? '').split('/'), app = appIn(asked)
       return Object.hasOwn(company, app) ? say('why', why(app, part, moment, asOf)) : no(404, { message: `Pave knows no app called ${app}.` })
     }
     if (kind === 'apps' && !name) {

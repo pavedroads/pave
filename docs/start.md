@@ -50,27 +50,36 @@ How much does it matter? critical, standard, low: low
 What data does it hold? confidential, internal, public: internal
 
 Plan, from the path "start an app":
-+ repository pavedroads/lunch
-+ owner checkout (approvers: Sofia, Yuki)
-+ pipeline build, tests, scans, signature
-+ environments development, staging, production
-+ cost about £14 a month
++ repository pavedroads/app-api-lunch
++ owner checkout (approvers: Sofia and Yuki)
++ starter code in Node, with one component api
++ runs at http://lunch.development.…
++ cost about £13 a month
 Create it? yes
-00:09 accepted, run record R-1042
-00:31 repository ready, and copied to ./lunch
-04:58 first version built and signed
+00:00 accepted, run record R-1042
+      waiting for: the check of pave-approval, usually 10 minutes
+00:43 the name is yours
+      waiting for: the repository, usually 10 minutes
+01:52 repository ready: https://github.com/pavedroads/app-api-lunch
+01:55 first files are in it, and the first build begins. Copied to ./app-api-lunch
+      waiting for: the first build, usually 10 minutes
+07:46 v1.0.0 runs in development
 Running in development after 7 min 46 s
 http://lunch.development.…
+
+Next: cd app-api-lunch && pave app check
 ```
 
 Your app runs, and you have written nothing yet. Open the address at the end: it says what the app is for.
 
 `--type` says who starts the work: another program (`api`), a person in a browser (`web`), a message (`worker`), or the clock (`job`). Leave it out, and `pave` asks you. The name stays for good, so choose it with care.
 
+Your app is called `lunch`, everywhere: in every command, in its address and in the portal. Only its repository, and so its folder here, says more: `app-api-lunch`, for an app that began as an `api`. So everybody sees among all our repositories which ones are apps.
+
 ## 4. Run it on your laptop
 
 ```console
-$ cd lunch
+$ cd app-api-lunch
 $ pave app run
 running api http://localhost:8080
 Stop it with Ctrl+C. The data stays for the next time.

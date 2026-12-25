@@ -24,7 +24,7 @@ Every command knows `--json`, for scripts: it prints the answer as it came and a
 
 ### pave app create
 
-A new app, running in development in about ten minutes. It asks what you leave out, shows the plan and waits for your yes. For engineers and approvers.
+A new app, running in development in about ten minutes. It asks what you leave out, shows the plan and waits for your yes. Its repository, and the folder that you get here, have the type in front of the name, such as app-api-refunds. Everywhere else the app is called as you say. For engineers and approvers.
 
 ```sh
 pave app create refunds --type api
