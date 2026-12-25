@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import { parse } from 'yaml'
+import { cellOf, cellText, readApp } from '../cell.ts'
+import { VERSIONS } from './company.ts'
+import { world, type World } from './world.ts'
+
+const PAYOUTS = 'apiVersion: pavedroads.dev/v1\nkind: App\nname: payouts\nowner: settlement\npurpose: Pays businesses out\ntier: critical\ndata: confidential\ncomponents:\n  api:\n    type: api\n  payout-file:\n    type: job\n    schedule: "30 2 * * 1-5"\n'
+/** payouts runs in production, with a job that sends the file to the bank. */
+async function scene(t: TestContext) {
+  const w = await world(t), cell = cellOf({ app: readApp(PAYOUTS), environment: 'production', version: 'v1.4.0', image: `sha256:${'4'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.0.0'] })
+  w.github.addRepo('payouts', { 'app.yaml': PAYOUTS })
+  w.github.commit('deployments', { 'apps/payouts/production.yaml': cellText(cell) })
+  w.deploy(); w.kube.healthy('payouts', 'production', 60)
+  const program = await w.start(), obey = () => { w.approve(); const ask = w.kube.order('payouts', 'production'); if (ask) w.kube.state('payouts', 'production', state => ({ asked: ask.id, paused: ask.do === 'pause' ? [...new Set([...state.paused, ask.part ?? '*'])] : ask.do === 'resume' ? state.paused.filter(part => ask.part && part !== ask.part) : state.paused })) }
+  return { w, program, obey, ended: (record: string) => w.until(`${record} ends`, async () => (await program.pave.records.row(record))!.state === 'done', obey) }
+}
+const file = (w: World) => parse(w.github.file('deployments', 'apps/payouts/production.yaml')!)
+
+test('The bank asks to wait: Chloe stops one job at once, and it stays stopped in Git', async t => {
+  const { w, program, ended } = await scene(t), said = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/payouts/pause', { component: 'payout-file', reason: 'The bank asks us to wait' })
+  assert.equal(said.status, 202, JSON.stringify(said.body))
+  assert.deepEqual(w.kube.order('payouts', 'production'), { id: `${said.body.record}-1`, do: 'pause', by: 'chloe-dubois', part: 'payout-file' }, 'the order is there before the answer')
+  await ended(said.body.record)
+  assert.equal(file(w).components['payout-file'].paused, said.body.record)
+  assert.equal(file(w).components.api.paused, undefined)
+  const read = (await w.call(program, 'marta-nowak', 'GET', `/v1/records/${said.body.record}`)).body
+  assert.equal(read.reason, 'The bank asks us to wait')
+  assert.equal((await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/payouts/pause', { component: 'payout-file', reason: 'Again' })).status, 409)
+
+  const on = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/resume', { component: 'payout-file' })
+  assert.equal(on.status, 202, JSON.stringify(on.body))
+  await ended(on.body.record)
+  assert.equal(file(w).components['payout-file'].paused, undefined)
+})
+
+test('What Security stopped, only Security starts again', async t => {
+  const { w, program, ended } = await scene(t), said = await w.call(program, 'daniel-okafor', 'POST', '/v1/apps/payouts/stop', { reason: 'Somebody is inside' })
+  assert.equal(said.status, 202, JSON.stringify(said.body))
+  await ended(said.body.record)
+  assert.equal(file(w).paused, said.body.record)
+  const no = await w.call(program, 'marta-nowak', 'POST', '/v1/apps/payouts/start', {})
+  assert.deepEqual([no.status, no.body.message], [403, 'Security stopped payouts, and only Security starts it again'])
+  const yes = await w.call(program, 'daniel-okafor', 'POST', '/v1/apps/payouts/start', {})
+  assert.equal(yes.status, 202, JSON.stringify(yes.body))
+  await ended(yes.body.record)
+  assert.equal(file(w).paused, undefined)
+})
+
+test('A job by hand: alone when its run was missed, with a second person for an extra run in production', async t => {
+  const { w, program, ended } = await scene(t), missed = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start', { component: 'payout-file', missed: true })
+  assert.equal(w.kube.order('payouts', 'production').do, 'run')
+  await ended(missed.body.record)
+  const extra = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start', { component: 'payout-file' })
+  assert.deepEqual([extra.status, extra.body.waitsFor], [202, 'a yes from Marta or Chloe'])
+  assert.equal(w.kube.order('payouts', 'production').id, `${missed.body.record}-1`, 'nothing starts before the yes')
+  const [ask] = (await w.call(program, 'pave-approval', 'GET', '/v1/approval/asks')).body
+  assert.deepEqual([ask.record, ask.kind, ask.app, ask.person], [extra.body.record, 'start', 'payouts', 'ravi-shah'])
+  await w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record: extra.body.record, answer: 'yes', by: 'marta-nowak' })
+  await ended(extra.body.record)
+  assert.equal(w.kube.order('payouts', 'production').id, `${extra.body.record}-2`)
+})
+
+test('Nobody else stops an app: another team, product, a wrong component, no reason, a secret as the reason, an old second factor', async t => {
+  const { w, program } = await scene(t), stop = async (who: string, body: object, more = {}) => { const said = await w.call(program, who, 'POST', '/v1/apps/payouts/pause', body, more); return [said.status, said.body.message] }
+  assert.equal((await stop('leila-haddad', { reason: 'x' }))[0], 403)
+  assert.equal((await stop('ben-whitfield', { reason: 'x' }))[0], 403)
+  assert.deepEqual(await stop('ravi-shah', { component: 'sender', reason: 'x' }), [400, 'payouts has no component called sender. It has api, payout-file'])
+  assert.equal((await stop('ravi-shah', {}))[0], 400)
+  assert.deepEqual(await stop('ravi-shah', { reason: 'the card 4111 1111 1111 1111 was charged twice' }), [400, 'This looks like a card number. It was written nowhere. Say it without'])
+  assert.deepEqual(await stop('ravi-shah', { reason: 'password: hunter2hunter2' }), [400, 'This looks like a secret. It was written nowhere. Say it without'])
+  assert.deepEqual((await stop('ravi-shah', { reason: 'too many errors' }, { minutesAgo: 6 }))[0], 401)
+  assert.deepEqual([...await program.pave.records.sql`select * from records`], [])
+  assert.equal(w.kube.order('payouts', 'production'), null)
+})
+
+test('The platform cluster does not answer: the order is kept, and the answer says so', async t => {
+  const { w, program } = await scene(t)
+  w.kube.mood = 'off'
+  const said = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/payouts/pause', { reason: 'INC-209' })
+  assert.deepEqual([said.status, said.body.message], [503, 'The platform cluster does not answer. It is not you'])
+})

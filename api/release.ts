@@ -10,7 +10,7 @@ import { late, readyOf, versions, type Draft } from './image.ts'
 import { healthyFor } from './maps.ts'
 import { limit, No } from './no.ts'
 import { cellPath, type Pave } from './pave.ts'
-import { called, firstName, list, type Org } from './rights.ts'
+import { called, list, short, type Org } from './rights.ts'
 import { End, type Handler, type Job } from './steps.ts'
 
 export type Candidate = { image: string; version: string; commit: string; build: string; draft: Draft; next: Cell; live?: Cell; changes: string[]; money: string; ready?: string; people: string[] }
@@ -92,7 +92,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
       repository: 'deployments', title: title(job), waits: job.input.waits,
       text: [
         `${called(job.row.person)} asks to give ${app} ${version} to every customer.`, '', ...(job.input.changes as string[]).map(line => `- ${line}`), `- ${job.input.money}`,
-        ...(job.input.people.length ? [`- written by ${list(job.input.people.map(called))}`] : []), ...(job.input.ready ? [] : ['- Porthos did not answer, so two people have to agree, one of them from Security']), '', `Image ${image}, from commit ${commit}.`,
+        ...(job.input.people.length ? [`- written by ${list(job.input.people)}`] : []), ...(job.input.ready ? [] : ['- Porthos did not answer, so two people have to agree, one of them from Security']), '', `Image ${image}, from commit ${commit}.`,
       ],
       files: async main => {
         const text = await main(path), before = text === undefined ? undefined : parse(text)
@@ -184,5 +184,5 @@ async function cellWith(pave: Pave, path: string, image: string): Promise<Cell |
 
 /** What the person reads after `pave release promote`. */
 export const planOf = (org: Org, app: string, team: string, person: string, one: Candidate): string[] => [
-  `${app} ${one.version} to every customer`, ...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(firstName))}`] : []), ...(one.ready ? [] : ['Porthos did not answer: two people have to agree, one from Security']), `needs ${whoSaysYes(org, team, person)}`,
+  `${app} ${one.version} to every customer`, ...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : []), ...(one.ready ? [] : ['Porthos did not answer: two people have to agree, one from Security']), `needs ${whoSaysYes(org, team, person)}`,
 ]

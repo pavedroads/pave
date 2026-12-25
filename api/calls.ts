@@ -8,7 +8,7 @@ import { limit, No, notThere, notYou, wrong } from './no.ts'
 import { isPractice } from './pave.ts'
 import type { NewAsk, Plan } from './records.ts'
 import { candidate, planOf } from './release.ts'
-import { approversOf, called, firstName, list, worksFor, type Org } from './rights.ts'
+import { approversOf, called, firstName, list, short, worksFor, type Org } from './rights.ts'
 import { answerLetter, letters, numberOf, readSecret, sealOf } from './secrets.ts'
 import { path, type Answer, type Call, type Route } from './server.ts'
 import { meant } from './words.ts'
@@ -112,7 +112,7 @@ async function promote(call: Call): Promise<Answer> {
   return begin(call, {
     ask: 'release', app, team, what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: '53 minutes after the yes', would: plan,
     steps: steps('freeze', 'production', 'publish', 'calls', 'latest')({ image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
-    more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(firstName))}`] : [])], asked: approversOf(org, team).filter(name => name !== who.name).map(firstName) },
+    more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : [])], asked: approversOf(org, team).filter(name => name !== who.name).map(firstName) },
   })
 }
 

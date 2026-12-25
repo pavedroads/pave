@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import { broken } from '../records.ts'
+import { appFile } from './company.ts'
+import { world } from './world.ts'
+
+async function scene(t: TestContext) {
+  const w = await world(t)
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
+  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {})
+  const program = await w.start(), image = w.build('refunds')
+  await w.until('it is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(); w.deploy(); w.porthos() })
+  return { w, program, image }
+}
+
+test('A guest reads a run record, is refused everything else, and finds every door closed on the day after', async t => {
+  const { w, program } = await scene(t), get = async (path: string) => { const { status, body } = await w.call(program, 'an-auditor', 'GET', path); return [status, body.message ?? body.record ?? body.guest] }
+  assert.deepEqual(await get('/v1/records/R-1001'), [200, 'R-1001'])
+  assert.deepEqual(await get('/v1/me'), [200, '2027-01-20'])
+  assert.deepEqual(await get('/v1/apps/refunds'), [403, 'A guest reads run records, and nothing else'])
+  assert.equal((await w.call(program, 'an-auditor', 'POST', '/v1/apps/refunds/pause', { reason: 'x' })).status, 403)
+  w.github.commit('org', { 'guests.yaml': 'an-auditor: {reason: yearly audit, until: 2026-11-30}\n' })
+  assert.deepEqual(await get('/v1/records/R-1001'), [403, 'Your time as a guest ended on 30 November. Ask Security'])
+})
+
+test('Nobody comes in without a pass, with an old one, or with the pass of a program', async t => {
+  const w = await world(t), program = await w.start(), ask = async (authorization?: string, path = '/v1/me') => { const answer = await fetch(`http://127.0.0.1:${program.port}${path}`, { headers: authorization ? { authorization } : {} }); return [answer.status, (await answer.json() as any).message] }
+  assert.deepEqual(await ask(), [401, 'Sign in first. Type: pave login'])
+  assert.equal((await ask('Bearer a.b.c'))[0], 401)
+  const pass = w.signIn.person('leila-haddad')
+  assert.equal((await ask(pass))[0], 200)
+  assert.equal((await ask(w.signIn.program('production', 'letterbox-production')))[0], 403)
+  assert.equal((await ask(w.signIn.program('production', 'letterbox-production'), '/v1/approval/asks'))[0], 403)
+  assert.equal((await ask(w.signIn.program('nonprod', 'letterbox-production'), '/v1/letters'))[0], 403, 'the letterbox of production stands in the cluster production')
+  assert.equal((await ask(w.signIn.program('production', 'letterbox-production', 'refunds'), '/v1/letters'))[0], 403, 'an app that calls itself letterbox')
+  assert.equal((await ask(w.signIn.person('leila-haddad'), '/v1/approval/asks'))[0], 403)
+  const other = w.signIn.person('leila-haddad', 1)
+  w.signIn.end(other)
+  assert.deepEqual(await ask(other), [401, 'Your sign-in has ended. Type: pave login'])
+  assert.equal((await ask(undefined, '/health'))[0], 200)
+  const beat = await (await fetch(`http://127.0.0.1:${program.port}/v1/heartbeat`)).json() as object
+  assert.deepEqual(Object.keys(beat), ['api', 'steps', 'github', 'releases', 'clock', 'database'])
+})
+
+test('The same key twice is one ask, and a key for another ask is refused', async t => {
+  const { w, program } = await scene(t), ask = (purpose: string, key = 'one-key-of-leila') => w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name: 'fees', team: 'checkout', type: 'api', purpose, tier: 'low', data: 'internal' }, { key }), one = await ask('Works out fees'), two = await ask('Works out fees'), other = await ask('Something else')
+  assert.deepEqual([one.body.record, two.body.record, other.status], [one.body.record, one.body.record, 409], JSON.stringify(other.body))
+  const answer = await fetch(`http://127.0.0.1:${program.port}/v1/apps`, { method: 'POST', headers: { authorization: w.signIn.person('leila-haddad') }, body: '{}' })
+  assert.match((await answer.json() as any).message, /Idempotency-Key/)
+})
+
+test('A team reads its own records, and nobody can read or say yes in the name of another', async t => {
+  const { w, program } = await scene(t), read = async (who: string) => (await w.call(program, who, 'GET', '/v1/records/R-1001')).status
+  assert.deepEqual([await read('leila-haddad'), await read('ben-whitfield'), await read('daniel-okafor'), await read('ravi-shah')], [200, 200, 200, 403])
+  const record = (await w.call(program, 'leila-haddad', 'GET', '/v1/records/R-1001')).body
+  assert.equal(broken(record.entries), undefined, 'the chain holds')
+  const fees = (await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name: 'fees', team: 'checkout', type: 'api', purpose: 'Works out fees', tier: 'low', data: 'internal' })).body.record
+  assert.deepEqual([(await w.call(program, 'leila-haddad', 'POST', `/v1/records/${fees}/yes`, {})).body.message, (await w.call(program, 'sofia-marques', 'POST', `/v1/records/${fees}/yes`, {})).body.page], ['You asked for this. Somebody else has to agree', `http://approve.pavedroads.localhost:7080/requests/${fees}`])
+})
+
+test('That was not me: what waits is refused, the image is blocked, and Security hears', async t => {
+  const { w, program, image } = await scene(t)
+  w.kube.healthy('refunds', 'staging', 31)
+  const asked = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' }), { record } = asked.body
+  assert.equal(asked.status, 202, JSON.stringify(asked.body))
+  await w.until('the request', () => /to production/.test(w.github.repo('deployments').pulls.at(-1)!.title))
+  assert.equal((await w.call(program, 'ravi-shah', 'POST', `/v1/records/${record}/not-me`, {})).status, 403)
+  const said = await w.call(program, 'leila-haddad', 'POST', `/v1/records/${record}/not-me`, {})
+  assert.deepEqual([said.status, said.body.asked], [202, ['Daniel', 'Amara']], JSON.stringify(said.body))
+  await w.until('it is refused', async () => (await program.pave.records.row(record))!.state === 'refused')
+  assert.equal(w.github.repo('deployments').pulls.at(-1)!.state, 'closed')
+  await w.until('the image is blocked', () => w.github.file('guardrails', 'blocked.yaml')!.includes(image.image), () => w.approve())
+  assert.match((await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body.message, /blocked/)
+})
+
+test('What the portal and the command read: people, apps, a team, costs, and why something is here', async t => {
+  const { w, program } = await scene(t), get = async (path: string, who = 'leila-haddad') => (await w.call(program, who, 'GET', path)).body
+  assert.deepEqual(await get('/v1/me'), { account: 'leila-haddad', name: 'Leila Haddad', teams: [{ team: 'checkout', role: 'engineer' }], onCall: false, invented: true })
+  const apps = await get('/v1/apps')
+  assert.deepEqual(apps.apps.map((one: any) => one.name).sort(), ['payments', 'payouts', 'refunds'])
+  assert.equal(apps.apps.find((one: any) => one.name === 'refunds').purpose, 'Gives a customer their money back')
+  const app = await get('/v1/apps/refunds')
+  assert.deepEqual(app.runs.places, [{ environment: 'production', waitsFor: 'the first release' }, { environment: 'staging', version: 'v1.0.0', healthy: true }, { environment: 'development', version: 'v1.0.0', healthy: true }])
+  assert.deepEqual([app.porthos.ready, app.cost.total, app.logs], [true, 11, undefined])
+  assert.deepEqual((await get('/v1/apps/refunds', 'ravi-shah')).logs, { no: 'Logs of refunds are for Checkout and who is on call' })
+  assert.deepEqual((await get('/v1/apps/refunds/releases')).next.version, 'v1.0.0')
+  assert.deepEqual((await get('/v1/apps/refunds/cost')).budget, { team: 'checkout', used: 11, limit: 400 })
+  assert.equal((await get('/v1/teams/checkout')).people.length, 5)
+  assert.match((await get('/v1/teams/checkout', 'ravi-shah')).waits.no, /Only Checkout/)
+  assert.deepEqual((await get('/v1/records?about=refunds/api')).parts.map((one: any) => [one.name, one.records]), [['api', ['R-1001']]])
+  for (const path of ['/v1/apps/refunds/objectives', '/v1/apps/refunds/security', '/v1/apps/refunds/why', '/v1/waiting']) assert.equal((await w.call(program, 'leila-haddad', 'GET', path)).status, 200, path)
+})

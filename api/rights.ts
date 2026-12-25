@@ -19,6 +19,8 @@ const day = (value: unknown): string => (value instanceof Date ? value.toISOStri
 export const pounds = (text: unknown): number => Number(/£([\d,]+(?:\.\d+)?)/.exec(String(text ?? ''))?.[1]?.replaceAll(',', '') ?? 0)
 /** leila-haddad is Leila Haddad. */
 export const called = (name: string): string => name.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')
+/** A real account is called as it is, an invented person by the first name. */
+export const short = (org: Org, name: string): string => (org.accounts.has(name) ? name : firstName(name))
 export const firstName = (name: string): string => called(name).split(' ')[0]!
 
 export function orgOf({ commit, files }: Tree, now = new Date(Date.now())): Org {

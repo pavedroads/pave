@@ -1,6 +1,7 @@
 // Puts the pieces together: the door for calls, and the loops that go on by themselves. `main.ts` starts it with the real addresses, the tests with stand-ins.
 import type { Server } from 'node:http'
 import { routes } from './calls.ts'
+import { alarm, alarmSteps, turnClock } from './clock.ts'
 import { createSteps } from './create.ts'
 import { formSteps } from './forms.ts'
 import { GitHub, type Sign } from './github.ts'
@@ -10,7 +11,7 @@ import { Maps } from './maps.ts'
 import { News } from './news.ts'
 import { orderSteps } from './orders.ts'
 import { Ours } from './ours.ts'
-import { Bucket, sendOutside, type Store } from './outside.ts'
+import { Bucket, compare, sendOutside, type Store } from './outside.ts'
 import { Pave, type Settings } from './pave.ts'
 import type { Checker } from './proofs.ts'
 import { reading } from './read.ts'
@@ -38,8 +39,15 @@ function together(...all: Record<string, Handler>[]): Record<string, Handler> {
 /** Everything a Pave needs, without the loops. */
 export function putTogether(parts: Parts): { pave: Pave; news: News } {
   const github = new GitHub(parts.github), pave = new Pave({ settings: parts.settings, records: new Records(openDatabase(parts.database)), github, maps: parts.maps, registry: parts.registry, proofs: parts.proofs, ours: new Ours(github, parts.fresh), log: parts.log })
-  pave.steps = new Steps(pave.records, together(imageSteps(pave), createSteps(pave), releaseSteps(pave), orderSteps(pave), formSteps(pave), secretSteps(pave), blockSteps(pave)), line => pave.log(line), parts.pace)
+  pave.steps = new Steps(pave.records, together(imageSteps(pave), createSteps(pave), releaseSteps(pave), orderSteps(pave), formSteps(pave), secretSteps(pave), blockSteps(pave), alarmSteps(pave)), line => pave.log(line), parts.pace)
   return { pave, news: new News(pave, { image: takeImage(pave) }, parts.pace) }
+}
+
+/** Security hears of a record that is missing or was changed, at once. */
+export async function nightly(pave: Pave, bucket: Bucket): Promise<void> {
+  await sendOutside(pave, bucket)
+  const wrong = await compare(pave, bucket)
+  if (wrong.length > 0) await alarm(pave, 'Our run records and their copy outside differ', 'security', { soon: true, lines: wrong.slice(0, 20) })
 }
 
 export async function start(parts: Parts): Promise<Program> {
@@ -69,6 +77,7 @@ export async function start(parts: Parts): Promise<Program> {
       loop('github', 5, () => news.look()),
       loop('releases', 5, () => pave.maps.all()),
       ...(bucket ? [loop('outside', 5, () => sendOutside(pave, bucket))] : []),
+      loop('clock', 60, () => turnClock(pave, bucket ? [{ name: 'records', at: '02:00', work: () => nightly(pave, bucket) }] : [])),
     ])
     await lock.release()
   })()
