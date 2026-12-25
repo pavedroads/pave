@@ -10,7 +10,8 @@ import { cellOf, cellText, readApp } from '../cell.ts'
 import { HIDDEN, asText, passFrom, shown, sinceWhen } from '../logs.ts'
 import { appFile, world } from './world.ts'
 
-const HOUR = 3600_000, esc = '\u001b', at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+const BEGAN = Date.now()      // a store keeps the time of a line, so it is the same at each question
+const HOUR = 3600_000, esc = '\u001b', at = (minutes: number) => new Date(BEGAN - minutes * 60_000).toISOString()
 /** OpenRiti's Observer and the sign-in, as `openapi/observer-api.yaml` and Keycloak describe them. */
 async function observer(t: TestContext) {
   const it = { asked: [] as any[], passes: 0, mood: 'well' as 'well' | 'off' | 'no', lines: [] as { minutes: number; component: string; pod: string; log: string }[], url: '' }, good = randomBytes(12).toString('hex')
@@ -22,8 +23,8 @@ async function observer(t: TestContext) {
     if (ask.url === '/realms/pavedroads/protocol/openid-connect/token') { const form = new URLSearchParams(text); it.passes++; return form.get('client_id') === 'pave-api' && form.get('client_assertion') === 'token-of-the-pod' ? say(200, { access_token: good, expires_in: 240 }) : say(401, {}) }
     if (it.mood === 'no' || ask.headers.authorization !== `Bearer ${good}`) return say(403, { title: 'forbidden' })
     const { searchScope, searchPhrase = '', limit, startTime, endTime } = JSON.parse(text)
-    it.asked.push(searchScope)
-    const logs = it.lines.filter(one => at(one.minutes) >= startTime && at(one.minutes) <= endTime && one.log.includes(searchPhrase) && (!searchScope.component || searchScope.component === one.component)).sort((a, b) => a.minutes - b.minutes).slice(0, limit)
+    it.asked.push(searchPhrase ? { ...searchScope, searchPhrase } : searchScope)
+    const logs = it.lines.filter(one => at(one.minutes) >= startTime && at(one.minutes) <= endTime && one.log.includes(searchPhrase) && !/"/.test(searchPhrase || ' ') && (!searchScope.component || searchScope.component === one.component)).sort((a, b) => a.minutes - b.minutes).slice(0, limit)
     say(200, { logs: logs.map(one => ({ timestamp: at(one.minutes), log: one.log, level: 'INFO', metadata: { componentName: one.component, podName: one.pod, environmentName: searchScope.environment } })), total: logs.length, tookMs: 3 })
   })
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
@@ -62,8 +63,16 @@ test('pave app logs refunds --env staging: the last lines, the oldest first, fro
   assert.equal(body.hidden, HIDDEN)
   assert.deepEqual((await read('?environment=staging&since=1d&text=error')).body.lines.map((one: any) => one.text), ['an error of this morning', 'an error, trying again'])
   assert.deepEqual((await read('?environment=staging&component=sender&since=15m')).body.lines.length, 1)
-  assert.deepEqual(store.asked, [{ namespace: 'pavedroads', project: 'refunds', environment: 'staging' }, { namespace: 'pavedroads', project: 'refunds', environment: 'staging' }, { namespace: 'pavedroads', project: 'refunds', environment: 'staging', component: 'refunds-sender', allReleaseLines: true }])
+  const staging = { namespace: 'pavedroads', project: 'refunds', environment: 'staging' }
+  assert.deepEqual(store.asked.sort((a, b) => Object.keys(a).length - Object.keys(b).length), [staging, staging, { ...staging, searchPhrase: 'error' }, { namespace: 'pavedroads', project: 'refunds', environment: 'staging', component: 'refunds-sender', allReleaseLines: true }])
   assert.equal(store.passes, 1, 'one pass serves for its four minutes')
+})
+
+test('Looking for a text: capitals and quotes make no difference, and a line comes once', async t => {
+  const { read } = await scene(t), found = async (text: string) => (await read(`?environment=staging&text=${encodeURIComponent(text)}`)).body.lines.map((one: any) => one.text)
+  assert.deepEqual(await found('ERROR'), ['an error, trying again'])
+  assert.deepEqual(await found('"level":"info"'), ['{"level":"info","event":"calls ledger"}'])
+  assert.deepEqual(await found('trying'), ['an error, trying again'])
 })
 
 test('A question that makes no sense is refused in a sentence, and a silent store is not the fault of who asks', async t => {
