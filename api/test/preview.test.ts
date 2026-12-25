@@ -41,11 +41,15 @@ test("Owen's first change: its address stands in the pull request, a new commit 
   assert.deepEqual([cell.environment, cell.version, cell.image, cell.components.api!.copies, cell.components.api!.settings], ['preview', `pr-${pull.number}`, first.image, 1, { REFUND_WINDOW_DAYS: 7 }], 'one copy, as in development')
   assert.equal(w.github.repo('deployments').pulls.length, 0, 'nothing of a branch reaches Git')
 
+  const done = (copies: number) => w.until('the end of the ask', async () => (await pave.records.sql`select 1 from records where ask = 'preview' and state = 'done'`).length === copies, turn)
+  await done(1)                                                 // a commit that comes earlier takes the ask back, and that is right too
+
   change('119 days')
   const second = w.build('refunds', '', { pull })
   await w.until('the new commit', () => comments()[0]!.body.includes(`commit ${second.commit.slice(0, 7)}`), turn)
   assert.equal(comments().length, 1, 'the same comment, changed')
   assert.equal(read('preview.yaml', map()!.data.cell!).image, second.image)
+  await done(2)
 
   Object.assign(pull, { state: 'closed', merged: second.commit })
   await w.until('it is gone', () => !map(), turn)
@@ -95,6 +99,17 @@ test('A change that waits: after seven days the copy is gone, and the pull reque
   assert.equal(map(), undefined)
   assert.match(comments()[0]!.body, /gone, with its data.\*\* Nobody pushed a commit for seven days. The next commit brings a new one/)
   assert.equal(comments().length, 1)
+})
+
+test('A quick one: it is merged before its copy is up, so the pull request never had an address, and nothing is said', async t => {
+  const { w, pull, comments, map } = await scene(t), { pave, news } = w.pave(), { commit } = w.build('refunds', '', { pull })
+  await news.one('refunds', await pave.org())
+  for (let i = 0; i < 4 && !map(); i++) { await pave.steps.look(); await Promise.all(pave.steps.busy.values()) }
+  clusters(w, { ill: true })
+  Object.assign(pull, { state: 'closed', merged: commit })
+  await comparePreviews(pave)
+  assert.ok(Date.parse(map()!.data.until!) <= Date.now(), 'its time is over')
+  assert.deepEqual(comments(), [])
 })
 
 test('No room for one more: the pull request says so, nothing else waits, and it starts by itself when there is room', async t => {

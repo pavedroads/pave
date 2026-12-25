@@ -16,6 +16,15 @@ test('A word from another tool', async t => {
     assert.match((await pave(typed)).err, new RegExp(`Did you mean ${meant}\\?`), typed)
 })
 
+test('A word that nobody knows gets no wrong advice', async t => {
+  const { pave } = await platform(t)
+  for (const word of ['frobnicate', 'banana', 'database', 'cost', 'invoice', 'install']) {
+    const ran = await pave(word)
+    assert.deepEqual([ran.exit, ran.err], [3, `${word} is not a word here.\nSee what there is: pave --help`])
+  }
+  assert.equal((await pave('version')).out, (await pave('--version')).out)
+})
+
 test('Leila looks first', async t => {
   const { it, pave } = await platform(t)
   await pave('login')
@@ -79,6 +88,14 @@ test('An answer that gets lost is asked for again, and nothing happens twice', a
   assert.equal(asked.length, 2)
   assert.equal(asked[0].headers['idempotency-key'], asked[1].headers['idempotency-key'])
   assert.deepEqual(asked[1].body, { component: 'payout-file', reason: 'The bank asks us to wait' })
+})
+
+test('A command that is newer than Pave', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  it.says['GET /v1/apps/payments/logs'] = () => ({ status: 404, body: { message: 'There is no such address.', page: 'https://pavedroads.dev/no/not-found/' } })
+  const ran = await pave('app logs payments')
+  assert.deepEqual([ran.exit, ran.err, ran.page], [9, "Pave can't do this yet. It is not you.\nNothing was changed. Ask Platform to do it, or when it comes.", 'https://pavedroads.github.io/handbook/no/our-turn/'])
 })
 
 test('The way to the platform is closed', async t => {

@@ -10,6 +10,10 @@ export const green = paint('green')
 export const yellow = paint('yellow')
 export const red = paint('red')
 
+/** Words of somebody else, for the eye only. A letter that steers the terminal could hide half of a reason or write into the clipboard, so a sign stands in its place. */
+export const plain = (text: string): string => text.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, letter =>
+  letter === '\n' || letter === '\t' ? letter : letter < ' ' ? String.fromCharCode(0x2400 + letter.charCodeAt(0)) : '\ufffd')
+
 /** Is a person looking, so that we may ask something? */
 export const somebodyLooks = () => !!process.stdin.isTTY && !!process.stdout.isTTY
 

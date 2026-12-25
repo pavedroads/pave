@@ -18,7 +18,7 @@ export async function halted(pave: Pave, record: string): Promise<End | undefine
   const { state, text } = ENDS[said.what]!
   return new End(state, text(called(said.who)), said.data.reason ? { reason: said.data.reason } : {}, said.who)
 }
-export const agreed = async (pave: Pave, record: string): Promise<Entry | undefined> => (await pave.records.entries(record)).find(entry => entry.what === 'agreed')
+export const agreed = async (pave: Pave, record: string): Promise<Entry | undefined> => (await pave.records.entries(record)).find(entry => entry.what === 'agreed' || entry.what === 'let-through')
 
 /** A pull request that somebody may say no to. After a no it is closed, `undo` runs, and the ask ends. */
 export async function request(pave: Pave, job: Job, change: Change, undo?: () => Promise<unknown>): Promise<Turn> {

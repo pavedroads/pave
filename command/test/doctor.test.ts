@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { cpSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { versionsIn } from '../do/doctor.ts'
@@ -38,6 +38,20 @@ test('A fresh laptop hears what is missing, and where to get it', async t => {
   assert.match(app.out, /Node: https:\/\/nodejs\.org/, 'the Node of this app is newer than the one here')
   const { status } = spawnSync('docker', ['version'], { stdio: 'ignore' })
   assert.match(app.out, status === 0 ? /ok {4}Docker/ : /no {4}Docker/)
+})
+
+test('A file that is almost right is a finding of doctor, and not a mistake of ours', async t => {
+  const { pave, write, folder } = await platform(t)
+  await pave('login')
+  write('app.yaml', 'name: refunds\ncomponents: {}\n')
+  write('package.json', '{\n  "engines": {"node": ">=22"},\n}\n')
+  const ran = await pave('doctor')
+  assert.equal(ran.exit, 3)
+  assert.match(ran.out, /no {4}package\.json +is not JSON: .+line 3/)
+  assert.match(ran.out, /ok {4}Node/, 'the rest is looked at too')
+  chmodSync(join(folder, 'app.yaml'), 0)
+  const check = await pave('app check')
+  assert.deepEqual([check.exit, check.err.split('\n')[0]], [3, `We can't read ${join(folder, 'app.yaml')}: EACCES.`])
 })
 
 test('The way through SSH is closed', async t => {

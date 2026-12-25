@@ -1,0 +1,6 @@
+*
+!portal.patch
+!yarn.lock
+!start.mjs
+!plugin
+plugin/node_modules

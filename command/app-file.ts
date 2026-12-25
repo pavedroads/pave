@@ -26,7 +26,10 @@ export function fileHere(): { folder: string, file: string, text: string } {
   const folder = appFolder()
   if (!folder) throw yours('There is no app.yaml in this folder.', 'Go into the folder of your app first, or begin one: pave app create', no('not-found'))
   const file = join(folder, 'app.yaml')
-  return { folder, file, text: readFileSync(file, 'utf8') }
+  return { folder, file, text: textOf(file) }
+}
+function textOf(file: string): string {
+  try { return readFileSync(file, 'utf8') } catch (error) { throw yours(`We can't read ${file}: ${(error as NodeJS.ErrnoException).code}.`, 'Look who may read it: ls -l app.yaml') }
 }
 
 export function appHere(): { folder: string, file: string, text: string, app: App } {
@@ -41,13 +44,15 @@ export function appHere(): { folder: string, file: string, text: string, app: Ap
 export function appName(typed: string | undefined, forExample: string): string {
   if (typed) return typed
   const folder = appFolder()
-  const name = folder && readFileSync(join(folder, 'app.yaml'), 'utf8').match(/^name:\s*["']?([a-z0-9-]+)/m)?.[1]
+  const name = folder && textOf(join(folder, 'app.yaml')).match(/^name:\s*["']?([a-z0-9-]+)/m)?.[1]
   if (!name) throw yours('Which app?', `Type its name, or go into its folder. For example: ${forExample}`)
   return name
 }
 
 /** Puts one block at the end of `components` or `resources`. No other letter of the file changes. */
 export function addBlock(text: string, part: 'components' | 'resources', block: string[]): string {
+  // A file from Git for Windows keeps its own line ends.
+  if (text.includes('\r\n')) return addBlock(text.replaceAll('\r\n', '\n'), part, block).replaceAll('\n', '\r\n')
   const lines = text.replace(/\n*$/, '\n').split('\n').slice(0, -1)
   const start = lines.findIndex(line => new RegExp(`^${part}:`).test(line))
   if (start < 0) return [...lines, `${part}:`, ...block.map(line => `  ${line}`), ''].join('\n')

@@ -8,8 +8,8 @@ type Tree = Map<string, string>
 export type Commit = { sha: string; tree: Tree; parents: string[]; message: string; by: string; at: string }
 export type Pull = { number: number; title: string; body: string; head: string; base: string; from: string; by: string; state: 'open' | 'closed'; merged: string | null; labels: string[]; updated: string; reviews: { id: number; by: string; state: string }[] }
 export type Check = { id: number; name: string; head: string; app: number; status: string; conclusion: string | null; output?: any; details_url?: string }
-export type Run = { id: number; name: string; path: string; event: string; branch: string; head: string; status: string; conclusion: string | null; attempt: number; by: string; from: string; shared: { path: string; ref: string }[]; artifacts: Map<string, Buffer>; created: string; updated: string }
-export type Release = { id: number; tag_name: string; name: string; body: string; draft: boolean; prerelease: boolean; make_latest?: string; target_commitish: string; published_at: string | null }
+export type Run = { id: number; name: string; path: string; event: string; branch: string; head: string; status: string; conclusion: string | null; attempt: number; by: string; from: string; shared: { path: string; ref: string }[]; artifacts: Map<string, Buffer>; created: string; updated: string; jobs?: { name: string; conclusion: string; steps: { name: string; conclusion: string }[] }[] }
+export type Release = { id: number; tag_name: string; name: string; body: string; draft: boolean; prerelease: boolean; make_latest?: string; target_commitish: string; published_at: string | null; assets?: { id: number; name: string; data: Buffer }[] }
 export type Issue = { number: number; repository: string; at: string; closed: string | null; title: string; body: string; by: string; state: 'open' | 'closed'; labels: string[]; assignees: string[]; comments: { id: number; by: string; body: string }[] }
 export type Repo = {
   name: string; id: number; commits: Map<string, Commit>; trees: Map<string, Tree>; blobs: Map<string, string>; refs: Map<string, string>; numbers: number
@@ -33,6 +33,8 @@ export class StandInGitHub {
   mood: 'well' | 'off' | 'broken' | 'limit' = 'well'
   /** Does the work and then loses the answer, once: the worst moment for whoever asks. */
   loses: { method: string; path: RegExp } | undefined
+  /** Says no to these calls, as GitHub does when somebody took a right away. */
+  refuses: { method: string; path: RegExp } | undefined
   /** Called after a change was done and before the answer goes out. `true`: the answer is lost, as when whoever asked was killed. */
   changed: ((method: string, path: string, body: string) => boolean) | undefined
   /** Which check has to be green before a pull request into `main` can be merged, and which App has to have set it. */
@@ -116,7 +118,7 @@ export class StandInGitHub {
       for await (const piece of ask) text += piece
       const url = new URL(ask.url!, 'http://x'), path = decodeURIComponent(url.pathname)
       if (this.mood === 'off') return ask.socket.destroy()
-      const said = this.mood === 'broken' ? { status: 502, body: { message: 'Bad gateway' } } : this.mood === 'limit' ? { status: 403, body: { message: 'API rate limit exceeded' }, head: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 60) } } : this.answer(ask, path, url.searchParams, text ? JSON.parse(text) : {})
+      const said = this.refuses?.method === ask.method && this.refuses?.path.test(path) ? { status: 403, body: { message: 'Resource not accessible by integration' } } : this.mood === 'broken' ? { status: 502, body: { message: 'Bad gateway' } } : this.mood === 'limit' ? { status: 403, body: { message: 'API rate limit exceeded' }, head: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 60) } } : this.answer(ask, path, url.searchParams, text ? JSON.parse(text) : {})
       const { status, body, head = {} } = said as { status: number; body?: unknown; head?: Record<string, string> }
       this.asked.push({ method: ask.method!, path: ask.url!, status, app: this.tokens.get(bearer(ask))?.app.slug })
       const lost = this.loses
@@ -161,7 +163,7 @@ export class StandInGitHub {
     if (!repo || (given && given.repository !== name)) return no(404, 'Not Found')
     const method = ask.method!, may = (right: string, level = method === 'GET' ? 'read' : 'write') => method === 'GET' || given?.may[right] === 'write' || (level === 'read' && given?.may[right] === 'read')
     const by = given ? `${given.app.slug}[bot]` : 'nobody', shut = no(403, 'Resource not accessible by integration')
-    const rule = rights(method, rest)
+    const rule = rights(method, rest, number => repo.pulls.some(pull => pull.number === number))
     if (rule && !may(rule)) return shut
     if (method === 'GET' && rule && ['actions', 'attestations', 'checks', 'deployments'].includes(rule) && given && !given.may[rule]) return shut
     const page = <T>(list: T[]) => {
@@ -203,6 +205,12 @@ export class StandInGitHub {
       hit[1]!.startsWith('heads/') ? this.move(repo, hit[1]!.slice(6), body.sha) : repo.refs.set(hit[1]!, body.sha)
       return ok({ ref: `refs/${hit[1]}`, object: { sha: body.sha } })
     }
+    if ((hit = on('/git/trees/(.+)')) && method === 'GET') { const commit = repo.commits.get(repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!); return commit ? ok({ sha: commit.sha, truncated: false, tree: [...commit.tree].map(([path, text]) => ({ path, mode: '100644', type: 'blob', sha: sha1(text) })) }) : no(404, 'Not Found') }
+    if (rest === '/dependabot/updates' && method === 'POST') {
+      if (!repo.commits.get(repo.refs.get('heads/main')!)?.tree.get('.github/dependabot.yml')?.includes(`package-ecosystem: ${body.package_ecosystem}`)) return no(422, "Dependabot version updates aren't configured for this repository.")
+      repo.events.push({ type: 'dependabot', payload: body, by })
+      return ok({ job_id: ++this.count, status: 'queued', package_ecosystem: body.package_ecosystem }, 201)
+    }
     if (rest === '/git/trees' && method === 'POST') {
       const base = repo.commits.get(body.base_tree)?.tree ?? repo.trees.get(body.base_tree)
       if (body.base_tree && !base) return no(404, 'Not Found')
@@ -230,6 +238,8 @@ export class StandInGitHub {
     if ((hit = on('/compare/(.+)\\.\\.\\.(.+)'))) {
       const line: Commit[] = []
       for (let at: string | undefined = repo.refs.get(`heads/${hit[2]}`) ?? hit[2]!; at && at !== hit[1]; at = repo.commits.get(at)?.parents[0]) if (repo.commits.has(at)) line.unshift(repo.commits.get(at)!)
+      const from = repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!, upTo = repo.refs.get(`heads/${hit[2]}`) ?? hit[2]!, above = (at: string | undefined, wanted: string): boolean => at !== undefined && (at === wanted || above(repo.commits.get(at)?.parents[0], wanted))
+      if (repo.commits.has(from) && !above(upTo, from)) return ok({ status: above(from, upTo) ? 'behind' : 'diverged', ahead_by: 0, total_commits: 0, commits: [] })
       return ok({ status: line.length ? 'ahead' : 'identical', ahead_by: line.length, total_commits: line.length, commits: line.map(commitOf) })
     }
     if ((hit = on('/commits/([^/]+)'))) { const c = repo.commits.get(repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!); return c ? ok(commitOf(c)) : no(422, `No commit found for SHA: ${hit[1]}`) }
@@ -263,22 +273,24 @@ export class StandInGitHub {
     if ((hit = on('/check-runs/(\\d+)'))) { const one = repo.checks.find(c => c.id === Number(hit![1])); if (!one) return no(404, 'Not Found'); if (method === 'PATCH') Object.assign(one, { conclusion: body.conclusion ?? one.conclusion, status: body.status ?? (body.conclusion ? 'completed' : one.status), output: body.output ?? one.output }); return ok(checkOf(one)) }
     if ((hit = on('/commits/([^/]+)/check-runs'))) { const wanted = query.get('check_name'), app = query.get('app_id'); return paged(repo.checks.filter(c => c.head === hit![1] && (!wanted || c.name === wanted) && (!app || c.app === Number(app))).reverse(), checkOf, 'check_runs') }
     if (rest === '/actions/runs') { const head = query.get('head_sha'), event = query.get('event'); return paged(repo.runs.filter(r => (!head || r.head === head) && (!event || r.event === event)), r => this.runOf(repo, r), 'workflow_runs') }
-    if ((hit = on('/actions/workflows/([^/]+)/runs'))) return paged(repo.runs.filter(r => r.path.endsWith(`/${hit![1]}`)), r => this.runOf(repo, r), 'workflow_runs')
+    if ((hit = on('/actions/workflows/([^/]+)/runs'))) { const event = query.get('event'); return paged(repo.runs.filter(r => r.path.endsWith(`/${hit![1]}`) && (!event || r.event === event)), r => this.runOf(repo, r), 'workflow_runs') }
     if ((hit = on('/actions/runs/(\\d+)'))) { const run = repo.runs.find(r => r.id === Number(hit![1])); return run ? ok(this.runOf(repo, run)) : no(404, 'Not Found') }
+    if ((hit = on('/actions/runs/(\\d+)/jobs'))) { const run = repo.runs.find(r => r.id === Number(hit![1])); return run ? paged(run.jobs ?? [], one => one, 'jobs') : no(404, 'Not Found') }
     if ((hit = on('/actions/runs/(\\d+)/artifacts'))) { const run = repo.runs.find(r => r.id === Number(hit![1])); return run ? paged([...run.artifacts], ([file, data]) => ({ id: `${run.id}-${file}`, name: file, size_in_bytes: data.length, expired: false }), 'artifacts') : no(404, 'Not Found') }
     if (rest === '/actions/artifacts') return paged(repo.runs.flatMap(run => [...run.artifacts].map(([file, data]) => ({ run, file, data }))).filter(({ file }) => !query.get('name') || file === query.get('name')), ({ run, file, data }) => ({ id: `${run.id}-${file}`, name: file, size_in_bytes: data.length, expired: false, created_at: run.updated, workflow_run: { id: run.id, head_branch: run.branch } }), 'artifacts')
     if ((hit = on('/actions/artifacts/(\\d+)-(.+)/zip'))) return { status: 302, head: { location: `${this.url.replace('127.0.0.1', 'localhost')}/store/${hit[1]}/${hit[2]}` } }
 
     // Releases, issues, proofs, deployments
     if (rest === '/releases' && method === 'POST') { const made: Release = { id: ++this.count, tag_name: body.tag_name, name: body.name ?? body.tag_name, body: body.body ?? '', draft: body.draft ?? false, prerelease: body.prerelease ?? false, target_commitish: body.target_commitish ?? 'main', published_at: body.draft ? null : now() }; repo.releases.unshift(made); return ok(made, 201) }
-    if (rest === '/releases') return paged(given?.may.contents === 'write' ? repo.releases : repo.releases.filter(r => !r.draft), r => ({ ...r, html_url: `https://github.com/pavedroads/${name}/releases/tag/${r.tag_name}` }))
+    if (rest === '/releases') return paged(given?.may.contents === 'write' ? repo.releases : repo.releases.filter(r => !r.draft), r => ({ ...r, html_url: `https://github.com/pavedroads/${name}/releases/tag/${r.tag_name}`, assets: (r.assets ?? []).map(assetOf) }))
+    if ((hit = on('/releases/assets/(\\d+)'))) { const one = repo.releases.flatMap(r => r.assets ?? []).find(a => a.id === Number(hit![1])); return one ? (ask.headers.accept === 'application/octet-stream' ? { status: 200, body: one.data } : ok(assetOf(one))) : no(404, 'Not Found') }
     if ((hit = on('/releases/(\\d+)'))) {
       const release = repo.releases.find(r => r.id === Number(hit![1]))
       if (!release) return no(404, 'Not Found')
       if (method === 'PATCH') {
         if (release.draft && body.tag_name === undefined) release.tag_name = `untagged-${sha1(String(release.id)).slice(0, 20)}`          // seen at GitHub: a draft that is changed without its tag forgets it
         Object.assign(release, body); if (!release.draft && !release.published_at) { release.published_at = now(); if (!repo.refs.has(`tags/${release.tag_name}`)) repo.refs.set(`tags/${release.tag_name}`, repo.refs.get(`heads/${release.target_commitish}`) ?? release.target_commitish) } }
-      return ok(release)
+      return ok({ ...release, assets: (release.assets ?? []).map(assetOf) })
     }
     if ((hit = on('/issues/(\\d+)/comments'))) {
       const number = Number(hit[1]), issue = repo.issues.find(i => i.number === number)
@@ -353,14 +365,17 @@ export class StandInGitHub {
 
 const bearer = (ask: IncomingMessage) => (ask.headers.authorization ?? '').replace(/^Bearer /, '')
 const commitOf = (c: Commit) => ({ sha: c.sha, commit: { message: c.message, tree: { sha: c.sha }, committer: { date: c.at } }, author: { login: c.by }, parents: c.parents.map(sha => ({ sha })) })
+const assetOf = ({ id, name, data }: { id: number; name: string; data: Buffer }) => ({ id, name, size: data.length, state: 'uploaded', digest: `sha256:${createHash('sha256').update(data).digest('hex')}` })
 const checkOf = (c: Check) => ({ id: c.id, name: c.name, head_sha: c.head, status: c.status, conclusion: c.conclusion, app: { id: c.app }, output: c.output, details_url: c.details_url })
 const issueOf = (i: Issue) => ({ number: i.number, created_at: i.at, closed_at: i.closed, html_url: `https://github.com/pavedroads/${i.repository}/issues/${i.number}`, title: i.title, body: i.body, state: i.state, user: { login: i.by }, labels: i.labels.map(name => ({ name })), assignees: i.assignees.map(login => ({ login })) })
 
 /** Which right a call needs. The merge of a pull request writes contents, as at GitHub. */
-function rights(method: string, rest: string): string | undefined {
+function rights(method: string, rest: string, isPull: (number: number) => boolean): string | undefined {
+  const words = /^\/issues\/(\d+)\/comments$/.exec(rest)
+  if (words && isPull(Number(words[1]))) return 'pull_requests'            // the right for issues is not enough there: 403, seen on 25 December 2026
   if (/^\/pulls\/\d+\/merge$/.test(rest)) return 'contents'
   if (/^\/(check-runs|commits\/[^/]+\/check-runs)/.test(rest)) return 'checks'
-  if (/^\/(contents|git|releases|dispatches|commits|tarball)/.test(rest)) return 'contents'
+  if (/^\/(contents|git|releases|dispatches|commits|tarball|dependabot)/.test(rest)) return 'contents'
   if (rest.startsWith('/pulls')) return 'pull_requests'
   for (const right of ['issues', 'actions', 'attestations', 'deployments']) if (rest.startsWith(`/${right}`)) return right
 }

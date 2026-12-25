@@ -205,15 +205,17 @@ pave app retire fees
 
 ### pave release promote
 
-Put it live, or ask for it. It freezes the image and all that will change in production, then tells the people who may say yes. For engineers and approvers.
+Put it live, or ask for it. It freezes the image and all that will change in production, then tells the people who may say yes. A new version gets more calls only after 200 of them went well. When an app has so few that this takes too long, another approver of your team can let it go on. For engineers and approvers.
 
 ```sh
 pave release promote refunds
+pave release promote refunds --few-calls --reason "A quiet Sunday"
 ```
 
 | | |
 |---|---|
 | `app` | the app. Leave it out in its own folder |
+| `--few-calls` | let the release that waits for calls go on without them |
 
 ### pave release status
 
@@ -258,10 +260,11 @@ pave release rollback refunds v1.1.0 --reason INC-209
 
 ### pave partner request
 
-May our app call them? For engineers and approvers.
+May our app call them? Security agrees first. A partner that nobody of ours calls yet needs two things more: what they do for us, and their addresses. For engineers and approvers.
 
 ```sh
 pave partner request identity-check --app merchant-app --reason "Check a business is real" --sends "name, address, company number"
+pave partner request new-bank --app payouts --reason "A second bank for the day when one is down" --sends "business name, account, amount" --purpose "Pays businesses out" --address staging=test.bank.example --address production=api.bank.example
 ```
 
 | | |
@@ -269,6 +272,8 @@ pave partner request identity-check --app merchant-app --reason "Check a busines
 | `partner` | the company, such as identity-check |
 | `--app APP` | which app will call them. Leave it out in its own folder |
 | `--sends DATA` | what data leaves us, with commas between |
+| `--purpose TEXT` | only for a new partner: what they do for us |
+| `--address PLACE=NAME` | only for a new partner: where we reach them, once for each place |
 
 ### pave exception request
 
@@ -287,7 +292,7 @@ pave exception request SEC-04 --app payouts --reason "The new library breaks our
 
 ### pave access request
 
-May I look inside for an hour? Somebody else has to agree. Every command inside is recorded, and it closes by itself. For whoever is on call too.
+May I look inside for an hour? In production somebody else has to agree. Every word that you type inside is recorded, and it closes by itself. For whoever is on call too.
 
 ```sh
 pave access request refunds --reason "INC-209, stuck refunds"
@@ -297,7 +302,7 @@ pave access request refunds --reason "INC-209, stuck refunds"
 |---|---|
 | `app` | the app. Leave it out in its own folder |
 | `--env PLACE` | Without it: production. One of: development, staging, production |
-| `--minutes MINUTES` | 60 at most |
+| `--minutes MINUTES` | 5 to 60. Without it: 60 |
 
 ### pave approve
 
@@ -425,7 +430,7 @@ pave team open checkout --wiki
 
 ### pave team retire
 
-End it, once it has no apps. For engineers and approvers.
+End it, once it has no apps. **Pave can't do this yet. Until it can, ask Platform.** For engineers and approvers.
 
 ```sh
 pave team retire merchants

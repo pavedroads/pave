@@ -200,3 +200,9 @@ test('What a release holds does not change by accident', () => {
   // When this mark changes, every app gets a new release, all at the same time. Change it only when you want that, and say so in your pull request.
   equal(frozen(refunds()).id, '59b92800ed')
 })
+
+test('No app answers at the address of the emergency key', () => {
+  const api = { type: 'api 3.1.0', openTo: { public: ['see'] }, copies: 1 }
+  throws(() => check({ ...refunds({ components: { api }, resources: {} }), app: 'by-hand' }, shared), /That is the address of the emergency key/)
+  throws(() => check({ ...refunds({ components: { api, by: api }, resources: {} }), app: 'hand' }, shared), /That is the address of the emergency key/)
+})

@@ -1,0 +1,35 @@
+# What OpenRiti's chart (v1.4.0-m.4, templates/backstage/deployment.yaml) gives its portal, with our stand-ins as neighbours.
+PAVE_API_URL=http://api.pavedroads.localhost:7090
+NODE_ENV=production
+LOG_LEVEL=info
+PORT=7007
+NODE_OPTIONS=--max-old-space-size=448 --no-node-snapshot
+BACKSTAGE_BASE_URL=http://portal.pavedroads.localhost:7090
+OPENRITI_API_URL=http://openriti.pavedroads.localhost:7090/api/v1
+OPENRITI_AUTH_METADATA_URL=http://login.pavedroads.localhost:7090/realms/pavedroads/.well-known/openid-configuration
+OPENRITI_AUTH_AUTHORIZATION_URL=http://login.pavedroads.localhost:7090/realms/pavedroads/protocol/openid-connect/auth
+OPENRITI_AUTH_TOKEN_URL=http://login.pavedroads.localhost:7090/realms/pavedroads/protocol/openid-connect/token
+OPENRITI_AUTH_CLIENT_ID=portal
+OPENRITI_AUTH_CLIENT_SECRET=stand-in
+OPENRITI_AUTH_OIDC_SCOPE=openid profile
+OPENRITI_SERVICE_CLIENT_ID=portal-catalog
+OPENRITI_SERVICE_CLIENT_SECRET=stand-in
+OPENRITI_FEATURES_AUTH_ENABLED=true
+OPENRITI_FEATURES_AUTHZ_ENABLED=true
+OPENRITI_FEATURES_AUTH_REDIRECT_FLOW_ENABLED=true
+OPENRITI_FEATURES_OBSERVABILITY_ENABLED=true
+OPENRITI_FEATURES_WORKFLOWS_ENABLED=false
+OPENRITI_FEATURES_COST_INSIGHTS_ENABLED=false
+OPENRITI_FEATURES_SCORECARDS_ENABLED=true
+OPENRITI_FEATURES_DELIVERY_INSIGHTS_ENABLED=true
+OPENRITI_FEATURES_ASSISTANT_ENABLED=false
+OPENRITI_FEATURES_SECRET_MANAGEMENT_ENABLED=false
+OPENRITI_PORTAL_ASSISTANT_URL=http://portal-assistant.invalid
+OPENRITI_CATALOG_SYNC_FREQUENCY=300
+OPENRITI_EVENTS_ENABLED=true
+OPENRITI_OBSERVABILITY_WIRELOGS_STREAM_TIMEOUT_SECONDS=900
+JENKINS_BASE_URL=http://jenkins.invalid
+JENKINS_USERNAME=none
+JENKINS_API_KEY=none
+DATABASE_CLIENT=better-sqlite3
+SQLITE_STORAGE_DIR=/app/.config/backstage

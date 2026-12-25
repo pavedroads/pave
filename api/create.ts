@@ -1,6 +1,7 @@
 // A new app: one line in `org`, a repository, one commit with starter code, and the first version runs.
 import { takenEndings, takenWords, longestName } from '@pavedroads/specs/words'
 import { costOfNew, teamCost } from './costs.ts'
+import { dependabotSteps, withCopy } from './dependabot.ts'
 import { Refused } from './github.ts'
 import { request } from './halt.ts'
 import { late } from './image.ts'
@@ -79,7 +80,7 @@ export function createSteps(pave: Pave): Record<string, Handler> {
     if (await repo.file('app.yaml', top) !== undefined) { job.say('pave', 'first-files', { commit: top }); return { done: { commit: top } } }
     const head = await repo.get(`/git/commits/${top}`)
     if (head.parents.length > 0) throw new End('refused', `There is code in ${app.name} already. Pave writes only into an empty repository`)
-    const start = starter(await pave.ours.main('golden-paths').then(tree => tree.files), app), tree = await repo.post('/git/trees', { base_tree: head.tree.sha, tree: [...start].map(([path, content]) => ({ path, mode: modeOf(path, content), type: 'blob', content })) })
+    const start = await withCopy(pave, app.name, starter(await pave.ours.main('golden-paths').then(tree => tree.files), app)), tree = await repo.post('/git/trees', { base_tree: head.tree.sha, tree: [...start].map(([path, content]) => ({ path, mode: modeOf(path, content), type: 'blob', content })) })
     const commit = await repo.post('/git/commits', { message: `Start ${app.name}\n\n${app.purpose}\n\nRun record: ${job.record}`, tree: tree.sha, parents: [top] })
     await repo.patch('/git/refs/heads/main', { sha: commit.sha, force: false })
     job.say('pave', 'first-files', { commit: commit.sha })
@@ -93,7 +94,7 @@ export function createSteps(pave: Pave): Record<string, Handler> {
     const what = run ? `the first version (${run.record})` : 'the first build'
     return late(job, 60, what, new End('failed', `${name} is there, and its first version did not run within an hour. Look at the build: https://github.com/pavedroads/${name}/actions`))
   }
-  return { 'owner-line': line, repository, 'first-files': files, 'first-version': first }
+  return { 'owner-line': line, repository, 'first-files': files, 'first-version': first, ...dependabotSteps(pave) }
 }
 /** One new line, where the alphabet wants it. Every other line stays as it is. */
 export function withLine(text: string, name: string, value: string): string {
