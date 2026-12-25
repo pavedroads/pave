@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addressOf, isHere } from '../address.ts'
+import { addressOf, github, isHere } from '../address.ts'
 import { appFolder, readApp, type App } from '../app-file.ts'
 import type { Output } from '../commands.ts'
 import { send, Silent } from '../http.ts'
@@ -14,8 +14,8 @@ import { version } from '../version.ts'
 type Finding = { what: string, how: 'well' | 'soon' | 'ill', says: string, do?: string, ours?: true }
 
 export async function doctor(): Promise<Output> {
-  const platform = await thePlatform()
-  const findings = [await theCommand(), theSignIn(), ...theTools(), ...platform]
+  const { found, refs } = await thePlatform()
+  const findings = [theCommand(refs), theSignIn(), ...theTools(), ...found]
   const mark = { well: green('ok  '), soon: yellow('soon'), ill: red('no  ') }
   const ill = findings.filter(f => f.how === 'ill'), yours = ill.filter(f => !f.ours)
   return {
@@ -29,16 +29,19 @@ export async function doctor(): Promise<Output> {
   }
 }
 
-async function theCommand(): Promise<Finding> {
-  const what = 'pave'
-  if (!/^v\d/.test(version)) return { what, how: 'well', says: version }
-  try {
-    const { status, body } = await send('https://api.github.com/repos/pavedroads/pave/releases?per_page=30', { wait: 5_000 })
-    const versions: string[] = status === 200 ? body.filter((r: any) => !r.draft && !r.prerelease).map((r: any) => r.tag_name) : []
-    const behind = versions.indexOf(version)
-    if (behind > 0) return { what, how: 'soon', says: `${version}, ${behind === 1 ? 'one version' : `${behind} versions`} old`, do: `Take ${versions[0]}: https://github.com/pavedroads/pave/releases/latest` }
-  } catch { /* said below, for GitHub itself */ }
-  return { what, how: 'well', says: version }
+/** Every version that has a tag, the newest first. `refs` is what GitHub tells every git. */
+export const versionsIn = (refs: string): string[] => [...new Set([...refs.matchAll(/refs\/tags\/(v\d+\.\d+\.\d+)(?=\s|\^|$)/g)].map(found => found[1]))]
+  .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+
+function theCommand(refs: string | undefined): Finding {
+  const what = 'pave', behind = versionsIn(refs ?? '').indexOf(version)
+  if (behind < 1) return { what, how: 'well', says: version }
+  const [newest] = versionsIn(refs!), file = `${process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux'}-${process.arch}`
+  const from = `https://github.com/pavedroads/pave/releases/latest/download/pave-${file}`
+  return {
+    what, how: 'soon', says: `${version} is ${behind === 1 ? 'one version' : `${behind} versions`} old`,
+    do: `Take ${newest}:\n  ${process.platform === 'win32' ? `Invoke-WebRequest ${from}.exe -OutFile pave.exe` : `curl -fsSL ${from}.gz | gunzip > pave && chmod +x pave && mv pave ${process.execPath}`}`,
+  }
 }
 
 function theSignIn(): Finding {
@@ -78,27 +81,27 @@ function theTools(): Finding[] {
   return found
 }
 
-async function answers(what: string, address: string): Promise<{ finding: Finding, body?: any, closed?: boolean }> {
+async function answers(what: string, address: string): Promise<{ finding: Finding, body?: any, text?: string, closed?: boolean }> {
   try {
-    const { status, body } = await send(address, { wait: 8_000 })
-    return status === 200 ? { finding: { what, how: 'well', says: 'answers' }, body } : { finding: { what, how: 'ill', says: `answers with ${status}`, do: `${what} has a problem. It is not you.`, ours: true } }
+    const { status, body, text } = await send(address, { wait: 8_000 })
+    return status === 200 ? { finding: { what, how: 'well', says: 'answers' }, body, text } : { finding: { what, how: 'ill', says: `answers with ${status}`, do: `${what} does not answer. It is not you.`, ours: true } }
   } catch (error) {
     return { finding: { what, how: 'ill', says: 'does not answer', do: `${what} does not answer. It is not you.`, ours: true }, closed: error instanceof Silent && error.closed }
   }
 }
 
-async function thePlatform(): Promise<Finding[]> {
-  const [signIn, pave, github] = await Promise.all([
-    answers('Sign-in', `${addressOf('login')}/realms/pavedroads/.well-known/openid-configuration`), answers('Pave', `${addressOf('api')}/v1/heartbeat`), answers('GitHub', 'https://api.github.com/zen'),
+async function thePlatform(): Promise<{ found: Finding[], refs?: string }> {
+  const [signIn, pave, git] = await Promise.all([
+    answers('Sign-in', `${addressOf('login')}/realms/pavedroads/.well-known/openid-configuration`), answers('Pave', `${addressOf('api')}/v1/heartbeat`), answers('GitHub', `${github}/pave/info/refs?service=git-upload-pack`),
   ])
   if (pave.closed && isHere) {
     const port = new URL(addressOf('api')).port
-    return [{
+    return { refs: git.text, found: [{
       what: 'the way', how: 'ill', says: `nothing answers at ${addressOf('api')}`,
       do: `The platform is reached through SSH. Open the way in another terminal, and leave it open:\n  ssh -N -L ${port}:127.0.0.1:${port} <the machine of the platform>\nWhich machine, and may you? Your team lead knows.`,
-    }, github.finding]
+    }, git.finding] }
   }
-  return [signIn.finding, pave.finding, ...heartbeat(pave.body), github.finding]
+  return { refs: git.text, found: [signIn.finding, pave.finding, ...heartbeat(pave.body), git.finding] }
 }
 
 /** Each part of Pave says when it last did its work. Older than five minutes means that it stands still. */

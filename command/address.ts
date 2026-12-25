@@ -10,5 +10,6 @@ export const appAddress = (app: string, environment: string) => addressOf(`${app
 export const issuer = `${addressOf('login')}/realms/pavedroads`
 /** Is all of this on our own computer, behind a way that somebody has to open first? */
 export const isHere = scheme === 'http'
-export const github = 'https://github.com/pavedroads'
+/** Where our repositories are. PAVE_GITHUB names another place, for the tests. */
+export const github = process.env.PAVE_GITHUB || 'https://github.com/pavedroads'
 export const site = 'https://pavedroads.dev'

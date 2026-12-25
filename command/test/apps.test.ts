@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { platform } from './help.ts'
@@ -22,10 +21,7 @@ resources:
 
 test('refunds starts', async t => {
   const { it, pave, folder } = await platform(t)
-  // The new repository, as GitHub would give it.
-  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Leila', '-c', 'user.email=leila@example.com', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main', ...args], { cwd: folder, stdio: 'pipe' })
-  git('init', '--quiet', '.github/meals.git')
-  git('-C', '.github/meals.git', 'commit', '--quiet', '--allow-empty', '-m', 'Begin meals')
+  it.starter = () => [['app.yaml', 'name: meals\n']]
   await pave('login')
   const ran = await pave('app create meals --type api --purpose "Lunch for all" --tier standard --data internal --wait')
   assert.equal(ran.exit, 0, ran.err)
@@ -36,8 +32,8 @@ Running in development after 7 min 46 s
 http://meals.development.${it.address}
 
 Next: cd meals && pave app check
-Its page: pave app open meals. The way to customers: github.com/pavedroads/meals, then pave release promote meals`)
-  assert.ok(existsSync(join(folder, 'meals', '.git')))
+Its page: pave app open meals. When customers may have it: pave release promote meals`)
+  assert.equal(readFileSync(join(folder, 'meals', 'app.yaml'), 'utf8'), 'name: meals\n')
   assert.deepEqual(it.asked.find(a => a.path === '/v1/apps')!.body, { name: 'meals', type: 'api', team: 'checkout', purpose: 'Lunch for all', tier: 'standard', data: 'internal' })
 })
 

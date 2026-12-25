@@ -76,7 +76,7 @@ export async function create(input: Input): Promise<Output> {
     lines: [
       `Running in development after ${took((ended ? Date.parse(ended.at) : start) - asked)}`, bold(address), '',
       `Next: ${copied ? `cd ${name} && ` : ''}pave app check`,
-      dim(`Its page: pave app open ${name}. The way to customers: ${github.replace('https://', '')}/${name}, then pave release promote ${name}`),
+      dim(`Its page: pave app open ${name}. When customers may have it: pave release promote ${name}`),
     ],
   }
 }
