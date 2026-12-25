@@ -1,0 +1,45 @@
+# Spec Delta
+
+## Purpose
+How a version reaches every customer, and comes back.
+
+## ADDED Requirements
+
+### Requirement: A merged change reaches staging by itself
+Pave SHALL start each image built from `main` in development and, once it is healthy and answers, in staging. Then it asks Porthos to look. In both a job runs twice: the second run must change nothing.
+
+#### Scenario: Ready before anybody asks
+- **WHEN** Leila's change had 30 healthy minutes in staging, and Porthos says ready
+- **THEN** the status says "v1.1.0 can go to production"
+
+### Requirement: A promote checks, freezes and asks
+`pave release promote` SHALL take the draft whose image runs in staging, and refuse (exit 6) without 30 healthy minutes there and `ready`, unless two people signed (`porthos/ready`), or when it calls an app or a partner not open to it in production. Pave writes the ask's number into that draft, which freezes version, image and values, and asks for the yes with a request (`deployments/change-by-request`). After a no the number comes out, and the draft goes on. The next release waits for this one.
+
+#### Scenario: Leila asks
+- **WHEN** Leila types `pave release promote refunds`
+- **THEN** they see "copies 2 to 3, REFUND_WINDOW_DAYS 90 to 120, read by Sofia, error budget 82% left", and Sofia and Yuki are asked
+
+### Requirement: The tag stands on what was agreed
+After the yes Pave SHALL publish the version (`specs/release`), a tool's once it is built (`workflows/tool-release`). The tag SHALL stand on the commit that was agreed to and built, whatever the draft says.
+
+#### Scenario: Something moves after the question
+- **WHEN** Owen merges a `minor` while Sofia reads R-1077, and a thief points the draft to a branch
+- **THEN** v1.1.0 is still what Sofia saw, and Owen's change waits for v1.2.0
+
+### Requirement: Calls move in three steps, and back by themselves
+Once its copies are ready, Pave SHALL send a version 10%, 50%, then all calls, each step after 10 minutes and 200 calls. With fewer calls it waits, `pave release status` says why, and after a day an approver is asked. If it does worse than the old version, or no figures come for 5 minutes, every call SHALL go back within 5 minutes. After 30 more healthy minutes it is Latest. A worker runs one new copy beside the old ones for 10 healthy minutes, and a first release stays closed as long.
+
+#### Scenario: Worse than the old one
+- **WHEN** at 10% the new version fails 6 of 150 calls, the old one 2 of 1,350
+- **THEN** the old one gets every call back
+
+#### Scenario: The figures stop
+- **WHEN** no figures come for 5 minutes, and v1.1.0 has 50%
+- **THEN** v1.0.0 gets every call, and v1.1.0 begins at 10% once there are figures
+
+### Requirement: One person goes back, alone, at once
+`pave release rollback` SHALL let one engineer or approver of the team, or whoever is on call, bring back one of the last two healthy versions. The calls move first, so it needs neither GitHub nor the approval machine. Only image, calls, uses, settings, secrets and schedule go back. The database stays, so a version must work with the tables of the next one. The older version is Latest again, and the page of the newer one says when and why.
+
+#### Scenario: 03:12
+- **WHEN** refunds v1.2.0 fails 4 in 100 calls, and Chloe, on call, types `pave release rollback refunds --reason INC-209`
+- **THEN** within 5 minutes every call is with v1.1.0 (R-1093)

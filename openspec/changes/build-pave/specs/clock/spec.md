@@ -1,0 +1,49 @@
+# Spec Delta
+
+## Purpose
+Everything timed on Paved Roads starts from Pave, because GitHub's own timer can come hours late or not at all. Pave also makes sure that each run ended well, and tells people when it did not.
+
+## ADDED Requirements
+
+### Requirement: Timed runs start on time
+Pave SHALL keep one list of all timed runs, and start each within a minute of its time. Every hour: the two checks in `org`. Every night: the paths, the handbook and its examples, the records, the copy of repositories and boards (`org/boards`). Every day: Porthos, the rules (`guardrails/rules`), on working days our own base. Every week: the tests of agents. Every month: `upkeep`, the ends of our bases, and each copy of data brought back (`clusters/three-clusters`).
+
+#### Scenario: The hourly check in org
+- **WHEN** it is 14:00
+- **THEN** the check in `org` runs before 14:01, on `main`, and its run says that Pave started it
+
+### Requirement: A run without a good end is told
+Pave SHALL ask how each of these runs ended. After two hours without a good end, Platform hears of it, in working hours. The check on the approval machine asks GitHub by itself, so a break-in at Pave can't hide the silence.
+
+#### Scenario: Porthos hangs
+- **GIVEN** the daily look of Porthos started at 06:00 and hung
+- **WHEN** nobody has seen a good end by 08:00
+- **THEN** at nine Tom finds one message with a link to the run, not one for each hour
+
+### Requirement: GitHub's timer is the second way in
+Every timed workflow SHALL also have GitHub's own timer, and Pave SHALL not start a run that the timer already began for the same time.
+
+#### Scenario: Pave was down at 14:00
+- **WHEN** GitHub's timer started the check of 14:00 at 14:37, while Pave was down
+- **THEN** Pave sees that run when it is back at 14:50, and starts the next one at 15:00
+
+### Requirement: After a break Pave catches up once
+After it was down, Pave SHALL start each missed run once, however many times it was missed, unless GitHub's timer already did.
+
+#### Scenario: A night without Pave
+- **WHEN** Pave was down from 22:00 to 06:00
+- **THEN** at 06:00 it starts the hourly checks once, not eight times, and the paths once
+
+### Requirement: A practice app nobody uses goes
+Pave SHALL retire a practice app that nobody changed or called for 7 days, and tell whoever made it. The one of the nightly run stays (`golden-paths/paths`).
+
+#### Scenario: Owen forgot one
+- **WHEN** nobody has changed or called `practice-owen` for 7 days
+- **THEN** it runs nowhere any more, its repository is closed, and Owen can read why
+
+### Requirement: What ends is asked about before it ends
+Pave SHALL look every day at each end that is written down, and act in time: 90 days before for a base (`images/end-of-life`), 60 for a partner (`guardrails/partners`), 30 for what Platform's calendar names (`org/wikis`), 14 for an agent (`agents/identity-and-limits`), 7 for an exception (`guardrails/exceptions`). Every six months it asks each lead whether the team file is still right (`org/strong-accounts`). A new copy of a base starts Dependabot in each app that stands on it (`images/copies`).
+
+#### Scenario: The end of java-25
+- **WHEN** the end of java-25 is 90 days away
+- **THEN** refunds has a pull request to the next base, and Checkout hears that nothing new ships on java-25 after it ends
