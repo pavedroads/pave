@@ -33,6 +33,8 @@ export class StandInGitHub {
   mood: 'well' | 'off' | 'broken' | 'limit' = 'well'
   /** Does the work and then loses the answer, once: the worst moment for whoever asks. */
   loses: { method: string; path: RegExp } | undefined
+  /** Says no to these calls, as GitHub does when somebody took a right away. */
+  refuses: { method: string; path: RegExp } | undefined
   /** Called after a change was done and before the answer goes out. `true`: the answer is lost, as when whoever asked was killed. */
   changed: ((method: string, path: string, body: string) => boolean) | undefined
   /** Which check has to be green before a pull request into `main` can be merged, and which App has to have set it. */
@@ -116,7 +118,7 @@ export class StandInGitHub {
       for await (const piece of ask) text += piece
       const url = new URL(ask.url!, 'http://x'), path = decodeURIComponent(url.pathname)
       if (this.mood === 'off') return ask.socket.destroy()
-      const said = this.mood === 'broken' ? { status: 502, body: { message: 'Bad gateway' } } : this.mood === 'limit' ? { status: 403, body: { message: 'API rate limit exceeded' }, head: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 60) } } : this.answer(ask, path, url.searchParams, text ? JSON.parse(text) : {})
+      const said = this.refuses?.method === ask.method && this.refuses?.path.test(path) ? { status: 403, body: { message: 'Resource not accessible by integration' } } : this.mood === 'broken' ? { status: 502, body: { message: 'Bad gateway' } } : this.mood === 'limit' ? { status: 403, body: { message: 'API rate limit exceeded' }, head: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 60) } } : this.answer(ask, path, url.searchParams, text ? JSON.parse(text) : {})
       const { status, body, head = {} } = said as { status: number; body?: unknown; head?: Record<string, string> }
       this.asked.push({ method: ask.method!, path: ask.url!, status, app: this.tokens.get(bearer(ask))?.app.slug })
       const lost = this.loses
@@ -161,7 +163,7 @@ export class StandInGitHub {
     if (!repo || (given && given.repository !== name)) return no(404, 'Not Found')
     const method = ask.method!, may = (right: string, level = method === 'GET' ? 'read' : 'write') => method === 'GET' || given?.may[right] === 'write' || (level === 'read' && given?.may[right] === 'read')
     const by = given ? `${given.app.slug}[bot]` : 'nobody', shut = no(403, 'Resource not accessible by integration')
-    const rule = rights(method, rest)
+    const rule = rights(method, rest, number => repo.pulls.some(pull => pull.number === number))
     if (rule && !may(rule)) return shut
     if (method === 'GET' && rule && ['actions', 'attestations', 'checks', 'deployments'].includes(rule) && given && !given.may[rule]) return shut
     const page = <T>(list: T[]) => {
@@ -363,7 +365,9 @@ const checkOf = (c: Check) => ({ id: c.id, name: c.name, head_sha: c.head, statu
 const issueOf = (i: Issue) => ({ number: i.number, created_at: i.at, closed_at: i.closed, html_url: `https://github.com/pavedroads/${i.repository}/issues/${i.number}`, title: i.title, body: i.body, state: i.state, user: { login: i.by }, labels: i.labels.map(name => ({ name })), assignees: i.assignees.map(login => ({ login })) })
 
 /** Which right a call needs. The merge of a pull request writes contents, as at GitHub. */
-function rights(method: string, rest: string): string | undefined {
+function rights(method: string, rest: string, isPull: (number: number) => boolean): string | undefined {
+  const words = /^\/issues\/(\d+)\/comments$/.exec(rest)
+  if (words && isPull(Number(words[1]))) return 'pull_requests'            // the right for issues is not enough there: 403, seen on 25 December 2026
   if (/^\/pulls\/\d+\/merge$/.test(rest)) return 'contents'
   if (/^\/(check-runs|commits\/[^/]+\/check-runs)/.test(rest)) return 'checks'
   if (/^\/(contents|git|releases|dispatches|commits|tarball|dependabot)/.test(rest)) return 'contents'
