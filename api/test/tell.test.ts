@@ -74,8 +74,12 @@ test('v1.1.0 does worse and goes back by itself: the team reads what was measure
   await s.answer(record, 'yes', 'sofia-marques'); await s.under()
   w.kube.state('refunds', 'production', { step: 'back', share: 0, held: true }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
   await w.until('they hear it', async () => (await s.told(record))[0])
+  const { body: { next, versions } } = await w.call(s.program, 'leila-haddad', 'GET', '/v1/apps/refunds/releases')
+  assert.deepEqual([next.says, versions.map((one: any) => `${one.version} ${one.share}`)], ['v1.1.0 went back, because api failed 6 of 150 calls. Git gets v1.0.0 again now', ['v1.1.0 0', 'v1.0.0 100']], '`pave release status` says why, and not only what Git waits for')
   assert.match(s.said('Release refunds v1.1.0 to production')[0]!, /^\*\*refunds went back to v1\.0\.0, by itself\*\*\n\n- What: every call goes to v1\.0\.0 again, since \d\d:\d\d\. v1\.1\.0 gets none\n- Why: api failed 6 of 150 calls\n/)
   await s.ends(record, 'gone-back')
+  const after = (await w.call(s.program, 'leila-haddad', 'GET', '/v1/apps/refunds/releases')).body
+  assert.deepEqual([after.next, after.versions[0].back.by, after.versions[0].back.record], [undefined, 'Pave', record], 'and afterwards the command names this record')
   assert.equal((await s.told(record)).length, 1, 'once')
   assert.equal(s.said('Release refunds v1.1.0 to production').length, 1)
 })

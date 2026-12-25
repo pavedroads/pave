@@ -175,6 +175,12 @@ async function asksForYes(pave: Pave, record: string, entries: Entry[]): Promise
 /** What the release controller says is a sentence already. Everything else is a thing to wait for. */
 const sentence = (waits?: { step: string; for: string; failing?: true }): string => (waits?.step === 'calls' && !waits.failing && waits.for !== 'OpenRiti' ? waits.for : `Waits for ${waits?.for || 'Pave'}`)
 
+/** The calls went back, and the ask is still open until Git names the old version again. Why it happened comes first, and not only the check that Git waits for. */
+function wentBack({ state, says }: Stand, version: string): string | undefined {
+  const [, why, which] = /^every call goes back to \S+, because (.+) \((v[\d.]+)\)$/.exec(says?.text ?? '') ?? []
+  return state?.held && state.main && which === version ? `${version} went back, because ${why}. Git gets ${state.main.version} again now` : undefined
+}
+
 /** "v1.1.0 gets 10 of 100 calls since 05:53. It failed 0 of 46 calls, and v1.0.0 0 of 404. 50 of 100 from 06:03 on at the earliest, if it does no worse than v1.0.0". Both are counted by the question with which the release controller judges them. */
 async function howItGoes(pave: Pave, { state, wish }: Stand, said: string): Promise<string> {
   if (!state?.main || !state.next || !['ten', 'fifty', 'all'].includes(state.step)) return said
@@ -212,14 +218,14 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
     if (!tool && staging?.image !== next?.image) return 'On its way to staging, by itself'
     if (!tool) {
       // Whoever does not know the next command by heart would wait for something that never comes.
-      const healthy = Math.floor(healthyFor(await pave.maps.read(app, 'staging'), next!.image!)), long = healthy < 120 ? `${healthy} minutes` : `${Math.floor(healthy / 60)} hours`
+      const healthy = Math.floor(healthyFor(await pave.maps.read(app, 'staging'), next!.image!)), long = healthy < 120 ? `${healthy} minute${healthy === 1 ? '' : 's'}` : `${Math.floor(healthy / 60)} hours`
       return healthy === 0 ? 'Runs in staging' : healthy < 30 ? `Healthy in staging for ${long}. It can go live from ${clock(Date.now() + (30 - healthy) * 60_000)} on` : `Healthy in staging for ${long}. Put it live: pave release promote ${app}`
     }
     const tried = told.find(({ entries }) => entries[0]!.data.version === version && entries[0]!.data.commit === commit)
     return tried ? `${tried.entries.at(-1)!.data.text ?? tried.row.state} (${tried.row.record})` : 'Nobody has asked for it yet'
   }
   return { body: { asOf: now(), versions: out.map(show), ...(version ? { next: {
-    version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, commit), says: !asked ? await waits() : stand && step?.step === 'calls' && !step.failing && stand.state?.next?.version === version ? await howItGoes(pave, stand, sentence(step)) : sentence(step),
+    version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, commit), says: !asked ? await waits() : stand && wentBack(stand, version) || (stand && step?.step === 'calls' && !step.failing && stand.state?.next?.version === version ? await howItGoes(pave, stand, sentence(step)) : sentence(step)),
     ...(asked ? { record: asked.row.record, ...(await asksForYes(pave, asked.row.record, asked.entries) ? { yes: pave.yesPage(asked.row.record) } : {}) } : {}), team,
   } } : {}) } }
 }

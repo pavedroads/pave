@@ -5,10 +5,10 @@ import type { Input, Output } from '../commands.ts'
 import { follow } from '../follow.ts'
 import { get, type Accepted } from '../pave.ts'
 import { need } from '../questions.ts'
-import { bold, columns, day, dim, list as listed, title } from '../say.ts'
+import { bold, columns, day, dim, list as listed, moment, title } from '../say.ts'
 import { asked } from './app.ts'
 
-type Version = { version: string, word: string, what: string, wrote: string, read?: string, asked: string, agreed?: string, live: string, share: number, record?: string, back?: { at: string, by: string, incident?: string } }
+type Version = { version: string, word: string, what: string, wrote: string, read?: string, asked: string, agreed?: string, live: string, share: number, record?: string, back?: { at: string, by: string, incident?: string, record?: string } }
 type Releases = { next?: { version: string, says: string, record?: string, yes?: string, changes?: { what: string, wrote: string }[] }, versions: Version[] }
 
 /** "You and Ravi are asked." An approver who asks may say yes to it too. */
@@ -39,6 +39,9 @@ function having(app: string, versions: Version[], told = ''): string[] {
   return some.filter(v => !['gets', 'has'].some(word => told.startsWith(`${v.version} ${word} `))).map(v => `${v.version} ${v.share === 100 ? 'has every call' : `gets ${v.share} of 100 calls`}${v.word === 'Latest' && v.share === 100 ? `, since ${day(v.live)}` : ''}`)
 }
 
+/** The newest version was taken back, and none came after it. When, by whom, and where the reason stands: that is what whoever asks now wants to know. */
+const tookBack = ([newest]: Version[]): string[] => (newest?.back?.record ? [`${newest.version} went back at ${moment(newest.back.at)}, by ${newest.back.by}. Why: pave why ${newest.back.record}`] : [])
+
 export async function status(input: Input): Promise<Output> {
   const app = appName(input.args.app, 'pave release status refunds')
   let said = await get<Releases>(`/v1/apps/${app}/releases`)
@@ -51,6 +54,8 @@ export async function status(input: Input): Promise<Output> {
     body: said,
     lines: [
       ...(tool ? [now ? `${now.version} is the newest version, since ${day(now.live)}` : `${app} has no version yet. A person makes the first one by hand.`] : having(app, said.versions, next?.says)),
+      // While its own ask is still open, the next line says why already.
+      ...(next?.version === said.versions[0]?.version ? [] : tookBack(said.versions)),
       ...(next ? [next.says.startsWith(next.version) ? next.says : `${next.version}: ${next.says}`] : []),
       ...(tool && now && next && !next.record ? [`Ask for it: pave release promote ${app}`] : []),
       ...(next && /waits for calls|fewer than \d+ calls/.test(next.says) ? [`Too few call it? Another approver of your team can let it go on: pave release promote ${app} --few-calls`] : []),

@@ -376,6 +376,8 @@ test('Whoever looks at the next version reads when it may go live, and how', asy
   w.kube.healthy('refunds', 'staging', 12)
   const [, hour, minute] = /^Healthy in staging for 12 minutes\. It can go live from (\d\d):(\d\d) on$/.exec(await says()) ?? [], from = new Date(Date.now() + 18 * 60_000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
   assert.equal(`${hour}:${minute}`, from)
+  w.kube.healthy('refunds', 'staging', 1)
+  assert.match(await says(), /^Healthy in staging for 1 minute\. It can go live from \d\d:\d\d on$/)
   w.kube.healthy('refunds', 'staging', 200)
   assert.equal(await says(), 'Healthy in staging for 3 hours. Put it live: pave release promote refunds')
 })
