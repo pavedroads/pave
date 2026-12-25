@@ -10,7 +10,7 @@ import type { Caller } from './who-asks.ts'
 
 export type Call = { pave: Pave; org: Org; who: Somebody; signedInAt: number; body: any; plan: boolean; key: string; request: string; query: URLSearchParams; params: string[] }
 export type Answer = { status?: number; body: unknown }
-export type Route = [method: string, path: RegExp, who: 'person' | 'guest' | 'approval' | 'letterbox', handle: (call: Call, caller: Caller) => Promise<Answer>]
+export type Route = [method: string, path: RegExp, who: 'person' | 'guest' | 'approval' | 'letterbox' | 'program', handle: (call: Call, caller: Caller) => Promise<Answer>]
 type WhoAsks = (authorization: string | undefined, call: { method: string; path: string; body: Uint8Array | string }) => Promise<Caller>
 
 const MOST = 200_000
@@ -53,7 +53,7 @@ async function one(pave: Pave, routes: Route[], ask: IncomingMessage, url: URL, 
   const key = String(ask.headers['idempotency-key'] ?? ''), plan = url.searchParams.get('plan') === 'yes'
   if (method === 'POST' && kind === 'person' && !plan && !/^[\w.:-]{8,100}$/.test(key)) throw new No(400, 'Each ask needs a key of its own in the header Idempotency-Key', '/no/not-a-word/')
   const org = await pave.org(), call = { pave, org, signedInAt: 0, body, plan, key, request: digestOf({ method, path: url.pathname, body }), query: url.searchParams, params }
-  if (kind === 'approval' || kind === 'letterbox') {
+  if (kind === 'approval' || kind === 'letterbox' || kind === 'program') {
     if (caller.kind !== (kind === 'approval' ? 'approval' : 'program')) throw new No(403, 'This address is for one of our programs', '/no/not-your-role/')
     return handle({ ...call, who: { name: 'pave-approval', teams: [], onCall: false, security: false, platform: false } }, caller)
   }

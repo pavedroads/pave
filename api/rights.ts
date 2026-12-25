@@ -68,5 +68,8 @@ export const worksFor = (who: Somebody, team: string | undefined): boolean =>
 
 /** Who can say yes for a team, for the sentence "Sofia and Yuki are asked". */
 export const approversOf = (org: Org, team: string): string[] => Object.entries(org.teams.get(team)?.members ?? {}).filter(([name, { role }]) => (role === 'approver' || role === team) && !org.people.get(name)?.away).map(([name]) => name)
+/** The repositories of the platform. Every other one is an app, or belongs to a team. */
+const OURS = ['.github', 'agents', 'clusters', 'deployments', 'golden-paths', 'guardrails', 'handbook', 'images', 'org', 'pave', 'porthos', 'porthos-results', 'specs', 'workflows']
+export const isApp = (repository: string): boolean => !OURS.includes(repository) && !repository.startsWith('team-')
 /** Sofia, Yuki and Owen */
 export const list = (words: string[], last = 'and'): string => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${last} ${words.at(-1)}`)

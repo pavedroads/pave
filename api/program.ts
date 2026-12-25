@@ -36,7 +36,7 @@ import { whereItRuns } from './where.ts'
 import { takeVersion, toolSteps } from './tools.ts'
 import { userSteps } from './tool-users.ts'
 import { whoAsks, type Settings as SignIn } from './who-asks.ts'
-import { agentRoutes, agentSteps } from './agents.ts'
+import { agentRoutes, agentSteps, wakeAgents } from './agents-join.ts'
 
 export type Parts = {
   settings: Settings; database: string; github: { app: number; url?: string; sign: Sign }; maps: Maps; registry: Registry; proofs: Checker; signIn: SignIn; port: number
@@ -89,7 +89,7 @@ export async function start(parts: Parts): Promise<Program> {
     pave.log({ level: 'info', text: 'works on steps' })
     const bucket = parts.outside && new Bucket(parts.outside)
     await Promise.all([
-      loop('steps', 2, async () => { await lock.alive(); await pave.steps.look() }),
+      loop('steps', 2, async () => { await lock.alive(); await pave.steps.look() }), loop('agents', 60, () => wakeAgents(pave)),
       loop('where', 5, whereItRuns(pave, pace)),
       loop('github', 5, () => news.look()),
       loop('releases', 5, async () => afterTheKey(pave, await pave.maps.all())),

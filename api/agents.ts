@@ -12,6 +12,7 @@ import { OtherAsk, type Inside, type Sql } from './records.ts'
 import { called, list, somebody, type Org, type Somebody } from './rights.ts'
 import { path, type Answer, type Call, type Route } from './server.ts'
 import { End, type Handler } from './steps.ts'
+import { works } from './tasks.ts'
 
 /** One agent as `main` of `agents` has it. */
 export type Agent = { card: Card; tests: Tests[]; digest?: string }
@@ -124,6 +125,7 @@ function whoIsMissing(name: string, all: Map<string, Agent>, { by, reason, at }:
 
 /** One line about a record of an agent, for lists. */
 export function agentSays(ask: string, who: string, { agent = '' }: { agent?: string }): string {
+  if (ask === 'agent-task') return `A task for ${agent}`
   return ask === 'agent-pause' ? `${who} stopped ${it(agent)}` : `${who} asks that ${it(agent)} goes on. Agree with: pave agent resume ${agent}`
 }
 
@@ -139,9 +141,10 @@ export async function agentsWait({ pave, org, who }: Pick<Call, 'pave' | 'org' |
   })
 }
 
-export function agentSteps(pave: Pave): Record<string, Handler> {
+export function switchSteps(pave: Pave): Record<string, Handler> {
   return {
-    'agent-rests': async () => ({ done: {} }),
+    /** The switch counts already. This only waits until no task is in the middle of something, so the record can say that it stands still. */
+    'agent-rests': async ({ input }) => (await works(pave, input.agent) ? { wait: 2, for: input.agent === 'all' ? 'the end of their steps' : 'the end of its step' } : { done: {} }),
     'agent-again': async job => {
       const no = await halted(pave, job.record), { agent, stop } = job.input as { agent: string; stop: string }, entries = await pave.records.entries(job.record)
       if (no) throw no
@@ -162,6 +165,6 @@ export function agentSteps(pave: Pave): Record<string, Handler> {
   }
 }
 
-export const agentRoutes: Route[] = [
+export const switchRoutes: Route[] = [
   ['GET', path('/v1/agents'), 'person', agents], ['POST', path('/v1/agents/{agent}/pause'), 'person', once(stop)], ['POST', path('/v1/agents/{agent}/resume'), 'person', call => goOn(call)],
 ]
