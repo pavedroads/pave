@@ -67,12 +67,12 @@ test('The first page says what waits for this person, and leads to their apps', 
   const page = await as('Marta Nowak')
   await page.open(site)
   const text = inOneLine(await page.sees('Apps of the others'))
-  has(text, 'Marta Nowak', 'approver in settlement', 'Chloe Dubois asks to give payouts v1.4.0 to every customer, since 13 September 2027 16:20')
+  has(text, 'Marta Nowak', 'approver in Settlement', 'Chloe Dubois asks to give payouts v1.4.0 to every customer, since 16:20 on 13 September 2027')
   assert.match(text, /Apps of your team.*ledger.*payouts.*Apps of the others.*refunds/)
   assert.equal(await page.run(`[...document.querySelectorAll('a')].find(a => a.innerText.trim() === 'Look, and say yes or no').href`), `http://approve.pavedroads.localhost:${port}/requests/R-1090`)
   await page.picture('/pictures/morning-marta-home.png')
   await (await as('Leila Haddad')).open(site)
-  has(await (await as('Leila Haddad')).sees('Nothing waits for you'), 'engineer in checkout')
+  has(await (await as('Leila Haddad')).sees('Nothing waits for you'), 'engineer in Checkout')
 })
 
 test('The catalogue opens and lists the apps', async () => {
@@ -97,6 +97,9 @@ test('An app has a page from its first minute, before it runs anywhere', async (
   await page.open(`${site}/apps/refunds/why`)
   await page.sees('Run records')
   assert.equal(await page.run('location.pathname'), `${refunds}/why`)
+  // Nobody asked for this one, so the page promises nothing about it.
+  await page.open(`${site}/apps/nobody`)
+  assert.doesNotMatch(inOneLine(await page.sees('There is no app called nobody')), /runs nowhere yet/)
   await moment('morning')
 })
 
@@ -109,6 +112,30 @@ test('A run record is found by its number', async () => {
   await page.click('Open')
   await page.sees('What happened')
   assert.equal(await page.run('location.pathname'), '/records/R-1090')
+})
+
+test('Without a mouse: past the menu with the first key, and the focus is always seen', async () => {
+  const page = await as('Leila Haddad')
+  await page.open(site)
+  await page.sees('Apps of the others')
+  const focus = () => page.run(`(e => [(e.getAttribute('aria-label') || e.innerText || e.tagName).trim(), getComputedStyle(e).outlineStyle, Math.round(e.getBoundingClientRect().top) >= 0].join(' | '))(document.activeElement)`)
+  await page.key('Tab')
+  assert.equal(await focus(), 'Go to the page | solid | true')
+  await page.key('Enter')
+  await page.key('Tab')
+  const first = String(await focus())
+  assert.match(first, /solid \| true$/)
+  assert.doesNotMatch(first, /home|Search|Catalog/i, 'the menu was not passed')
+  await page.open(site)
+  await page.sees('Apps of the others')
+  for (let n = 0; n < 12; n++) { await page.key('Tab'); assert.match(String(await focus()), /solid \| true$/) }
+})
+
+test('The map gives every way its two boxes, also when nobody knows the app', async () => {
+  await moment('first-minutes')
+  const text = await look('Leila Haddad', '/map', 'The same as a list')
+  has(text, 'practice-caller', 'practice-app', 'no owner', 'Runs, but nobody asked for it with pave')
+  await moment('morning')
 })
 
 test('Owen looks at refunds', async () => {

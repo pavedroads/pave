@@ -5,6 +5,7 @@ import type { NavContentComponentProps } from '@backstage/plugin-app-react'
 import { SidebarSearchModal } from '@backstage/plugin-search'
 import { Settings } from '@backstage/plugin-user-settings'
 import Typography from '@material-ui/core/Typography'
+import { makeStyles } from '@material-ui/core/styles'
 import MapIcon from '@material-ui/icons/AccountTree'
 import CreateIcon from '@material-ui/icons/AddCircleOutline'
 import OutIcon from '@material-ui/icons/ExitToApp'
@@ -16,6 +17,26 @@ import SettingsIcon from '@material-ui/icons/Settings'
 
 const theirs = ['page:home', 'page:catalog', 'page:platform-engineer-core/platform-overview']
 
+// For whoever uses the keyboard. The menu is on each page, so its rule counts for each page, also for OpenRiti's own.
+const useStyles = makeStyles(theme => ({
+  '@global': { '*:focus-visible': { outline: `2px solid ${theme.palette.primary.main} !important`, outlineOffset: '2px !important' } },
+  past: {
+    position: 'fixed', top: 8, left: 8, zIndex: theme.zIndex.tooltip, padding: '8px 16px', transform: 'translateY(-200%)',
+    background: theme.palette.background.paper, color: theme.palette.text.primary, border: 0, borderRadius: 8, font: 'inherit', cursor: 'pointer',
+    '&:focus': { transform: 'none' },
+  },
+}))
+
+/** The first stop of the Tab key: past the ten words of the menu, straight to the page. */
+function PastTheMenu() {
+  const go = () => {
+    const page = document.querySelector<HTMLElement>('article') ?? document.querySelector<HTMLElement>('main')
+    page?.setAttribute('tabindex', '-1')
+    page?.focus()
+  }
+  return <button type="button" className={useStyles().past} onClick={go}>Go to the page</button>
+}
+
 export function SideMenu({ navItems }: NavContentComponentProps) {
   const identity = useApi(identityApiRef)
   const [home, catalog, platform] = theirs.map(id => navItems.take(id))
@@ -26,6 +47,7 @@ export function SideMenu({ navItems }: NavContentComponentProps) {
   }
   return (
     <Sidebar>
+      <PastTheMenu />
       <Logo />
       <SidebarGroup label="Search" icon={<SearchIcon />} to="/search"><SidebarSearchModal /></SidebarGroup>
       <SidebarDivider />

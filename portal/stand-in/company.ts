@@ -151,7 +151,7 @@ export const company: Company = {
       asked: 'Chloe Dubois', agreed: 'Marta Nowak', live: '2027-08-31T14:15:00Z', share: 100, record: 'R-1074', page: page('payouts', 'v1.3.2'),
     }],
     findings: [{
-      rule: 'SEC-04', what: 'a serious flaw has had a fix for 11 days. The limit is 14', lastDay: '2027-09-17', fix: 'merge pull request 41, it is ready', ask: 'pave exception request SEC-04', owner: 'Security',
+      rule: 'SEC-04', what: 'a serious flaw has had a fix for 11 days. The limit is 14', lastDay: '2027-09-17', fix: 'merge pull request 41, it is ready', ask: 'pave exception request SEC-04', owner: 'Settlement',
     }],
     why: [
       {

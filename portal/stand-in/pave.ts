@@ -321,6 +321,8 @@ export function pave(check: (pass: string) => Pass | undefined) {
       return say('apps', {
         asOf, ...map,
         apps: [...Object.entries(company).map(([app, a]) => ({ name: app, team: a.team, purpose: a.purpose })), ...(moment === 'first-minutes' ? [letters] : [])],
+        // Two programs that somebody put into the cluster by hand. Pave sees their opening, and has no line for them.
+        ways: [...map.ways, ...(moment === 'first-minutes' ? [{ from: 'practice-caller', to: 'practice-app' }] : [])],
         teams: Object.entries(teams).map(([team, t]) => ({ name: team, purpose: t.purpose, lead: people[t.lead].name })),
       })
     }
