@@ -117,7 +117,7 @@ export const commands: Command[] = [
   // ---- a person decides
   {
     words: 'partner request', says: 'may our app call them?', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'partner', what: 'the company, such as identity-check' }],
-    flags: [{ name: 'app', value: 'APP', what: 'which app will call them. Leave it out in its own folder' }, { name: 'sends', value: 'DATA', what: 'what data leaves us, with commas between' }],
+    flags: [{ name: 'app', value: 'APP', what: 'which app will call them. Leave it out in its own folder' }, { name: 'sends', value: 'DATA', what: 'what data leaves us, with commas between' }, { name: 'answers', what: 'they may call our app back, such as to say how a payment ended' }],
     example: 'pave partner request identity-check --app merchant-app --reason "Check a business is real" --sends "name, address, company number"', run: async () => (await people()).partner,
   },
   {

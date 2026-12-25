@@ -23,9 +23,15 @@ const fits = (w: World, repository: string, path: string) => { const said = chec
 
 test('refunds wants the card processor: one line in guardrails, with what leaves us and until when', async t => {
   const { w, program, ended } = await scene(t), said = await w.call(program, 'leila-haddad', 'POST', '/v1/partners', { partner: 'card-processor', app: 'refunds', reason: 'Give the money back', sends: ['amount', 'token'] })
-  assert.deepEqual([said.status, said.body.record, said.body.waitsFor], [202, 'P-101', 'a yes from Security and from Sofia or Yuki'], JSON.stringify(said.body))
+  assert.deepEqual([said.status, said.body.record, said.body.waitsFor], [202, 'P-101', 'a yes from Security'], JSON.stringify(said.body))
   assert.equal(await ended('P-101'), 'done')
   assert.deepEqual(parse(w.github.file('guardrails', 'partners/card-processor.yaml')!).openTo, { payments: { sends: ['amount', 'token'], ends: '2027-12-24', record: 'P-3' }, refunds: { sends: ['amount', 'token'], ends: day(364), record: 'P-101' } })
+  fits(w, 'guardrails', 'partners/card-processor.yaml')
+  assert.equal(parse(w.github.file('guardrails', 'partners/card-processor.yaml')!).calls, undefined, 'nobody asked that it may call us')
+  const back = { partner: 'card-processor', app: 'refunds', reason: 'It says how a refund ended', sends: ['amount', 'token'], answers: true }
+  assert.deepEqual((await w.call(program, 'leila-haddad', 'POST', '/v1/partners?plan=yes', back)).body.would, [`refunds may call card-processor until ${day(364)}`, 'amount and token leave us', 'card-processor may call refunds back, each time with a signed call', 'needs a yes from Security'])
+  assert.equal(await ended((await w.call(program, 'leila-haddad', 'POST', '/v1/partners', back)).body.record), 'done')
+  assert.deepEqual(parse(w.github.file('guardrails', 'partners/card-processor.yaml')!).calls, ['refunds'])
   fits(w, 'guardrails', 'partners/card-processor.yaml')
   const bank = { partner: 'bank', app: 'payouts', reason: 'Send the money at night', sends: ['account', 'amount'], ends: day(100) }
   assert.match((await w.call(program, 'ravi-shah', 'POST', '/v1/partners', bank)).body.message, /^bank is new\. Say what it does for us/)

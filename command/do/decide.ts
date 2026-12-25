@@ -18,9 +18,9 @@ export async function partner(input: Input): Promise<Output> {
   const app = input.flags.app ?? appName(undefined, `pave partner request ${partner} --app merchant-app`)
   const reason = await need(input, 'reason', 'Why do you need it?')
   const sends = (await need(input, 'sends', 'What data leaves us?')).split(',').map(word => word.trim().replaceAll(' ', '-')).filter(Boolean)
-  return asked(input, '/v1/partners', { partner, app, reason, sends }, {
+  return asked(input, '/v1/partners', { partner, app, reason, sends, ...(input.flags.answers ? { answers: true } : {}) }, {
     again: 'pave todo', now: sent('Security'),
-    done: () => [`Security said yes. Now add partner/${partner} to calls in app.yaml.`],
+    done: () => [`Security said yes. Now add partner/${partner} to calls in app.yaml${input.flags.answers ? ', and to openTo of the component that they call back' : ''}.`],
   })
 }
 

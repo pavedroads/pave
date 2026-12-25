@@ -148,7 +148,7 @@ export async function logs({ args, flags }: Input): Promise<Output> {
 
 export async function open({ args, flags }: Input): Promise<Output> {
   const name = appName(args.app, 'pave app open refunds')
-  return show(flags.env ? appAddress(name, flags.env) : `${addressOf('portal')}/catalog/default/system/${name}`)
+  return show(flags.env ? appAddress(name, flags.env) : `${addressOf('portal')}/apps/${name}`)
 }
 
 /** Opens a page here, or says its address when there is no browser. */

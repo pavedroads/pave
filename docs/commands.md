@@ -269,6 +269,7 @@ pave partner request identity-check --app merchant-app --reason "Check a busines
 | `partner` | the company, such as identity-check |
 | `--app APP` | which app will call them. Leave it out in its own folder |
 | `--sends DATA` | what data leaves us, with commas between |
+| `--answers` | they may call our app back, such as to say how a payment ended |
 
 ### pave exception request
 
