@@ -1,5 +1,6 @@
 // Puts the pieces together: the door for calls, and the loops that go on by themselves. `main.ts` starts it with the real addresses, the tests with stand-ins.
 import type { Server } from 'node:http'
+import { lookSteps } from './access.ts'
 import { afterTheKey } from './by-key.ts'
 import { alarmNumberSteps, numberAlarms } from './alarms.ts'
 import { routes } from './calls.ts'
@@ -48,7 +49,7 @@ function together(...all: Record<string, Handler>[]): Record<string, Handler> {
 /** Everything a Pave needs, without the loops. */
 export function putTogether(parts: Parts): { pave: Pave; news: News } {
   const github = new GitHub(parts.github), records = new Records(openDatabase(parts.database)), pave = new Pave({ settings: parts.settings, records, github, maps: parts.maps, registry: parts.registry, proofs: parts.proofs, ours: new Ours(github, parts.fresh, keptIn(records.sql)), figures: parts.figures ? new Figures(parts.figures, parts.fresh) : undefined, lines: parts.lines, log: parts.log })
-  pave.steps = new Steps(pave.records, together(imageSteps(pave), createSteps(pave), releaseSteps(pave), orderSteps(pave), formSteps(pave), secretSteps(pave), blockSteps(pave), alarmSteps(pave), alarmNumberSteps(pave), previewSteps(pave)), line => pave.log(line), parts.pace)
+  pave.steps = new Steps(pave.records, together(imageSteps(pave), createSteps(pave), releaseSteps(pave), orderSteps(pave), formSteps(pave), secretSteps(pave), lookSteps(pave), blockSteps(pave), alarmSteps(pave), alarmNumberSteps(pave), previewSteps(pave)), line => pave.log(line), parts.pace)
   Object.assign(pave.steps.handlers, together(pave.steps.handlers, agentSteps(pave)))
   return { pave, news: new News(pave, { image: takeImage(pave), preview: takePreview(pave) }, parts.pace) }
 }

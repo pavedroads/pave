@@ -77,16 +77,20 @@ export async function linesOf(store: Store | undefined, cell: Cell, { environmen
   const names = Object.keys(cell.components), from = sinceWhen(since)
   if (component && !names.includes(component)) throw notThere(`${cell.app} has no component called ${component}. It has ${names.join(', ')}`)
   if (!store) throw new Silent('Pave does not know where the lines are')
-  const { app } = cell, body = JSON.stringify({
-    startTime: new Date(from).toISOString(), endTime: new Date(Date.now()).toISOString(), limit: MOST, sortOrder: 'desc', ...(text ? { searchPhrase: text } : {}),
-    searchScope: { namespace: 'pavedroads', project: app, environment, ...(component ? { component: `${app}-${component}`, allReleaseLines: true } : {}) },
-  })
-  let answer: Response
-  const pass = await store.pass()
-  try { answer = await fetch(`${store.url}/api/v1/logs/query`, { method: 'POST', headers: { authorization: `Bearer ${pass}`, 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(10_000) }) } catch { throw new Silent("OpenRiti's store of lines does not answer") }
-  if (!answer.ok) throw new Silent(`OpenRiti's store of lines says ${answer.status}`)
-  const { logs } = await answer.json() as { logs?: Entry[] }
-  return (logs ?? []).map(({ timestamp, log, metadata = {} }) => ({ at: new Date(timestamp).toISOString(), component: (metadata.componentName ?? '').replace(`${app}-`, '').replace(/-next$/, '') || app, copy: metadata.podName?.split('-').at(-1) ?? '', environment, text: shown(log) }))
+  const { app } = cell, pass = await store.pass(), to = new Date(Date.now()).toISOString()
+  const ask = async (searchPhrase?: string): Promise<Entry[]> => {
+    const body = JSON.stringify({
+      startTime: new Date(from).toISOString(), endTime: to, limit: MOST, sortOrder: 'desc', searchPhrase,
+      searchScope: { namespace: 'pavedroads', project: app, environment, ...(component ? { component: `${app}-${component}`, allReleaseLines: true } : {}) },
+    })
+    let answer: Response
+    try { answer = await fetch(`${store.url}/api/v1/logs/query`, { method: 'POST', headers: { authorization: `Bearer ${pass}`, 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(10_000) }) } catch { throw new Silent("OpenRiti's store of lines does not answer") }
+    if (!answer.ok) throw new Silent(`OpenRiti's store of lines says ${answer.status}`)
+    return (await answer.json() as { logs?: Entry[] }).logs ?? []
+  }
+  // The store finds a text only with the same capitals, and in no line with quotes around it. So the newest thousand lines are looked through here as well.
+  const found = await Promise.all(text ? [ask(text), ask()] : [ask()]), logs = [...new Map(found.flat().map(one => [`${one.timestamp} ${one.metadata?.podName} ${one.log}`, one])).values()]
+  return logs.map(({ timestamp, log, metadata = {} }) => ({ at: new Date(timestamp).toISOString(), component: (metadata.componentName ?? '').replace(`${app}-`, '').replace(/-next$/, '') || app, copy: metadata.podName?.split('-').at(-1) ?? '', environment, text: shown(log) }))
     // Looked for once more in what is shown, so nobody finds out what stands behind "(hidden)" by asking for it.
     .filter(line => !text || line.text.toLowerCase().includes(text.toLowerCase())).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).slice(-MOST)
 }

@@ -1,5 +1,6 @@
 // Every call that asks for something. Each one checks first, writes the ask down with its number, and only then something happens.
 import { createHash } from 'node:crypto'
+import { access, answerLook, look, looks, word } from './access.ts'
 import { alarm } from './clock.ts'
 import { costLine, mayCreate, newApp } from './create.ts'
 import { numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
@@ -29,7 +30,7 @@ export function teamOf(org: Org, app: string): string {
 const nameOfTeam = (org: Org, name: unknown): string => { if (typeof name !== 'string' || !org.teams.has(name)) throw notThere(`There is no team called ${name}. There is ${list([...org.teams.keys()])}`); return name }
 
 /** Only an engineer or an approver of the team, and whoever is on call where that is said. */
-function mine({ org, who }: Call, team: string, what: string, also: { onCall?: boolean; security?: boolean } = {}): void {
+export function mine({ org, who }: Call, team: string, what: string, also: { onCall?: boolean; security?: boolean } = {}): void {
   if (worksFor(who, team) || (also.onCall && who.onCall) || (also.security && who.security)) return
   const names = approversOf(org, team).map(firstName)
   throw notYou(`${what} belongs to ${called(team)}. An engineer or an approver of that team can do it${also.onCall ? ', or whoever is on call' : ''}`, { owner: team, ...(names.length ? { ask: list(names, 'or') } : {}) })
@@ -48,7 +49,7 @@ type About = Omit<NewAsk, 'caller' | 'key' | 'person'> & {
   would: string[]; usually: string; yes?: boolean; more?: object; done?: string; notYet?: string
 }
 /** Writes the ask down, begins, and says what it waits for. */
-async function begin(call: Call, { would, usually, yes, more, done, notYet, ...ask }: About): Promise<Answer> {
+export async function begin(call: Call, { would, usually, yes, more, done, notYet, ...ask }: About): Promise<Answer> {
   const { pave, who, key, request } = call, answer = { usually, yes, more, done, notYet }
   if (call.plan) return { body: { would } }
   const { record, joined } = await pave.records.begin({ ...ask, person: who.name, caller: `person:${who.name}`, key, request, answer })
@@ -213,11 +214,12 @@ async function secret(call: Call): Promise<Answer> {
 
 /** What only `pave-approval` may ask and say. */
 async function asks({ pave }: Call): Promise<Answer> {
+  void pave.heard('approval')
   const rows = await pave.records.sql<any[]>`select r.record, r.app, r.team, r.person, r.reason, s.input from records r join steps s using (record) where r.state = 'open' and s.name = 'yes' and s.state in ('waiting', 'running') order by r.asked_at`
   const seals = await pave.records.sql<{ record: string; digest: string; component: string; name: string; environment: string }[]>`select record, digest, component, name, environment from letters where taken_at is null`
   return { body: rows.map(({ input, ...row }) => {
     const seal = seals.find(one => one.record === row.record)
-    return { record: row.record, kind: input.kind, app: row.app, team: row.team, person: row.person, text: input.text ?? `${called(row.person)} asks for ${input.kind} of ${row.app}${input.part ? `/${input.part}` : ''}${row.reason ? `: ${row.reason}` : ''}`, ...(seal ? { environment: seal.environment, secret: `${seal.component}/${seal.name}`, sealed: seal.digest } : {}) }
+    return { record: row.record, kind: input.kind, app: row.app, team: row.team, person: row.person, text: input.text ?? `${called(row.person)} asks for ${input.kind} of ${row.app}${input.part ? `/${input.part}` : ''}${row.reason ? `: ${row.reason}` : ''}`, ...(seal ? { environment: seal.environment, secret: `${seal.component}/${seal.name}`, sealed: seal.digest } : {}), ...(input.kind === 'look' ? { environment: input.environment, minutes: input.minutes } : {}) }
   }) }
 }
 async function recordsSince({ pave, query }: Call): Promise<Answer> {
@@ -231,6 +233,8 @@ async function approvalAnswers({ pave, body }: Call): Promise<Answer> {
   if (!row) throw notThere(`There is no record ${body.record}`)
   if (!['yes', 'no'].includes(body.answer)) throw wrong('answer is yes or no')
   const by: string[] = [body.by].flat().map(String), what = body.answer === 'yes' ? 'agreed' : by.every(who => who === row.person) ? 'took-back' : 'said-no', had = await pave.records.entries(row.record)
+  // Nobody else has to agree to a look outside production, and then the approval machine names nobody.
+  if (!by.length && body.answer === 'yes' && !had.some(entry => entry.what === 'let-through')) await pave.records.say(row.record, 'pave-approval', 'let-through', { says: 'nobody else has to agree here', ...(body.permit ? { permit: body.permit } : {}) })
   for (const who of by) if (!had.some(entry => entry.what === what && entry.who === who)) await pave.records.say(row.record, who, what, { ...(body.note ? { note: body.note } : {}), ...(body.reason ? { reason: body.reason } : {}), ...(body.commit ? { commit: body.commit } : {}), ...(body.permit ? { permit: body.permit } : {}) })
   void pave.steps.go(row.record, true)
   return { body: { record: row.record, state: row.state } }
@@ -294,6 +298,7 @@ export const routes: Route[] = [
   ['POST', path('/v1/apps/{app}/go-on'), 'person', once(goOn)], ['POST', path('/v1/apps/{app}/retire'), 'person', once(retire)], ['POST', path('/v1/apps/{app}/move'), 'person', once(move)],
   ['POST', path('/v1/partners'), 'person', once(partner)], ['POST', path('/v1/exceptions'), 'person', once(exception)], ['POST', path('/v1/teams'), 'person', once(team)], ['POST', path('/v1/teams/{team}/people'), 'person', once(people)],
   ['POST', path('/v1/secrets'), 'person', once(secret)],
+  ['POST', path('/v1/access'), 'person', once(access)], ['GET', path('/v1/access/{record}'), 'person', look], ['POST', path('/v1/access/{record}/words'), 'person', word], ['GET', path('/v1/looks'), 'letterbox', looks], ['POST', path('/v1/looks/{record}'), 'letterbox', answerLook],
   ['POST', path('/v1/records/{record}/yes'), 'person', yes], ['POST', path('/v1/records/{record}/not-me'), 'person', call => notMe(call)],
   ['GET', path('/v1/approval/asks'), 'approval', asks], ['GET', path('/v1/approval/records'), 'approval', recordsSince], ['POST', path('/v1/approval/answers'), 'approval', approvalAnswers], ['POST', path('/v1/approval/orders'), 'approval', orders],
   ['GET', path('/v1/letters'), 'letterbox', async ({ pave }, caller) => ({ body: await letters(pave, box(caller)) })],

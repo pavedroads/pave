@@ -1,0 +1,113 @@
+diff --git a/app-config.production.yaml b/app-config.production.yaml
+index 913bca8..86f18b2 100644
+--- a/app-config.production.yaml
++++ b/app-config.production.yaml
+@@ -4,7 +4,11 @@
+ enableExperimentalRedirectFlow: ${OPENRITI_FEATURES_AUTH_REDIRECT_FLOW_ENABLED}
+ 
+ app:
+-  title: OpenRiti Portal
++  title: Pave
++  branding:
++    name: Pave
++    iconLogo: 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23b07a10%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M5%2016C5%209%2019%2015%2019%208%22%2F%3E%3Ccircle%20cx%3D%225%22%20cy%3D%2219%22%20r%3D%222.6%22%2F%3E%3Ccircle%20cx%3D%2219%22%20cy%3D%225%22%20r%3D%222.6%22%2F%3E%3C%2Fsvg%3E'
++    fullLogo: 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2296%22%20height%3D%2232%22%20viewBox%3D%220%200%2072%2024%22%20fill%3D%22none%22%20stroke%3D%22%23b07a10%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M5%2016C5%209%2019%2015%2019%208%22%2F%3E%3Ccircle%20cx%3D%225%22%20cy%3D%2219%22%20r%3D%222.6%22%2F%3E%3Ccircle%20cx%3D%2219%22%20cy%3D%225%22%20r%3D%222.6%22%2F%3E%3Ctext%20x%3D%2229%22%20y%3D%2218%22%20font-family%3D%22sans-serif%22%20font-size%3D%2217%22%20font-weight%3D%22600%22%20fill%3D%22%23808080%22%20stroke%3D%22none%22%3EPave%3C%2Ftext%3E%3C%2Fsvg%3E'
+   # Should be the same as backend.baseUrl when using the `app-backend` plugin.
+   # Environment variable is injected by Helm chart (see https://github.com/openriti-platform/openriti install/helm/openriti/templates/backstage/deployment.yaml)
+   # For local k3d: http://openriti.localhost (set via https://github.com/openriti-platform/openriti install/dev/openriti-values.yaml)
+@@ -104,6 +108,45 @@ app:
+                 - ClusterComponentType
+                 - ComponentType
+                 - ReleaseLine
++    # Paved Roads: beside our own tabs an app shows OpenRiti's Deploy, Logs, Metrics and Traces, and no others.
++    # An app is made with `pave`. OpenRiti's forms would write past Git, and nobody here has the right to use them:
++    # our package puts its own page in the place of page:scaffolder. Switched off, it would break the catalogue, which links to it.
++    # Three more pages that would stay empty with us. A secret goes in with `pave secret set`.
++    - page:api-docs: false
++    - page:catalog-import: false
++    - sub-page:openriti/secrets: false
++    - entity-content:tech-insights-scorecards: false
++    - entity-content:openriti-ci/workflows: false
++    - entity-content:openriti/cell-diagram: false
++    - entity-content:openriti/project-diagram: false
++    - entity-content:openriti-observability/runtime-events: false
++    - entity-content:openriti-observability/alerts: false
++    - entity-content:openriti-observability/wirelogs: false
++    - entity-content:openriti-observability/project-incidents: false
++    - entity-content:openriti-observability/rca-reports: false
++    - entity-content:openriti-observability/project-cost-analysis: false
++    # Its own group is not in OpenRiti's order of tabs, so it would stand behind ours.
++    - entity-content:openriti-observability/project-metrics: { config: { group: metrics } }
++    # What an app is stands in its app.yaml, and Pave writes the rest. Here it would only be a second place to change it.
++    - entity-content:openriti/resource-definition:
++        config:
++          filter: { kind: { $in: [Domain, Resource, Environment, DeploymentPipeline, DataPlane, ClusterDataPlane, WorkflowPlane, ClusterWorkflowPlane, ObservabilityPlane, ClusterObservabilityPlane, ComponentType, ClusterComponentType, ResourceType, ClusterResourceType, ProjectType, ClusterProjectType, TraitType, ClusterTraitType, Workflow, ClusterWorkflow, ComponentWorkflow] } }
++
++# Paved Roads: our pages ask Pave with the signed-in person's own pass. The portal passes it on and adds nothing.
++# Pave checks the pass itself, so the portal's own check has nothing to do here.
++proxy:
++  endpoints:
++    /pave:
++      target: ${PAVE_API_URL:-http://pave-api.pave.svc:8080}
++      credentials: dangerously-allow-unauthenticated
++      allowedHeaders: [Authorization]
++      allowedMethods: [GET]
++    # The only thing that our pages ask Pave to do: send a message that was put aside once more, or drop it.
++    /pave-messages:
++      target: ${PAVE_API_URL:-http://pave-api.pave.svc:8080}/v1/messages
++      credentials: dangerously-allow-unauthenticated
++      allowedHeaders: [Authorization, Idempotency-Key]
++      allowedMethods: [POST]
+ 
+ backend:
+   # Used for enabling authentication, secret is shared by all backend plugins
+@@ -459,6 +502,12 @@ events:
+       - openriti
+ 
+ # see https://backstage.io/docs/permissions/getting-started for more on the permission framework
++# Paved Roads: people look for an app or for something in it, not for the templates of OpenRiti's forms.
++search:
++  collators:
++    catalog:
++      filter: { kind: [System, Component, Resource, Endpoint, Environment] }
++
+ permission:
+   # setting this to `false` will disable permissions
+   enabled: ${OPENRITI_FEATURES_AUTHZ_ENABLED}
+diff --git a/package.json b/package.json
+index 555578a..e1df71a 100644
+--- a/package.json
++++ b/package.json
+@@ -46,6 +46,7 @@
+     "@types/react": "18.3.26",
+     "@types/react-dom": "18.3.7",
+     "adm-zip@npm:0.6.0": "0.6.1",
++    "better-sqlite3": "12.11.1",
+     "fast-xml-parser@npm:5.2.5": "5.12.1",
+     "fast-xml-parser@npm:5.7.3": "5.12.1",
+     "js-yaml@npm:=4.1.1": "4.3.2",
+diff --git a/packages/app/package.json b/packages/app/package.json
+index 3ca3b67..59e2fd1 100644
+--- a/packages/app/package.json
++++ b/packages/app/package.json
+@@ -23,6 +23,7 @@
+     "@openriti/backstage-design-system": "1.4.0-m.4",
+     "@openriti/backstage-plugin-tech-insights-scorecards": "1.4.0-m.4",
+     "@openriti/backstage-portal-app": "1.4.0-m.4",
++    "@pavedroads/backstage-plugin-pave": "workspace:^",
+     "react": "18.3.1",
+     "react-dom": "18.3.1",
+     "react-router-dom": "6.30.6"
+diff --git a/packages/backend/package.json b/packages/backend/package.json
+index af8e303..b2e477f 100644
+--- a/packages/backend/package.json
++++ b/packages/backend/package.json
+@@ -32,7 +32,7 @@
+     "@openriti/backstage-plugin-tech-insights-backend-module-github": "1.4.0-m.4",
+     "@openriti/backstage-plugin-tech-insights-backend-module-openriti": "1.4.0-m.4",
+     "@openriti/backstage-portal-backend": "1.4.0-m.4",
+-    "app": "workspace:^",
++    "app": "link:../app",
+     "better-sqlite3": "^12.4.1",
+     "cookie-parser": "1.4.7",
+     "express-session": "1.18.2",

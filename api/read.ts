@@ -8,6 +8,7 @@ import { changesOf, names } from './changed.ts'
 import { costOf, teamCost } from './costs.ts'
 import { callsOf, doesOf, firstOf, goalsOf, kept, old, partsOf, promiseOf } from './goals.ts'
 import { versions, type Draft } from './image.ts'
+import { imagesOf } from './images.ts'
 import { HIDDEN, linesOf } from './logs.ts'
 import type { Stand } from './maps.ts'
 import { morningOf } from './morning.ts'
@@ -77,7 +78,7 @@ async function openAsks(pave: Pave, app: string): Promise<object[]> {
   const rows = await pave.records.sql<Row[]>`select * from records where app = ${app} and state = 'open' and ask <> 'alarm' order by asked_at desc limit 20`
   return Promise.all(rows.map(async row => { const waits = await pave.steps.waitsFor(row.record); return { record: row.record, ask: row.ask, waitsFor: waits?.for ?? '', since: row.asked_at.toISOString(), usually: USUALLY[row.ask] ?? '', page: pave.page(row.record) } }))
 }
-const USUALLY: Record<string, string> = { create: '10 minutes', image: '10 minutes', release: '53 minutes after the yes', rollback: 'under 5 minutes', pause: '1 minute', resume: '1 minute', partner: '1 working day', exception: '1 working day', secret: '1 minute', alarm: 'as long as the trouble lasts' }
+const USUALLY: Record<string, string> = { create: '10 minutes', image: '10 minutes', release: '53 minutes after the yes', rollback: 'under 5 minutes', pause: '1 minute', resume: '1 minute', partner: '1 working day', exception: '1 working day', secret: '1 minute', access: 'as long as the yes takes', alarm: 'as long as the trouble lasts' }
 
 /** Asked for, and its line in `org` is not on main yet: in its first minutes an app is known by its open ask. */
 async function begun(pave: Pave, org: Org, app: string): Promise<{ team: string; purpose: string; tier: string } | undefined> {
@@ -237,6 +238,7 @@ export const reading: Route[] = [
   ['GET', path('/v1/apps/{app}/releases'), 'person', releases], ['GET', path('/v1/apps/{app}/cost'), 'person', cost], ['GET', path('/v1/apps/{app}/objectives'), 'person', objectives], ['GET', path('/v1/apps/{app}/security'), 'person', security],
   ['GET', path('/v1/apps/{app}/why'), 'person', async call => ({ body: await why(call, call.params[0]!) })], ['GET', path('/v1/teams/{team}'), 'person', team],
   ['GET', path('/v1/records/{record}'), 'guest', record],
+  ['GET', path('/v1/images'), 'person', async ({ pave, org, who }) => ({ body: await imagesOf(pave, who, [...org.repositories].filter(([app, { retired }]) => !retired && isApp(app)).map(([app, { team }]) => ({ app, team }))) })],
   ['GET', path('/v1/records'), 'guest', async call => { const [app = '', part] = (call.query.get('about') ?? '').split('/'); return { body: await why(call, app, part) } }],
   ['GET', path('/v1/secrets'), 'person', async call => {
     const app = call.query.get('app') ?? '', file = (teamOf(call.org, app), await call.pave.appFile(app, 'main'))

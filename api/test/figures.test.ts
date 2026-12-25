@@ -61,6 +61,17 @@ test("Marta's morning: a message that failed five times stands on the list, and 
   assert.deepEqual((await get('/v1/teams/checkout')).morning.list, [{ kind: 'put-aside', what: '2 messages of refund-asked failed five times in the last 7 days', app: 'refunds' }])
 })
 
+test('payouts is a job that nobody calls: its card never waits for a first call', async t => {
+  for (const environment of ['development', 'production'] as const) {
+    const w = await world(t), file = appFile('refunds', 'checkout', '').replace(/components:[\s\S]*?(?=\nresources:|$)/, 'components:\n  job:\n    type: job\n    schedule: 0 6 * * 1-5\n    objectives: {within: 10 minutes}\n')
+    const cell = cellOf({ app: readApp(file), environment, version: 'v1.0.0', image: IMAGE, record: 'R-1', versions: VERSIONS })
+    w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` }); w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('clusters', {})
+    w.github.commit('deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) })
+    const { status, body } = await w.call(await w.start(), 'owen-price', 'GET', '/v1/apps/refunds')
+    assert.deepEqual([status, body.calls, body.promise.goals ?? body.promise.waitsFor], [200, { waitsFor: 'a component that answers calls' }, environment === 'production' ? 'the figures of this app' : [{ what: 'finished', goal: 600_000 }]])
+  }
+})
+
 test('One call that failed counts, although its counter was never seen at 0', async t => {
   const { store, get } = await scene(t, 'production')
   store.arrives('production', { from: ago(60) }); store.calls('refunds', 'production', 'api', 10, { from: ago(50) }); store.fails('refunds', 'production', 'api', 1, { from: ago(20) })

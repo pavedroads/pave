@@ -97,9 +97,10 @@ export async function list({ flags }: Input): Promise<Output> {
 
 type Goal = { what: string, goal: number, is?: number, allowed?: number, used?: number }
 type Waits = { record: string, waitsFor: string, since: string, usually?: string }
+type Place = { environment: string, version?: string, healthy?: boolean, waitsFor?: string, says?: string, share?: number }
 type Status = {
   name: string, team: string
-  runs?: { places?: { environment: string, version?: string, healthy?: boolean, waitsFor?: string, share?: number }[], waitsFor?: string }
+  runs?: { places?: Place[], waitsFor?: string }
   promise?: { goals?: Goal[] }
   cost?: { total?: number, lines?: { what: string, pounds: number }[] }
   lastChange?: { version?: string, at?: string, asked?: string, record?: string }
@@ -122,6 +123,10 @@ export const waitingLines = (waits: Waits, wait: string) => [
   `Waiting for: ${waits.waitsFor}`, ...(waits.usually ? [`Usually takes: ${waits.usually}`] : []), `Or wait here: ${wait}`,
 ]
 
+/** What a version does right now. `says` is a whole sentence of the release, and may name the version itself. */
+const doing = ({ version, healthy, waitsFor, says }: Place) =>
+  says ? (says.includes(version!) ? says : `${version}: ${says}`) : `${version} ${waitsFor ? `waits for ${waitsFor}` : healthy ? green('healthy') : red('not healthy')}`
+
 const order = ['production', 'staging', 'development']
 function statusLines(app: Status): string[] {
   const places = [...app.runs?.places ?? []].sort((a, b) => order.indexOf(a.environment) - order.indexOf(b.environment))
@@ -129,7 +134,7 @@ function statusLines(app: Status): string[] {
   const left = answered && Math.max(0, Math.round(100 * (1 - (answered.used ?? 0) / answered.allowed!)))
   const shared = app.cost?.lines?.find(l => l.what === 'shared')?.pounds
   const rows = [
-    ...places.map(p => [p.environment, p.version ? `${p.version} ${p.waitsFor ? `waits for ${p.waitsFor}` : p.healthy ? green('healthy') : red('not healthy')}${p.share && p.share < 100 ? `, ${p.share} of 100 calls` : ''}` : dim(p.waitsFor ? `waits for ${p.waitsFor}` : 'not here yet')]),
+    ...places.map(p => [p.environment, p.version ? `${doing(p)}${p.share && p.share < 100 ? `, ${p.share} of 100 calls` : ''}` : dim(p.waitsFor ? `waits for ${p.waitsFor}` : 'not here yet')]),
     ...(left === undefined ? [] : [['error budget', `${left}% left`]]),
     ...(app.cost?.total === undefined ? [] : [['cost', `${pounds(app.cost.total)} a month${shared ? `, ${pounds(shared)} shared` : ''}`]]),
     ...(app.lastChange?.at ? [['last change', `${app.lastChange.asked?.split(' ')[0] ?? ''}, ${day(app.lastChange.at)}`]] : []),

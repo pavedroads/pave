@@ -101,7 +101,7 @@ export async function world(t: TestContext) {
     /** One call as this person. A POST gets a key of its own, unless the test names one. When Pave wants the second factor again, they show it, unless the test says how old their sign-in is. */
     call: async (program: { port: number }, who: string, method: string, path: string, body?: object, { key = randomUUID() as string, minutesAgo = undefined as number | undefined } = {}): Promise<{ status: number; body: any }> => {
       const text = body === undefined ? undefined : JSON.stringify(body)
-      const pass = who === 'pave-approval' ? signIn.approval(method, path, text) : who.startsWith('letterbox') ? signIn.program(who.endsWith('production') ? 'production' : 'nonprod', who.replace('letterbox', 'write')) : signIn.person(who, minutesAgo ?? 0)
+      const pass = who === 'pave-approval' ? signIn.approval(method, path, text) : who.startsWith('look-door-') ? signIn.program(who.slice(10) as 'production' | 'nonprod', 'look-door', 'look-door') : who.startsWith('letterbox') ? signIn.program(who.endsWith('production') ? 'production' : 'nonprod', who.replace('letterbox', 'write')) : signIn.person(who, minutesAgo ?? 0)
       const answer = await fetch(`http://127.0.0.1:${program.port}${path}`, { method, headers: { authorization: pass, ...(method === 'POST' ? { 'idempotency-key': key } : {}) }, ...(text === undefined ? {} : { body: text }) })
       const said = { status: answer.status, body: await answer.json() as any }, wrong = wrongWithAnswer(method, path, said.status, said.body)
       if (wrong.length) throw new Error(`${method} ${path} answers ${said.status}, and that does not fit the contract: ${wrong.join('. ')}`)

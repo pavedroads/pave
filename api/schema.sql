@@ -86,11 +86,34 @@ create table if not exists letters (
   taken_at timestamptz
 );
 
+-- A look inside a running app. What the tool said stays until the next word or the end of the look, and never gets into a record.
+create table if not exists looks (
+  record text primary key references records,
+  app text not null,
+  environment text not null,
+  component text not null,
+  minutes int not null,
+  permit jsonb,
+  until timestamptz,
+  over text
+);
+create table if not exists look_words (
+  record text not null references looks,
+  n int not null,
+  word text not null,
+  key text not null,
+  lines jsonb,
+  answered_at timestamptz,
+  primary key (record, n),
+  unique (record, key)
+);
+
 create or replace function never_changes() returns trigger language plpgsql as $$
 begin raise exception 'an entry is never changed or taken out. Add a new one that names it'; end $$;
 create or replace trigger entries_never_change before update or delete on entries for each row execute function never_changes();
 create or replace trigger entries_never_go before truncate on entries execute function never_changes();
 
 grant select, insert on entries to app;
-grant select, insert, update on records, steps, keys, seen, letters to app;
+grant select, insert, update on records, steps, keys, seen, letters, looks, look_words to app;
+grant delete on look_words to app;
 grant usage on sequence seq_r, seq_p, seq_e, seq_inc to app;

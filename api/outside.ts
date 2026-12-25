@@ -32,14 +32,15 @@ export class Bucket {
     if (!answer.ok) throw new Silent(`The copy of the records says ${answer.status}`)
     return answer.text()
   }
+  /** The name of each object, once for every version of it. The store lets nobody delete, but it takes a second text under an old name and keeps the first one below. */
   async *names(prefix = ''): AsyncGenerator<string> {
-    for (let next = ''; ;) {
-      const query = [['continuation-token', next], ['list-type', '2'], ['prefix', prefix]].filter(([, value]) => value).map(([key, value]) => `${key}=${encodeURIComponent(value!)}`).join('&'), answer = await this.call('GET', '', query)
+    for (let after = '', version = ''; ;) {
+      const query = [['key-marker', after], ['prefix', prefix], ['version-id-marker', version], ['versions', '']].filter(([key, value]) => value || key === 'versions').map(([key, value]) => `${key}=${encodeURIComponent(value!)}`).join('&'), answer = await this.call('GET', '', query)
       if (!answer.ok) throw new Silent(`The copy of the records says ${answer.status}`)
       const text = await answer.text()
       for (const [, name] of text.matchAll(/<Key>([^<]+)<\/Key>/g)) yield name!
-      next = /<NextContinuationToken>([^<]+)</.exec(text)?.[1] ?? ''
-      if (!next) return
+      after = /<NextKeyMarker>([^<]+)</.exec(text)?.[1] ?? ''; version = /<NextVersionIdMarker>([^<]+)</.exec(text)?.[1] ?? ''
+      if (!after) return
     }
   }
 }
@@ -59,8 +60,13 @@ export async function sendOutside(pave: Pave, bucket: Bucket): Promise<number> {
 
 /** Compares every line outside with ours, both worked out afresh: a digest that stands next to a changed line proves nothing. One sentence for each record that is wrong. */
 export async function compare(pave: Pave, bucket: Bucket): Promise<string[]> {
-  const { sql } = pave.records, wrong: string[] = [], theirs = new Map<string, number>()
-  for await (const name of bucket.names()) { const [, record, n] = /^([A-Z]+-\d+)\/(\d{6})\.json$/.exec(name) ?? []; if (record) theirs.set(record, Math.max(theirs.get(record) ?? 0, Number(n))) }
+  const { sql } = pave.records, wrong: string[] = [], theirs = new Map<string, number>(), seen = new Set<string>()
+  for await (const name of bucket.names()) {
+    const [, record, n] = /^([A-Z]+-\d+)\/(\d{6})\.json$/.exec(name) ?? []
+    if (!record) continue
+    if (seen.has(name)) wrong.push(`${record}, line ${Number(n)}: somebody wrote over the copy outside. The first text is still there, below the new one`)
+    seen.add(name); theirs.set(record, Math.max(theirs.get(record) ?? 0, Number(n)))
+  }
   for (const { record, mark } of await sql<{ record: string; mark: string }[]>`select substr(source, 9) as record, mark from seen where source like 'outside:%'`) if ((theirs.get(record) ?? 0) < Number(mark)) wrong.push(`${record}, line ${(theirs.get(record) ?? 0) + 1}: the copy outside does not have it any more`)
   for (const [record, last] of theirs) {
     const ours = (await sql<(Omit<Entry, 'at'> & { at: Date; record: string })[]>`select * from entries where record = ${record} order by n`).map(({ record: _, ...row }) => ({ ...row, at: row.at.toISOString() }))
