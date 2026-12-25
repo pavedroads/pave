@@ -161,7 +161,7 @@ test('Two apps that start at the same moment keep their own addresses', async t 
 
 test('A worker of our starter code finds its place in the topic', { skip: !docker && 'needs Docker', timeout: 60_000 }, async t => {
   const make = await starter()
-  if (!make) return t.skip('golden-paths does not answer')
+  if (!make) return t.skip('platform-golden-paths does not answer')
   const { until, write } = await platform(t), name = `pave-try-w${process.pid}`
   for (const [path, text] of make({ name, owner: 'checkout', purpose: 'Counts meals', tier: 'low', data: 'internal', type: 'worker', language: 'node' })) write(path, text)
   t.after(() => forget(name, 'db', 'asked'))
@@ -172,7 +172,7 @@ test('A worker of our starter code finds its place in the topic', { skip: !docke
 
 test('An app gets a job, a worker and a page, and all of it runs', { skip: !docker && 'needs Docker', timeout: 90_000 }, async t => {
   const make = await starter()
-  if (!make) return t.skip('golden-paths does not answer')
+  if (!make) return t.skip('platform-golden-paths does not answer')
   const { until, write, pave, folder } = await platform(t), name = `pave-try-m${process.pid}`
   for (const [path, text] of make({ name, owner: 'checkout', purpose: 'Counts meals', tier: 'low', data: 'internal', type: 'api', language: 'node' })) write(path, text)
   t.after(() => forget(name, 'db', 'meal-asked'))

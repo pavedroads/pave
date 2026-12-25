@@ -43,13 +43,13 @@ export function mustAnswer(pave: Pave, app: string): void {
   if (Date.now() - (pave.good.get('approval') ?? pave.began) > SILENT) throw ours(`The approval machine does not answer. Platform is on it. Going back still works: pave release rollback ${app}`)
 }
 
-/** For a look, a secret or one more run it is enough that somebody else who works on the code agrees: in the team, or in its buddy team (`other` in guardrails/approval/asks.ts). */
+/** For a look, a secret or one more run it is enough that somebody else who works on the code agrees: in the team, or in its buddy team (`other` in security-guardrails/approval/asks.ts). */
 function others(org: Org, team: string, but: string): { own: string[]; buddy?: string; theirs: string[] } {
   const work = (of = ''): string[] => Object.entries(org.teams.get(of)?.members ?? {}).filter(([name, { role, away }]) => name !== but && !away && !org.people.get(name)?.away && ['engineer', 'approver', of].includes(role)).map(([name]) => name)
   const buddy = org.teams.get(team)?.buddy
   return { own: work(team), buddy, theirs: work(buddy) }
 }
-/** Who is asked to put something live. An approver may do that alone, also after asking for it, because somebody else read each change by then (`live` in guardrails/approval/judge.ts). */
+/** Who is asked to put something live. An approver may do that alone, also after asking for it, because somebody else read each change by then (`live` in security-guardrails/approval/judge.ts). */
 export function whoIsAsked(org: Org, team: string, me?: string): string[] {
   const own = approversOf(org, team), names = own.length > 0 ? own : approversOf(org, org.teams.get(team)?.buddy ?? 'platform')
   return [...(me && names.includes(me) ? ['you'] : []), ...names.filter(name => name !== me).map(firstName)]

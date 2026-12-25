@@ -64,17 +64,17 @@ export class Pave {
   }
   /** Every app and every repository of ours, with the name that GitHub has for it. */
   async owned(newest = false): Promise<List> { return ownedIn(await this.ours.main('org', newest)) }
-  /** How GitHub calls the repository of an app now: app-api-payments. */
+  /** How GitHub calls the repository of an app now: product-api-payments. */
   async repositoryOf(app: string): Promise<string> { return namesOf(await this.owned(), app)[0]! }
-  /** The same as a link, or a page of it: https://github.com/pavedroads/app-api-payments/pull/3. */
+  /** The same as a link, or a page of it: https://github.com/pavedroads/product-api-payments/pull/3. */
   async onGitHub(app: string, path = ''): Promise<string> { return onGitHub(await this.owned(), app, path) }
   /** The cell file of an app as it stands on main. */
   async cell(app: string, environment: string, newest = false): Promise<Cell | undefined> {
-    const text = (await this.ours.main('deployments', newest)).files.get(cellPath(app, environment))
+    const text = (await this.ours.main('platform-deployments', newest)).files.get(cellPath(app, environment))
     return text === undefined ? undefined : parse(text)
   }
   async cells(environment: string): Promise<Cell[]> {
-    const { files } = await this.ours.main('deployments')
+    const { files } = await this.ours.main('platform-deployments')
     return [...files].filter(([path]) => path.startsWith('apps/') && path.endsWith(`/${environment}.yaml`)).map(([, text]) => parse(text) as Cell)
   }
   /** app.yaml as it stands at a commit. A commit never changes, so it is asked for once. */
@@ -91,13 +91,13 @@ export class Pave {
 
   /** The versions of our shared builds that count, and the images that nobody may start. */
   async guardrails(newest = false): Promise<{ accepted: Record<string, string[]>; blocked: Set<string>; files: Map<string, string> }> {
-    const { files } = await this.ours.main('guardrails', newest)
+    const { files } = await this.ours.main('security-guardrails', newest)
     return { accepted: parse(files.get('build-versions.yaml') ?? '') ?? {}, blocked: new Set((parse(files.get('blocked.yaml') ?? '') ?? []).map(String)), files }
   }
   /** Which version of each type goes with a version of the shared build. */
   async types(build: string): Promise<Versions> {
-    const all: Record<string, Versions> = parse(await this.ours.file('golden-paths', 'versions.yaml') ?? '') ?? {}, found = all[build]
-    if (!found) throw new Error(`golden-paths/versions.yaml has no line for ${build}`)
+    const all: Record<string, Versions> = parse(await this.ours.file('platform-golden-paths', 'versions.yaml') ?? '') ?? {}, found = all[build]
+    if (!found) throw new Error(`platform-golden-paths/versions.yaml has no line for ${build}`)
     return found
   }
 

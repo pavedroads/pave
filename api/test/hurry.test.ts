@@ -9,19 +9,19 @@ const paper = (said: object): string => `a.${Buffer.from(JSON.stringify({ aud: '
 async function scene(t: TestContext) {
   const w = await world(t)
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('clusters', {})
+  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {})
   const program = await w.start(), order = (said: object) => w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper: paper(said) })
   const ended = (record: string, turn: () => void = () => w.approve()) => w.until(`${record} ends`, async () => { const { state } = (await program.pave.records.row(record))!; return state !== 'open' && state }, turn)
   return { w, program, order, ended }
 }
 
-test('One person from Security blocks an image, and two take the block away: one line in guardrails, there and gone', async t => {
-  const { w, program, order, ended } = await scene(t), about = `sha256:${'b'.repeat(64)}`, said = { order: 'block', about, by: 'amara-nwosu', reason: 'It sends card numbers away', n: 1, app: 'app-api-refunds' }
+test('One person from Security blocks an image, and two take the block away: one line in security-guardrails, there and gone', async t => {
+  const { w, program, order, ended } = await scene(t), about = `sha256:${'b'.repeat(64)}`, said = { order: 'block', about, by: 'amara-nwosu', reason: 'It sends card numbers away', n: 1, app: 'product-api-refunds' }
   const one = await order(said), again = await order(said)
   assert.deepEqual([one.status, again.body.record], [202, one.body.record], 'the same order twice is one record')
   assert.equal(await ended(one.body.record), 'done')
-  assert.match(w.github.file('guardrails', 'blocked.yaml')!, new RegExp(`- ${about} # ${one.body.record}`))
-  const pull = w.github.repo('guardrails').pulls.at(-1)!
+  assert.match(w.github.file('security-guardrails', 'blocked.yaml')!, new RegExp(`- ${about} # ${one.body.record}`))
+  const pull = w.github.repo('security-guardrails').pulls.at(-1)!
   assert.doesNotMatch(`${pull.title} ${pull.body}`, /amara|card numbers/i, 'the public text names nobody and gives no reason')
   const row = (await program.pave.records.row(one.body.record))!
   assert.deepEqual([row.ask, row.person, row.reason, row.app, row.team], ['block', 'amara-nwosu', 'It sends card numbers away', 'refunds', 'checkout'], 'whoever says the name of the repository means the app')
@@ -29,8 +29,8 @@ test('One person from Security blocks an image, and two take the block away: one
   assert.notEqual(back.body.record, one.body.record)
   assert.equal((await order(over)).body.record, back.body.record)
   assert.equal(await ended(back.body.record), 'done')
-  assert.doesNotMatch(w.github.file('guardrails', 'blocked.yaml')!, /bbbb/)
-  assert.match(w.github.repo('guardrails').pulls.at(-1)!.body, /Decided on the approval page, by two people\. Who and why stands in the run record\./)
+  assert.doesNotMatch(w.github.file('security-guardrails', 'blocked.yaml')!, /bbbb/)
+  assert.match(w.github.repo('security-guardrails').pulls.at(-1)!.body, /Decided on the approval page, by two people\. Who and why stands in the run record\./)
   const end = (await program.pave.records.row(back.body.record))!, entries = await program.pave.records.entries(back.body.record)
   assert.deepEqual([end.person, end.reason, entries.filter(entry => entry.what === 'agreed').map(entry => entry.who)], ['tom-okafor', 'It was stopped because: It sends card numbers away', ['daniel-cho']], 'who took it away, and not who blocked it')
 })
@@ -40,7 +40,7 @@ test('While there is one real person, one takes a block away, and nothing says t
   await ended((await order({ ...said, order: 'block' })).body.record)
   const { body } = await order({ ...said, order: 'block again', people: ['amara-nwosu'] })
   assert.equal(await ended(body.record), 'done')
-  assert.match(w.github.repo('guardrails').pulls.at(-1)!.body, /Decided on the approval page\. Who and why/)
+  assert.match(w.github.repo('security-guardrails').pulls.at(-1)!.body, /Decided on the approval page\. Who and why/)
   assert.deepEqual((await program.pave.records.entries(body.record)).filter(entry => entry.what === 'agreed'), [])
 })
 
@@ -84,13 +84,13 @@ test('Let in again before their line went: the change that takes it out is close
 })
 
 test('A rehearsal gets its run record, and changes no line of ours', async t => {
-  const { w, order, ended } = await scene(t), before = [w.github.file('guardrails', 'blocked.yaml'), w.github.file('org', 'teams/checkout.yaml')]
+  const { w, order, ended } = await scene(t), before = [w.github.file('security-guardrails', 'blocked.yaml'), w.github.file('org', 'teams/checkout.yaml')]
   for (const said of [{ order: 'block', about: `sha256:${'c'.repeat(64)}`, n: 3 }, { order: 'out', about: 'owen-price', n: 4 }, { order: 'out again', about: 'owen-price', n: 4 }, { order: 'not-me', about: 'leila-haddad', n: 6 }]) {
     const { status, body } = await order({ ...said, by: 'amara-nwosu', reason: 'A rehearsal', rehearsal: true })
     assert.deepEqual([status, await ended(body.record, () => {})], [202, 'done'], JSON.stringify(body))
   }
-  assert.deepEqual([w.github.file('guardrails', 'blocked.yaml'), w.github.file('org', 'teams/checkout.yaml')], before)
-  assert.equal(w.github.repo('guardrails').pulls.length + w.github.repo('org').pulls.length, 0)
+  assert.deepEqual([w.github.file('security-guardrails', 'blocked.yaml'), w.github.file('org', 'teams/checkout.yaml')], before)
+  assert.equal(w.github.repo('security-guardrails').pulls.length + w.github.repo('org').pulls.length, 0)
 })
 
 test('"That was not me" from the approval page does what the command does, and calls Security once', async t => {
@@ -99,12 +99,12 @@ test('"That was not me" from the approval page does what the command does, and c
   w.kube.healthy('refunds', 'staging', 31)
   const asked = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' }), { record } = asked.body
   assert.equal(asked.status, 202, JSON.stringify(asked.body))
-  await w.until('the request', () => /to production/.test(w.github.repo('deployments').pulls.at(-1)!.title))
+  await w.until('the request', () => /to production/.test(w.github.repo('platform-deployments').pulls.at(-1)!.title))
   const said = await order({ order: 'not-me', about: 'leila-haddad', by: 'leila-haddad', record, n: 7 })
   assert.deepEqual([said.status, said.body.record], [202, record], JSON.stringify(said.body))
-  await w.until('the image is blocked', () => w.github.file('guardrails', 'blocked.yaml')!.includes(image.image), () => w.approve())
+  await w.until('the image is blocked', () => w.github.file('security-guardrails', 'blocked.yaml')!.includes(image.image), () => w.approve())
   await w.until('it is refused', async () => (await program.pave.records.row(record))!.state === 'refused')
-  assert.equal(w.github.repo('clusters').issues.length, 0, 'pave-approval has called Security already')
+  assert.equal(w.github.repo('platform-clusters').issues.length, 0, 'pave-approval has called Security already')
 })
 
 test('An order that nobody knows, or without a name, is refused, and only pave-approval gives one', async t => {
@@ -115,7 +115,7 @@ test('An order that nobody knows, or without a name, is refused, and only pave-a
 
 test('An agent stops for one person, and goes on when two said so on the approval page', async t => {
   const w = await world(t)
-  w.github.addRepo('agents', AGENTS)
+  w.github.addRepo('platform-agents', AGENTS)
   const program = await w.start(), order = (said: object) => w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper: paper({ about: 'upkeep', by: 'leila-haddad', reason: 'It changes the wrong lines', n: 12, ...said }) })
   const paused = async (): Promise<unknown> => (await w.call(program, 'ben-whitfield', 'GET', '/v1/agents')).body.agents[0].paused
   const stopped = await order({ order: 'agent' })

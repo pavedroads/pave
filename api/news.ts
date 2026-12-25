@@ -14,12 +14,12 @@ import { takeSite } from './site.ts'
 const TOOLS: readonly string[] = tools
 const DAY = 24 * 3600_000
 export type Asked = { ask: string; image?: string; version?: string; images?: { name: string; digest: string }[]; files?: { name: string; sha256: string }[]; sealed?: string }
-/** `repository`: the name that we use for it, so a run in app-api-payments is a build of payments. */
+/** `repository`: the name that we use for it, so a run in product-api-payments is a build of payments. */
 export type Origin = { repository: string; team: string; run: number; commit: string; branch: string; event: string; person: string; build: string; pull?: number }
 export type Take = (asked: Asked, origin: Origin) => Promise<string | undefined>
 
 /** The parts of our shared build that this run used: `app`, `tool` or `repository`, and the version. */
-const sharedIn = (run: any): [string, string][] => (run.referenced_workflows ?? []).flatMap((w: any) => { const [, name, at] = /^pavedroads\/workflows\/\.github\/workflows\/(\w+)\.yml@(?:refs\/tags\/)?(v\d+\.\d+\.\d+)$/.exec(w.path) ?? []; return name ? [[name, at]] : [] })
+const sharedIn = (run: any): [string, string][] => (run.referenced_workflows ?? []).flatMap((w: any) => { const [, name, at] = /^pavedroads\/platform-workflows\/\.github\/workflows\/(\w+)\.yml@(?:refs\/tags\/)?(v\d+\.\d+\.\d+)$/.exec(w.path) ?? []; return name ? [[name, at]] : [] })
 
 /** What this run may ask for. Undefined means: nothing. */
 export function mayAsk(run: any, repository: string, accepted: Record<string, string[]>): { ask: string; build: string } | undefined {
@@ -30,7 +30,7 @@ export function mayAsk(run: any, repository: string, accepted: Record<string, st
   if (!onMain) return undefined
   // A version is asked for only by the build that Pave itself began. Whoever starts one by hand gets signatures, and no version.
   if (file === 'ci.yml' && TOOLS.includes(repository) && build('tool')) return run.event === 'repository_dispatch' && run.actor?.login === 'pavedroads-pave[bot]' ? { ask: 'version', build: build('tool')! } : undefined
-  if (file === 'copy.yml' && repository === 'images') return { ask: 'copy', build: '' }
+  if (file === 'copy.yml' && repository === 'platform-images') return { ask: 'copy', build: '' }
   if (repository === 'org' && ['people.yml', 'settings.yml'].includes(file!)) return { ask: 'news', build: '' }
   if (repository.startsWith('team-')) return { ask: 'site', build: '' }
   return undefined
@@ -75,8 +75,8 @@ export class News {
 
   async one(repository: string, org: Org): Promise<void> {
     const { pave } = this, { sql } = pave.records, repo = pave.github.with(repository, { actions: 'read' })
-    // `images` tells of each copy that everybody can read, also in a run where another copy went wrong.
-    const { data } = await repo.news(`/actions/runs?status=${repository === 'images' ? 'completed' : 'success'}&per_page=50`)
+    // `platform-images` tells of each copy that everybody can read, also in a run where another copy went wrong.
+    const { data } = await repo.news(`/actions/runs?status=${repository === 'platform-images' ? 'completed' : 'success'}&per_page=50`)
     if (data && !this.labelled.has(repository) && (isApp(repository) || TOOLS.includes(repository))) {
       // New or old, once after each start. Without labels a team can still work, so they never hold up the news.
       await sizeLabels(pave, repository).then(() => this.labelled.add(repository), error => pave.log({ level: 'warn', repository, text: `no labels for the size of a change: ${error.message}` }))
@@ -90,7 +90,7 @@ export class News {
       // Whoever takes a new version of the shared build too early loses nothing: such a run is not ticked off, so it goes on by itself once that version counts.
       const key = runKey(run), version = waitsFor(run, repository, accepted)
       if (!version) { await this.run(repository, org, repo, run, accepted); over.push(key); continue }
-      if (!this.told.has(key)) pave.log({ level: 'warn', repository, run: run.id, text: `this build waits: ${version} of our shared build does not count here yet. Security adds it to build-versions.yaml in guardrails` })
+      if (!this.told.has(key)) pave.log({ level: 'warn', repository, run: run.id, text: `this build waits: ${version} of our shared build does not count here yet. Security adds it to build-versions.yaml in security-guardrails` })
       this.told.add(key)
     }
     if (over.length > 0) {

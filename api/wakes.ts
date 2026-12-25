@@ -79,7 +79,7 @@ async function flaws(pave: Pave, app: string, pulls: Pull[]): Promise<Woken[]> {
   const lock = await pave.github.with(app, { contents: 'read' }).file('package-lock.json'), packages: Record<string, { version?: string }> = lock ? JSON.parse(lock).packages ?? {} : {}
   return found.flatMap(({ id, package: name, fix, number }) => {
     const version = packages[`node_modules/${name}`]?.version
-    // Somebody moves it already, or it lies in the image below: then the repository images mends it, and the round brings it here.
+    // Somebody moves it already, or it lies in the image below: then the repository platform-images mends it, and the round brings it here.
     if (!version || pulls.some(pull => movesOf(pull).some(move => move.name === name))) return []
     const file = packages[''] && name! in ({ ...(packages[''] as any).dependencies, ...(packages[''] as any).devDependencies }) ? 'package.json' : 'package-lock.json'
     return [{ key: `flaw-with-a-fix ${app} ${number}`, event: { kind: 'flaw-with-a-fix' as const, says: `Porthos found ${id} in ${name} ${version}. ${fix} mends it.` }, about: { name: name!, version, file }, versions: { [name!]: [{ version: fix!, day: new Date(Date.now()).toISOString().slice(0, 10), mends: id! }] } }]

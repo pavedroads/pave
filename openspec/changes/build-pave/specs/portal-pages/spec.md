@@ -27,7 +27,7 @@ The Releases tab SHALL list each version with its label, who wrote, read and put
 - **THEN** v1.2.0 says "went back at 03:12, Chloe Dubois, INC-209, R-1093", and v1.1.0 is Latest
 
 ### Requirement: The portal decides nothing
-The portal SHALL ask the Pave API with the person's own sign-in, and show only what they may see. What an issue may not say in public (`clusters/alarms`) stands here. A button that needs a yes opens the page of `guardrails/approval`.
+The portal SHALL ask the Pave API with the person's own sign-in, and show only what they may see. What an issue may not say in public (`platform-clusters/alarms`) stands here. A button that needs a yes opens the page of `security-guardrails/approval`.
 
 #### Scenario: Ines opens refunds
 - **WHEN** Ines of Merchants opens the logs of refunds
@@ -41,7 +41,7 @@ Each team SHALL have a page with its apps, people, budget, cost, board and wiki,
 - **THEN** they see "£392 of £400", one change that waits for an approver, and a message that failed five times
 
 ### Requirement: One map, and one list of images
-The portal SHALL draw one map of all apps and partners from `openTo` and `calls` (`specs/app-file`). Another page SHALL list each approved image with its end, the next base, and the apps on it with their teams (`images/end-of-life`), and what we turned down and why (`images/approved-list`).
+The portal SHALL draw one map of all apps and partners from `openTo` and `calls` (`specs/app-file`). Another page SHALL list each approved image with its end, the next base, and the apps on it with their teams (`platform-images/end-of-life`), and what we turned down and why (`platform-images/approved-list`).
 
 #### Scenario: Before payments changes
 - **WHEN** Leila opens the map at payments

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { readCompany } from '@pavedroads/specs'
@@ -9,8 +10,8 @@ import { platform } from './help.ts'
 
 // The example company of specs: the same apps and teams as on our slides.
 const company: Record<string, string> = readCompany(join(import.meta.dirname, '../../node_modules/@pavedroads/specs/company'))
-const refunds = company['app-api-refunds/app.yaml']
-const check = (text: string, main: Record<string, string> | undefined = company) => compared({ folder: '/nowhere/app-api-refunds', text }, main)
+const refunds = company['product-api-refunds/app.yaml']
+const check = (text: string, main: Record<string, string> | undefined = company) => compared({ folder: '/nowhere/product-api-refunds', text }, main)
 
 test('A typing mistake', () => {
   const line = refunds.split('\n').findIndex(text => /openTo:/.test(text)) + 1
@@ -44,11 +45,11 @@ test('A file that nobody can read', async t => {
 })
 
 test('Two lines for one app: the file is still read, and the wrong one of the two hears it', () => {
-  const two = { ...company, 'org/repositories.yaml': company['org/repositories.yaml'].replace('app-api-refunds: checkout', 'app-api-refunds: checkout\napp-web-refunds: settlement') }
+  const two = { ...company, 'org/repositories.yaml': company['org/repositories.yaml'].replace('product-api-refunds: checkout', 'product-api-refunds: checkout\napp-web-refunds: settlement') }
   assert.notEqual(two['org/repositories.yaml'], company['org/repositories.yaml'])
   assert.equal(check(refunds, two).exit, 0)
   assert.match(check(refunds.replace('openTo:', 'openFor:'), two).lines[0], /openFor is not a key/)
-  assert.match(compared({ folder: '/nowhere/app-web-refunds', text: refunds }, two).lines[0], /org says refunds lives in app-api-refunds, and this repository is called app-web-refunds\./)
+  assert.match(compared({ folder: '/nowhere/product-web-refunds', text: refunds }, two).lines[0], /org says refunds lives in product-api-refunds, and this repository is called product-web-refunds\./)
 })
 
 test('No rule says no', () => {
@@ -58,6 +59,17 @@ test('No rule says no', () => {
   assert.match(lines.at(-1)!, /^Nothing changes, compared with main\.$/)
 })
 
+test('The Dockerfile stands on something that is no base of ours: the bases are those of platform-images on main', t => {
+  const folder = join(mkdtempSync(join(tmpdir(), 'pave-check-')), 'product-api-refunds'), on = (base: string) => {
+    writeFileSync(join(folder, 'Dockerfile'), `FROM ghcr.io/pavedroads/images/${base}:2026.12.25@sha256:${'a'.repeat(64)}\nCOPY build/app /app/\nENTRYPOINT ["/nodejs/bin/node", "/app/main.js"]\n`)
+    return compared({ folder, text: refunds }, company)
+  }
+  t.after(() => rmSync(join(folder, '..'), { recursive: true }))
+  mkdirSync(folder)
+  assert.equal(on('node-26').exit, 0, on('node-26').lines.join('\n'))
+  assert.deepEqual([on('postgres-18').exit, on('postgres-18').lines[0]], [3, 'Dockerfile line 1: postgres-18 is not one of our bases.'])
+})
+
 test('What will change', () => {
   const { exit, lines } = check(refunds.replace(/REFUND_WINDOW_DAYS: \S+?([,}\s])/, 'REFUND_WINDOW_DAYS: 150$1'))
   assert.equal(exit, 0, lines.join('\n'))
@@ -65,11 +77,11 @@ test('What will change', () => {
 })
 
 test('refunds gets its new repository name: the check compares with what main has of refunds, under whichever of the two names it lies there', () => {
-  const { 'app-api-refunds/app.yaml': file, 'org/repositories.yaml': lines, ...others } = company, bigger = file.replace(/production: \{size: medium\}/, 'production: {size: large}')
-  const line = { before: 'refunds: checkout', after: 'app-api-refunds: {team: checkout, was: refunds}' }, moments: Record<string, Record<string, string>> = {
-    'before': { 'refunds/app.yaml': file, 'org/repositories.yaml': lines.replace('app-api-refunds: checkout', line.before) },
-    'org says it, and GitHub not yet': { 'refunds/app.yaml': file, 'org/repositories.yaml': lines.replace('app-api-refunds: checkout', line.after) },
-    'after': { 'app-api-refunds/app.yaml': file, 'org/repositories.yaml': lines.replace('app-api-refunds: checkout', line.after) },
+  const { 'product-api-refunds/app.yaml': file, 'org/repositories.yaml': lines, ...others } = company, bigger = file.replace(/production: \{size: medium\}/, 'production: {size: large}')
+  const line = { before: 'refunds: checkout', after: 'product-api-refunds: {team: checkout, was: refunds}' }, moments: Record<string, Record<string, string>> = {
+    'before': { 'refunds/app.yaml': file, 'org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.before) },
+    'org says it, and GitHub not yet': { 'refunds/app.yaml': file, 'org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.after) },
+    'after': { 'product-api-refunds/app.yaml': file, 'org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.after) },
   }
   for (const [when, files] of Object.entries(moments)) {
     assert.ok(files['org/repositories.yaml'].includes('refunds: '), when)
@@ -87,7 +99,7 @@ test('Leila asks for a bigger database', () => {
 })
 
 test('Without GitHub the file alone is looked at, and the command says so', () => {
-  const { exit, lines } = compared({ folder: '/nowhere/app-api-refunds', text: refunds }, undefined)
+  const { exit, lines } = compared({ folder: '/nowhere/product-api-refunds', text: refunds }, undefined)
   assert.equal(exit, 0, lines.join('\n'))
   assert.match(lines.at(-1)!, /^GitHub did not answer, so we looked at this file alone/)
 })

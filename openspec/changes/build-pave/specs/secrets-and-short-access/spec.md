@@ -28,7 +28,7 @@ Outside production one person is enough. For production the value SHALL be typed
 - **THEN** production refuses it, because its digest is another one
 
 ### Requirement: One hour inside, and it ends by itself
-`pave access request` SHALL open one app in production for one person for 60 minutes at most, once a second person agreed (`guardrails/approval`). Pave puts a tool image beside the program, and every command is recorded; if that can't be written down, the look closes. An alarm tells whoever is on call, past Pave.
+`pave access request` SHALL open one app in production for one person for 60 minutes at most, once a second person agreed (`security-guardrails/approval`). Pave puts a tool image beside the program, and every command is recorded; if that can't be written down, the look closes. An alarm tells whoever is on call, past Pave.
 
 #### Scenario: Yuki looks for stuck refunds
 - **GIVEN** INC-209, and Sofia agreed at 14:12

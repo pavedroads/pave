@@ -86,7 +86,7 @@ export async function create(input: Input): Promise<Output> {
   }
 }
 
-/** The new repository, on this laptop, in a folder with the name that Pave says: ./app-api-refunds. When that does not work, nothing is lost. */
+/** The new repository, on this laptop, in a folder with the name that Pave says: ./product-api-refunds. When that does not work, nothing is lost. */
 function copy(address: unknown): string | undefined {
   const [, name] = /^https:\/\/github\.com\/pavedroads\/([a-z0-9][a-z0-9-]*)$/.exec(String(address)) ?? []
   if (!name || existsSync(name)) return undefined

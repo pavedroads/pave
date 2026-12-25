@@ -16,7 +16,7 @@ export function checkDockerfile(text: string, bases: string[]): Wrong[] {
   const base = from.exec(lines[0])?.[1]
   if (!base) {
     const image = /^FROM\s+(\S+)/i.exec(lines[0])?.[1]
-    say(0, image ? `${image} is not one of our bases.` : 'It begins with FROM and one of our bases.', `Use ${nearest(image ?? '', bases)}. The exact line stands at https://github.com/pavedroads/images`)
+    say(0, image ? `${image} is not one of our bases.` : 'It begins with FROM and one of our bases.', `Use ${nearest(image ?? '', bases)}. The exact line stands at https://github.com/pavedroads/platform-images`)
   } else if (bases.length && !bases.includes(base)) say(0, `${base} is not one of our bases.`, `Use ${nearest(base, bases)}.`)
   lines.slice(1).forEach((line, k) => {
     const at = k + 1, last = at === lines.length - 1

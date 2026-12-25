@@ -13,14 +13,14 @@ Pave SHALL start each image built from `main` in development and, once it is hea
 - **THEN** the status says "v1.1.0 can go to production"
 
 ### Requirement: A promote checks, freezes and asks
-`pave release promote` SHALL take the draft whose image runs in staging, and refuse (exit 6) without 30 healthy minutes there and `ready`, unless two people signed (`porthos/ready`), or when it calls an app or a partner not open to it in production. Pave writes the ask's number into that draft, which freezes version, image and values, and asks for the yes with a request (`deployments/change-by-request`). After a no the number comes out, and the draft goes on. The next release waits for this one.
+`pave release promote` SHALL take the draft of the image in staging, and refuse (exit 6) without 30 healthy minutes there and `ready`, unless two people signed (`security-scanning/ready`), or when it calls an app or partner not open to it in production. Pave writes the ask's number into that draft, which freezes version, image and values, and asks for a yes with a request (`platform-deployments/change-by-request`). After a no the number comes out, and the draft goes on. The next release waits.
 
 #### Scenario: Leila asks
 - **WHEN** Leila types `pave release promote refunds`
 - **THEN** they see "copies 2 to 3, REFUND_WINDOW_DAYS 90 to 120, read by Sofia, error budget 82% left", and Sofia and Yuki are asked
 
 ### Requirement: The tag stands on what was agreed
-After the yes Pave SHALL publish the version (`specs/release`), a tool's once it is built (`workflows/tool-release`). The tag SHALL stand on the commit that was agreed to and built, whatever the draft says.
+After the yes Pave SHALL publish the version (`specs/release`), a tool's once it is built (`platform-workflows/tool-release`). The tag SHALL stand on the commit that was agreed to and built, whatever the draft says.
 
 #### Scenario: Something moves after the question
 - **WHEN** Owen merges a `minor` while Sofia reads R-1077, and a thief points the draft to a branch

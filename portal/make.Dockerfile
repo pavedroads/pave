@@ -1,6 +1,6 @@
 # Makes the files of the portal from nothing: OpenRiti's portal at one commit, our patch of a few lines, and our pages.
 # `node portal/build.ts` runs it and leaves them in portal/build/. The image itself is made from Dockerfile, which only copies:
-# the shared build signs no other shape (github.com/pavedroads/workflows/blob/main/docs/lock.md).
+# the shared build signs no other shape (github.com/pavedroads/platform-workflows/blob/main/docs/lock.md).
 # The order of the steps follows OpenRiti's own Dockerfile for a portal (Apache-2.0).
 # Every version is fixed: the tools by digest, the source by commit, each package by its checksum in yarn.lock.
 

@@ -1,4 +1,4 @@
-// The images of others that we may use: the cards of `images`, who looks after each, until when it is mended, which of our apps stand on it, and what Porthos found in it.
+// The images of others that we may use: the cards of `platform-images`, who looks after each, until when it is mended, which of our apps stand on it, and what Porthos found in it.
 import { parse } from 'yaml'
 import { isMissing } from './github.ts'
 import type { Pave } from './pave.ts'
@@ -7,7 +7,7 @@ import { called, type Somebody } from './rights.ts'
 
 type Card = { name: string; owner: string; purpose: string; use: 'base' | 'tool' | 'as-is'; ends: string; next?: string }
 type App = { app: string; team: string }
-const REPOSITORY = 'https://github.com/pavedroads/images', FIVE = 5 * 60_000
+const REPOSITORY = 'https://github.com/pavedroads/platform-images', FIVE = 5 * 60_000
 const named = (text = ''): string[] => [...new Set([...text.matchAll(/\bpavedroads\/images\/([a-z0-9-]+)[:@]/g)].map(found => found[1]!))]
 /** A cell of the list, without its signs for bold, code and links. */
 const plain = (text: string): string => text.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*|`/g, '').trim()
@@ -31,7 +31,7 @@ async function under(pave: Pave, app: string): Promise<string[]> {
 
 /** image -> the apps on it: by their Dockerfile, and by the types behind their database, topic and files. */
 async function standing(pave: Pave, apps: App[]): Promise<Map<string, App[]>> {
-  const types = (await pave.ours.main('golden-paths')).files, cells = (await Promise.all((['development', 'staging', 'production'] as const).map(place => pave.cells(place)))).flat(), on = new Map<string, App[]>()
+  const types = (await pave.ours.main('platform-golden-paths')).files, cells = (await Promise.all((['development', 'staging', 'production'] as const).map(place => pave.cells(place)))).flat(), on = new Map<string, App[]>()
   await Promise.all(apps.map(async one => {
     const used = cells.filter(cell => cell.app === one.app).flatMap(cell => [...Object.values(cell.components), ...Object.values(cell.resources ?? {})]).flatMap(({ type }) => named(types.get(`types/${type.replace(' ', '-')}.yaml`)))
     for (const name of new Set([...await under(pave, one.app), ...used])) on.set(name, [...on.get(name) ?? [], one])
@@ -50,7 +50,7 @@ function turnedDown(list = ''): { name: string; why: string; instead: string; lo
 }
 
 export async function imagesOf(pave: Pave, who: Somebody, apps: App[]): Promise<object> {
-  const [{ files }, on] = await Promise.all([pave.ours.main('images'), standing(pave, apps)]), cards = [...files].filter(([path, text]) => /^[a-z0-9-]+\.yaml$/.test(path) && /^kind: Image$/m.test(text)), order = ['base', 'as-is', 'tool']
+  const [{ files }, on] = await Promise.all([pave.ours.main('platform-images'), standing(pave, apps)]), cards = [...files].filter(([path, text]) => /^[a-z0-9-]+\.yaml$/.test(path) && /^kind: Image$/m.test(text)), order = ['base', 'as-is', 'tool']
   const found = async ({ name, owner }: Card): Promise<object> => {
     if (!who.security && !who.teams.some(one => one.team === owner)) return { no: `What Porthos found in ${name} is for ${called(owner)} and Security` }
     const all = await findingsOf(pave, `images/${name}`).catch(() => undefined)

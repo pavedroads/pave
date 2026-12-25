@@ -59,7 +59,7 @@ export const commands: Command[] = [
     flags: [type, { name: 'language', value: 'LANGUAGE', words: ['node', 'java'], what: 'the language of the starter code. Without it: node' }, team('who owns it. Needed only when you are in several teams'),
       { name: 'purpose', value: 'TEXT', what: 'what it is for, in one sentence' }, { name: 'tier', value: 'TIER', words: ['critical', 'standard', 'low'], what: 'how long it may be down: 4 hours, 1 working day or 3 days' },
       { name: 'data', value: 'DATA', words: ['confidential', 'internal', 'public'], what: 'who may look inside: its team, all of us, or anybody' }],
-    more: 'It asks what you leave out, shows the plan and waits for your yes. Its repository, and the folder that you get here, have the type in front of the name, such as app-api-refunds. Everywhere else the app is called as you say.',
+    more: 'It asks what you leave out, shows the plan and waits for your yes. Its repository, and the folder that you get here, have product- and the type in front of the name, such as product-api-refunds. Everywhere else the app is called as you say.',
     example: 'pave app create refunds --type api\npave app create refunds --type api --plan', run: async () => (await apps()).create,
   },
   {
@@ -113,7 +113,7 @@ export const commands: Command[] = [
   // ---- to customers
   {
     words: 'release promote', says: 'put it live, or ask for it', changes: 'pave', who: 'engineers and approvers', args: [app], flags: [{ name: 'few-calls', what: 'let the release that waits for calls go on without them' }],
-    more: 'It freezes the image and all that will change in production, then tells the people who may say yes. A new version gets more calls only after 200 of them went well. When an app has so few that this takes too long, another approver of your team can let it go on.',
+    more: 'It freezes the image and all that will change in production, then tells the people who may say yes. A new version gets more calls only after 200 of them went well. When an app has so few that this takes too long, another approver of your team can let it go on. A tool of ours goes by the name of its repository, such as platform-pave.',
     example: 'pave release promote refunds\npave release promote refunds --few-calls --reason "A quiet Sunday"', run: async () => (await releases()).promote,
   },
   { words: 'release status', says: 'how far is it, and what does it wait for?', who: 'everybody', args: [app], flags: [{ name: 'wait', what: 'wait until customers have it' }], example: 'pave release status refunds', run: async () => (await releases()).status },

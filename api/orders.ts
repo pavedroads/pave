@@ -71,7 +71,7 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
       where r.app = ${app} and r.state = 'open' and s.input->>'environment' = ${environment} and (r.asked_at, r.record) < (${job.row.asked_at}, ${job.record}) limit 1`
     if (before) return { wait: 2, for: 'the line of the order before it' }
     const change: Change = {
-      repository: 'deployments', title: `${what === 'pause' ? 'Pause' : 'Resume'} ${thing} in ${environment}`, waits: 'the check of pave-approval',
+      repository: 'platform-deployments', title: `${what === 'pause' ? 'Pause' : 'Resume'} ${thing} in ${environment}`, waits: 'the check of pave-approval',
       text: [`${who} ${what === 'pause' ? 'stopped' : 'started'} ${thing} in ${environment}.`],
       files: async main => {
         const path = cellPath(app, environment), text = await main(path)
@@ -86,7 +86,7 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
       select r.record from records r join steps s on s.record = r.record and s.name = 'heard' and s.state = 'done'
       where r.app = ${app} and r.ask = 'resume' and s.input->>'environment' = ${environment} and (s.input->>'part' is null or s.input->>'part' = ${part ?? null}) and (r.asked_at, r.record) > (${job.row.asked_at}, ${job.record}) order by r.asked_at limit 1`
     if (later && !await isMerged(pave.github, job.record, change)) {
-      await close(pave.github, job.record, 'deployments', `${later.record} let it go on`)
+      await close(pave.github, job.record, 'platform-deployments', `${later.record} let it go on`)
       job.say('pave', 'goes-on', { environment, with: later.record })
       return { done: { nothing: true } }
     }
@@ -99,13 +99,13 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
   const heard: Handler = async job => {
     const { environment } = job.input, app = job.row.app!, stand = await pave.maps.read(app, environment), id = job.results.order?.id
     if (stand && (stand.state?.asked === id || (stand.state && stand.ask?.id !== id))) { job.say('pave-releases', 'done', { environment, ...(stand.says ? { text: stand.says.text } : {}) }); return { done: {} } }
-    return late(job, 10, 'the release controller', new End('failed', 'The release controller did not answer for 10 minutes. The way by hand stands in clusters/by-hand'), 2)
+    return late(job, 10, 'the release controller', new End('failed', 'The release controller did not answer for 10 minutes. The way by hand stands in platform-clusters/by-hand'), 2)
   }
 
   const moved: Handler = async job => {
     const app = job.row.app!, state = (await pave.maps.read(app, 'production'))?.state, { to } = job.input
     const there = !!state && (state.main?.image === to.image || (state.next?.image === to.image && state.share === 100))
-    if (!there) return late(job, 15, 'the calls to move', new End('failed', `The calls did not go back in 15 minutes. The way by hand stands in clusters/by-hand`), 2)
+    if (!there) return late(job, 15, 'the calls to move', new End('failed', `The calls did not go back in 15 minutes. The way by hand stands in platform-clusters/by-hand`), 2)
     job.say('pave-releases', 'calls-went-back', { from: job.input.from, to: to.version })
     return { done: {} }
   }

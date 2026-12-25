@@ -10,7 +10,7 @@ import { world } from './world.ts'
 async function scene(t: TestContext) {
   const w = await world(t)
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('clusters', {})
+  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {})
   const program = await w.start(), image = w.build('refunds')
   await w.until('it is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(); w.deploy(); w.porthos() })
   return { w, program, image }
@@ -77,17 +77,17 @@ test('That was not me: what waits is refused, the image is blocked, and Security
   w.kube.healthy('refunds', 'staging', 31)
   const asked = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' }), { record } = asked.body
   assert.equal(asked.status, 202, JSON.stringify(asked.body))
-  await w.until('the request', () => /to production/.test(w.github.repo('deployments').pulls.at(-1)!.title))
+  await w.until('the request', () => /to production/.test(w.github.repo('platform-deployments').pulls.at(-1)!.title))
   assert.equal((await w.call(program, 'ravi-shah', 'POST', `/v1/records/${record}/not-me`, {})).status, 403)
   const said = await w.call(program, 'leila-haddad', 'POST', `/v1/records/${record}/not-me`, {})
   assert.deepEqual([said.status, said.body.asked], [202, ['Daniel', 'Amara']], JSON.stringify(said.body))
   await w.until('it is refused', async () => (await program.pave.records.row(record))!.state === 'refused')
-  assert.equal(w.github.repo('deployments').pulls.at(-1)!.state, 'closed')
-  await w.until('the image is blocked', () => w.github.file('guardrails', 'blocked.yaml')!.includes(image.image), () => w.approve())
+  assert.equal(w.github.repo('platform-deployments').pulls.at(-1)!.state, 'closed')
+  await w.until('the image is blocked', () => w.github.file('security-guardrails', 'blocked.yaml')!.includes(image.image), () => w.approve())
   const out = await w.call(program, 'leila-haddad', 'GET', '/v1/me', undefined, { minutesAgo: 1 })
   assert.deepEqual([out.status, out.body.message], [401, 'You said "that was not me", so every sign-in of yours has ended. Sign in again.'])
-  await w.until('Security hears', () => w.github.repo('clusters').issues[0])
-  assert.match(w.github.repo('clusters').issues[0]!.body, new RegExp(`^Somebody says ${record} was not them\\. Security has to look`))
+  await w.until('Security hears', () => w.github.repo('platform-clusters').issues[0])
+  assert.match(w.github.repo('platform-clusters').issues[0]!.body, new RegExp(`^Somebody says ${record} was not them\\. Security has to look`))
   await new Promise(done => setTimeout(done, 1100))                                              // signed in anew
   assert.match((await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body.message, /blocked/)
 })
@@ -124,8 +124,8 @@ test('Somebody who has to go and can still sign in after a minute: Platform is c
   await new Promise<void>(done => people.listen(0, '127.0.0.1', done))
   t.after(() => { people.closeAllConnections(); people.close() })
   w.parts.settings.people = `http://127.0.0.1:${(people.address() as { port: number }).port}`
-  w.github.addRepo('clusters', {})
-  const { pave } = w.pave(), { sql } = pave.records, alarms = () => w.github.repo('clusters').issues, part = (what: object) => Buffer.from(JSON.stringify(what)).toString('base64url')
+  w.github.addRepo('platform-clusters', {})
+  const { pave } = w.pave(), { sql } = pave.records, alarms = () => w.github.repo('platform-clusters').issues, part = (what: object) => Buffer.from(JSON.stringify(what)).toString('base64url')
   const arrives = (id: string, order: 'out' | 'in', seconds: number) => sql`insert into seen (source, mark, at) values (${`paper:${id}`}, ${`${part({ typ: 'order+jwt' })}.${part({ order, name: 'owen-price', by: 'amara-mensah', jti: id })}.signed`}, ${new Date(Date.now() - seconds * 1000)})`
   const calls = async () => (await sql<{ state: string }[]>`select state from records where ask = 'alarm'`).map(one => one.state)
   const silent = async () => { mood = 503; await assert.rejects(carry(pave), /The sign-in does not take an order/) }, answers = async (status: number) => { mood = status; await carry(pave) }
@@ -174,14 +174,14 @@ test('What the portal and the command read: people, apps, a team, costs, and why
 })
 
 test('Somebody types the name of the repository where an app is wanted: Pave understands it, in the address, behind the question mark and in what is sent', async t => {
-  const { w, program } = await scene(t), call = async (method: string, path: string, body?: object, key?: string) => (await w.call(program, 'leila-haddad', method, path, body, key ? { key } : {})).body, same = async (path: string) => { const [one, other] = [await call('GET', path), await call('GET', path.replace('refunds', 'app-api-refunds'))]; assert.deepEqual({ ...other, asOf: '' }, { ...one, asOf: '' }, path) }
+  const { w, program } = await scene(t), call = async (method: string, path: string, body?: object, key?: string) => (await w.call(program, 'leila-haddad', method, path, body, key ? { key } : {})).body, same = async (path: string) => { const [one, other] = [await call('GET', path), await call('GET', path.replace('refunds', 'product-api-refunds'))]; assert.deepEqual({ ...other, asOf: '' }, { ...one, asOf: '' }, path) }
   for (const path of ['/v1/apps/refunds', '/v1/apps/refunds/releases', '/v1/apps/refunds/cost', '/v1/apps/refunds/why', '/v1/records?about=refunds/api', '/v1/secrets?app=refunds']) await same(path)
-  assert.equal((await call('GET', '/v1/apps/app-api-refund')).message, 'There is no app called refund. Did you mean refunds?')
+  assert.equal((await call('GET', '/v1/apps/product-api-refund')).message, 'There is no app called refund. Did you mean refunds?')
   w.kube.healthy('refunds', 'staging', 31)
-  const { record } = await call('POST', '/v1/releases', { app: 'app-api-refunds' }, 'one-key-of-leila')
+  const { record } = await call('POST', '/v1/releases', { app: 'product-api-refunds' }, 'one-key-of-leila')
   assert.equal((await program.pave.records.row(record))!.app, 'refunds')
   assert.equal((await call('POST', '/v1/releases', { app: 'refunds' }, 'one-key-of-leila')).record, record, 'it is the same ask')
-  assert.match((await call('POST', '/v1/apps', { name: 'app-api-fees', team: 'checkout', type: 'api', purpose: 'Works out fees', tier: 'low', data: 'internal' })).message, /Take fees/, 'the name of a new app stays as it was typed')
+  assert.match((await call('POST', '/v1/apps', { name: 'product-api-fees', team: 'checkout', type: 'api', purpose: 'Works out fees', tier: 'low', data: 'internal' })).message, /Take fees/, 'the name of a new app stays as it was typed')
 })
 
 test('A quiet connection stays open: the next question on it gets its answer, also after more than five seconds', async t => {

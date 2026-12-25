@@ -9,14 +9,14 @@ import { world, type World } from './world.ts'
 const PAYOUTS = 'apiVersion: pavedroads.dev/v1\nkind: App\nname: payouts\nowner: settlement\npurpose: Pays businesses out\ntier: critical\ndata: confidential\ncomponents:\n  api:\n    type: api\n  payout-file:\n    type: job\n    schedule: "30 2 * * 1-5"\n'
 /** payouts runs in production, with a job that sends the file to the bank. */
 async function scene(t: TestContext) {
-  const w = await world(t), cell = cellOf({ app: readApp(PAYOUTS), environment: 'production', version: 'v1.4.0', image: `sha256:${'4'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.0.0'] })
+  const w = await world(t), cell = cellOf({ app: readApp(PAYOUTS), environment: 'production', version: 'v1.4.0', image: `sha256:${'4'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] })
   w.github.addRepo('payouts', { 'app.yaml': PAYOUTS })
-  w.github.commit('deployments', { 'apps/payouts/production.yaml': cellText(cell) })
+  w.github.commit('platform-deployments', { 'apps/payouts/production.yaml': cellText(cell) })
   w.deploy(); w.kube.healthy('payouts', 'production', 60)
   const program = await w.start(), hear = () => { const ask = w.kube.order('payouts', 'production'); if (ask) w.kube.state('payouts', 'production', state => ({ asked: ask.id, paused: ask.do === 'pause' ? [...new Set([...state.paused, ask.part ?? '*'])] : ask.do === 'resume' ? state.paused.filter(part => ask.part && part !== ask.part) : state.paused })) }, obey = () => { w.approve(); hear() }
   return { w, program, hear, obey, ended: (record: string) => w.until(`${record} ends`, async () => (await program.pave.records.row(record))!.state === 'done', obey) }
 }
-const file = (w: World) => parse(w.github.file('deployments', 'apps/payouts/production.yaml')!)
+const file = (w: World) => parse(w.github.file('platform-deployments', 'apps/payouts/production.yaml')!)
 
 test('The bank asks to wait: Chloe stops one job at once, and it stays stopped in Git', async t => {
   const { w, program, ended } = await scene(t), said = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/payouts/pause', { component: 'payout-file', reason: 'The bank asks us to wait' })

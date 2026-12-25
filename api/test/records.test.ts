@@ -19,7 +19,7 @@ test('An ask gets its number once: the same key, and the same ask while the firs
   assert.equal(many.filter(m => !m.joined).length, 1)
   await records.end('R-1001', 'refused', 'sofia-marques', { reason: 'not now' })
   assert.deepEqual(await records.begin(create('three')), { record: 'R-1003', joined: false }, 'a refused ask keeps its number, and a new one gets its own')
-  assert.equal((await records.begin(create('p', { prefix: 'P', ask: 'partner' }))).record, 'P-101', 'the numbers before that stand in guardrails already')
+  assert.equal((await records.begin(create('p', { prefix: 'P', ask: 'partner' }))).record, 'P-101', 'the numbers before that stand in security-guardrails already')
 })
 
 test('Somebody changes the past', async t => {

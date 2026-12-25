@@ -4,7 +4,7 @@ import { Refused, type GitHub, type Repository } from './github.ts'
 import { End, type Job, type Turn } from './steps.ts'
 
 export const APPROVAL = { check: 'approval', app: 6385411 }
-const LET_IN = ['success', 'neutral'], RED = ['failure', 'timed_out', 'startup_failure'], WAS_RED = '(a check was red)', NOT_ANSWERED = '(GitHub did not answer the check)', TRIES = 3
+const LET_IN = ['success', 'neutral'], RED = ['failure', 'timed_out', 'startup_failure'], WAS_RED = '(a check was red)', NOT_ANSWERED = '(GitHub did not answer the check)', NOT_STARTED = '(no check could start)', TRIES = 3
 
 export type Read = (path: string) => Promise<string | undefined>
 export type Change = {
@@ -39,7 +39,12 @@ export async function bring(github: GitHub, job: Job, change: Change): Promise<T
   // A red run keeps the files of its hour for ever. So when main moved since, Pave writes the same change once more, three times at most. Then somebody has to look.
   const stuck = async (reds = RED): Promise<Turn | undefined> => {
     const red = ((await repo.news(`/commits/${sha}/check-runs?filter=latest&per_page=100`)).data?.check_runs ?? []).find((one: any) => one.app?.id !== APPROVAL.app && reds.includes(one.conclusion))
-    if (!red) return undefined
+    if (!red) {
+      // A file in .github/workflows that calls something which is not there starts nothing. GitHub writes no check then, only the end of its suite, and this commit never gets another one.
+      if (!((await repo.news(`/commits/${sha}/check-suites?per_page=100`)).data?.check_suites ?? []).some((one: any) => one.conclusion === 'startup_failure')) return undefined
+      if ((await places(repo, sha)).moved) return again(NOT_STARTED)
+      return { wait: 60, for: `Platform, because no check can start in ${place} right now. Nothing is wrong with the change. Pave asks again by itself once that is mended`, keep: { number, sha } }
+    }
     const found = await foundBy(repo, red.id), silent = found.length > 0 && found.every(one => one.title === UNREAD), where = `the check "${red.name}" on pull request ${number} in ${place}`
     // The approval machine wants every run on a commit green, so a second run on the same one would not help. The same change comes again as a new one.
     if (silent && all.filter(pull => pull.title === `${change.title} ${NOT_ANSWERED}`).length < TRIES) {

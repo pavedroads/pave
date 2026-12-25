@@ -6,14 +6,14 @@ Nearly everything timed on Paved Roads starts from Pave, because GitHub's own ti
 ## ADDED Requirements
 
 ### Requirement: Timed runs start on time
-Pave SHALL keep one list of all timed runs, and start each within a minute of its time. Every hour: the two checks in `org`. Every night: the paths, the whole site, the examples of the handbook, the records, the copy of repositories and boards (`org/boards`). Every day: Porthos, the rules (`guardrails/rules`), on working days our own base. Every week: the tests of agents. Every month: `upkeep`, the ends of our bases, and each copy of data brought back (`clusters/three-clusters`).
+Pave SHALL keep one list of all timed runs, and start each within a minute of its time. Every hour: the two checks in `org`. Every night: the paths, the whole site, the handbook's examples, the records, the copy of repositories and boards (`org/boards`). Every day: Porthos, the rules (`security-guardrails/rules`), on working days our own base. Every week: the tests of agents. Every month: `upkeep`, the ends of our bases, and each copy of data brought back (`platform-clusters/three-clusters`).
 
 #### Scenario: The hourly check in org
 - **WHEN** it is 14:00
 - **THEN** the check in `org` runs before 14:01, on `main`, and its run says that Pave started it
 
 ### Requirement: A run without a good end is told
-Pave SHALL ask how each of these runs ended. After two hours without a good end, Platform hears of it, in working hours. The check on the approval machine asks GitHub by itself, so a break-in at Pave can't hide the silence. It also looks for the hourly test that production runs by itself (`clusters/last-check`).
+Pave SHALL ask how each of these runs ended. After two hours without a good end, Platform hears of it, in working hours. The check on the approval machine asks GitHub by itself, so a break-in at Pave can't hide the silence. It also looks for the hourly test that production runs by itself (`platform-clusters/last-check`).
 
 #### Scenario: Porthos hangs
 - **GIVEN** the daily look of Porthos started at 06:00 and hung
@@ -40,14 +40,14 @@ After it was down, Pave SHALL start each missed run once, however many times it 
 - **THEN** at 06:00 it starts the hourly checks once, not eight times, and the paths once
 
 ### Requirement: A practice app nobody uses goes
-Pave SHALL retire a practice app that nobody changed or called for 7 days, and tell whoever made it. The one of the nightly run stays (`golden-paths/paths`).
+Pave SHALL retire a practice app that nobody changed or called for 7 days, and tell whoever made it. The one of the nightly run stays (`platform-golden-paths/paths`).
 
 #### Scenario: Owen forgot one
 - **WHEN** nobody has changed or called `practice-owen` for 7 days
 - **THEN** it runs nowhere any more, its repository is closed, and Owen can read why
 
 ### Requirement: What ends is asked about before it ends
-Pave SHALL look every day at each end that is written down, and act in time: 90 days before for a base (`images/end-of-life`), 60 for a partner (`guardrails/partners`), 30 for what Platform's calendar names (`org/wikis`), 14 for an agent (`agents/identity-and-limits`), 7 for an exception (`guardrails/exceptions`). Every six months it asks each lead whether the team file is still right (`org/strong-accounts`). A new copy of a base starts Dependabot in each app that stands on it (`images/copies`).
+Pave SHALL look daily at each end that is written down, and act 90 days before for a base (`platform-images/end-of-life`), 60 for a partner (`security-guardrails/partners`), 30 for Platform's calendar (`org/wikis`), 14 for an agent (`platform-agents/identity-and-limits`), 7 for an exception (`security-guardrails/exceptions`). Twice a year it asks each lead if the team file is right (`org/strong-accounts`). A new copy of a base starts Dependabot in each app on it (`platform-images/copies`).
 
 #### Scenario: The end of java-25
 - **WHEN** the end of java-25 is 90 days away

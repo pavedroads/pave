@@ -1,4 +1,4 @@
-// The program outside (`approval/outside.ts` in `guardrails`) opens an issue for every alarm, also while Pave is off. Here each one gets its number and its record.
+// The program outside (`approval/outside.ts` in `security-guardrails`) opens an issue for every alarm, also while Pave is off. Here each one gets its number and its record.
 import type { Pave } from './pave.ts'
 import type { Handler } from './steps.ts'
 
@@ -12,7 +12,7 @@ export async function alarmsOf(pave: Pave, repository: string, team: string): Pr
   // Anybody may write an issue. Only these two ring.
   const ours = (data ?? []).filter(one => !one.pull_request && (one.user?.login === OUTSIDE || (one.user?.login === PAVE && NUMBER.test(one.body ?? ''))))
   const all = await Promise.all(ours.map(async one => {
-    const what = one.title.replace(/^Alarm: /, ''), app = (await pave.org()).owned.has(repository) && repository !== 'clusters' ? repository : undefined, about = { repository, issue: one.number }
+    const what = one.title.replace(/^Alarm: /, ''), app = (await pave.org()).owned.has(repository) && repository !== 'platform-clusters' ? repository : undefined, about = { repository, issue: one.number }
     const incident = NUMBER.exec(one.body ?? '')?.[1] ?? (await pave.records.begin({
       prefix: 'INC', ask: 'alarm', app, team, person: 'pave-approval', what: { text: what, ...about, since: one.created_at }, caller: 'pave-approval', key: `alarm ${repository}#${one.number}`,
       steps: [{ name: 'alarm-number', input: about }, { name: 'alarm-closed', input: about }],

@@ -1,4 +1,4 @@
-// Our agents, and the one switch that stops them. What an agent may do stands on its card, on `main` of `agents`, and that repository also says how a card is read.
+// Our agents, and the one switch that stops them. What an agent may do stands on its card, on `main` of `platform-agents`, and that repository also says how a card is read.
 // Everybody of ours may stop one or all, alone and at once. Starting again takes two, and one of them knows its work.
 import { createHash } from 'node:crypto'
 import { aboutAgent, pause, pauseOf, resume, seriousMistake, type Card, type Person, type Standing, type Switch, type Tests } from '@pavedroads/agents'
@@ -15,10 +15,10 @@ import { path, type Answer, type Call, type Route } from './server.ts'
 import { End, type Handler } from './steps.ts'
 import { works } from './tasks.ts'
 
-/** One agent as `main` of `agents` has it. */
+/** One agent as `main` of `platform-agents` has it. */
 export type Agent = { card: Card; tests: Tests[]; digest?: string }
 export async function agentsOf(pave: Pave): Promise<Map<string, Agent>> {
-  const { files } = await pave.ours.main('agents'), all = new Map<string, Agent>()
+  const { files } = await pave.ours.main('platform-agents'), all = new Map<string, Agent>()
   for (const [file, text] of files) {
     const name = /^([a-z][a-z0-9-]*)\/agent\.yaml$/.exec(file)?.[1]
     if (!name) continue
@@ -135,7 +135,7 @@ export async function goOn(call: Call, { shown = false } = {}): Promise<Answer> 
 const cardsOf = (all: Map<string, Agent>): Card[] => [...all.values()].map(({ card }) => card)
 /** As `org` knows them now: whoever left since they asked no longer counts. */
 const known = (org: Org, name: string): Person => { const who = somebody(org, name); return who && !who.guest ? personOf(who) : { name, teams: [] } }
-/** Empty when these people are enough. The rule itself stands in `agents`. */
+/** Empty when these people are enough. The rule itself stands in `platform-agents`. */
 function whoIsMissing(name: string, all: Map<string, Agent>, { by, reason, at }: Stop, people: Person[], org: Org): string {
   let now: Switch = { [name]: { by, reason, at } }, waits = 'a second person'
   for (const person of people) { const said = resume(now, name, cardsOf(all), { ...person, name: same(org, person.name) }); now = said.now; waits = said.answer.ok ? '' : said.answer.waitsFor ?? said.answer.message }

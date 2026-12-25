@@ -113,7 +113,7 @@ export function formSteps(pave: Pave): Record<string, Handler> {
   const partner = file(job => {
     const ask = job.input as Partner, path = `partners/${ask.partner}.yaml`
     return {
-      repository: 'guardrails', title: `Let ${ask.app} call ${ask.partner}`, waits: job.input.waits,
+      repository: 'security-guardrails', title: `Let ${ask.app} call ${ask.partner}`, waits: job.input.waits,
       text: [`${called(job.row.person)} asks that ${ask.app} may call ${ask.partner} until ${ask.ends}.`, `What leaves us: ${list(ask.sends)}.`, ...(ask.answers ? [`${called(ask.partner)} may call ${ask.app} back, each time with a signed call.`] : [])],
       files: async main => {
         const had = await main(path), line = { sends: ask.sends, ends: ask.ends, record: job.record }
@@ -136,14 +136,14 @@ export function formSteps(pave: Pave): Record<string, Handler> {
   const exception = file(job => {
     const ask = job.input as Exception, name = `${ask.rule.toLowerCase()}-${ask.app}`
     return {
-      repository: 'guardrails', title: `Let ${ask.rule} wait for ${ask.app}`, waits: job.input.waits, text: [`${called(job.row.person)} asks that ${ask.rule} waits for ${ask.app} until ${ask.ends}.`, `Until then: ${ask.protects}.`],
+      repository: 'security-guardrails', title: `Let ${ask.rule} wait for ${ask.app}`, waits: job.input.waits, text: [`${called(job.row.person)} asks that ${ask.rule} waits for ${ask.app} until ${ask.ends}.`, `Until then: ${ask.protects}.`],
       files: async () => ({ [`exceptions/${name}.yaml`]: stringify({ apiVersion: 'pavedroads.dev/v1', kind: 'Exception', name, owner: 'security', rule: ask.rule, app: ask.app, ...(ask.image ? { image: ask.image } : {}), reason: ask.reason, protects: ask.protects, ends: ask.ends, record: job.record }, { lineWidth: 0 }) }),
     }
   })
   /** An exception to SEC-04 counts for one finding. Porthos writes it down there, and looks at the image once more. */
   const lookAgain: Handler = async job => {
     const app = job.row.app!, staging = await pave.cell(app, 'staging', true), here = (await findingsOf(pave, app)).filter(one => one.kind === 'flaw' && !one.attacked && one.holds.includes(staging?.image ?? ''))
-    if (here.length === 1) await pave.github.with('porthos', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app, image: staging!.image, exception: { record: job.record, finding: here[0]!.number } } })
+    if (here.length === 1) await pave.github.with('security-scanning', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app, image: staging!.image, exception: { record: job.record, finding: here[0]!.number } } })
     job.say('pave', here.length === 1 ? 'asked-porthos' : 'waits', here.length === 1 ? { exception: job.record } : { for: here.length ? `Security, to say which of ${here.length} findings may wait. An exception counts for one` : 'a finding that it fits' })
     return { done: {} }
   }
@@ -260,7 +260,7 @@ export function formSteps(pave: Pave): Record<string, Handler> {
     return { done: {} }
   }
   const cells: Handler = job => bring(pave.github, job, {
-    repository: 'deployments', title: `${job.row.app} ends`, waits: job.input.waits, text: [`${called(job.row.person)} retired ${job.row.app}. Its data stays, locked.`],
+    repository: 'platform-deployments', title: `${job.row.app} ends`, waits: job.input.waits, text: [`${called(job.row.person)} retired ${job.row.app}. Its data stays, locked.`],
     files: async () => Object.fromEntries(PLACES.map(place => [cellPath(job.row.app!, place), null])),
   })
   const mark: Handler = async job => {

@@ -12,7 +12,7 @@ test('Who made this pull request? Its first line says an agent did, which one, a
   assert.equal(begun.status, 200, JSON.stringify(begun.body))
   const { began, ...rest } = begun.body
   assert.deepEqual(rest, {
-    task, agent: 'upkeep', lead: 'tom-fischer', work: 'update-dependencies', app: APP, team: 'checkout', repository: `app-api-${APP}`, event: { kind: 'red-dependabot' }, about: { name: 'quick-pay', version: '4.0.0', file: 'package.json' },
+    task, agent: 'upkeep', lead: 'tom-fischer', work: 'update-dependencies', app: APP, team: 'checkout', repository: `product-api-${APP}`, event: { kind: 'red-dependabot' }, about: { name: 'quick-pay', version: '4.0.0', file: 'package.json' },
     pullRequest: { number: theirs.number, by: 'Dependabot', to: '5.0.0' }, tries: 3,
   })
   assert.ok(Date.now() - Date.parse(began) < 5000)
@@ -50,7 +50,7 @@ test('Who made this pull request? Its first line says an agent did, which one, a
   assert.deepEqual([await waits('marta-nowak'), await waits('ben-whitfield')], [[], []], 'another team, and somebody who reads no code')
 
   // Two people of Checkout read it, and one of them merges it on GitHub.
-  const read = `http://approve.${program.pave.settings.base}/requests/app-api-${APP}/${pull.number}`
+  const read = `http://approve.${program.pave.settings.base}/requests/product-api-${APP}/${pull.number}`
   assert.deepEqual([(await waits('leila-haddad'))[0].page, (await w.call(program, 'leila-haddad', 'POST', `/v1/records/${task.toUpperCase()}/yes`, {})).body.page], [read, read], 'pave todo and pave approve lead there')
   Object.assign(pull, { state: 'closed', merged: commit.sha })
   await w.until('the end', async () => (await records.row(task.toUpperCase()))!.state === 'done')
@@ -92,7 +92,7 @@ test('A minute in which nothing happened: a red request that is known already co
 test('A flaw with a fix that Porthos found makes one task, unless Dependabot moves it already', async t => {
   const { w, dependabot } = await scene(t), { pave } = w.pave()
   w.github.commit(APP, { 'package-lock.json': JSON.stringify({ packages: { '': { dependencies: { 'quick-pay': '4.0.0' } }, 'node_modules/quick-pay': { version: '4.0.0' }, 'node_modules/below': { version: '1.0.0' } } }) })
-  const finding = (id: string, name: string, fix: string | null) => w.github.issue('porthos-results', { title: id, by: 'pavedroads-porthos[bot]', labels: ['finding'], body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify({ kind: 'flaw', id, package: name, fix, holds: [], images: { [`${APP}@123456789012`]: { version: 'v1.0.0', holds: false } } })}\n\`\`\`` })
+  const finding = (id: string, name: string, fix: string | null) => w.github.issue('security-scanning-results', { title: id, by: 'pavedroads-porthos[bot]', labels: ['finding'], body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify({ kind: 'flaw', id, package: name, fix, holds: [], images: { [`${APP}@123456789012`]: { version: 'v1.0.0', holds: false } } })}\n\`\`\`` })
   finding('CVE-2026-1', 'quick-pay', '4.0.1'); finding('CVE-2026-2', 'below', null); finding('CVE-2026-3', 'openssl', '3.5.6')
   const made = await wakeAgents(pave), work = (await pave.records.entries(made[0]!))[0]!.data
   assert.equal(made.length, 1)
@@ -317,7 +317,7 @@ test('A person mends it in the same branch: their work is never written over', a
 
 test('What an agent has earned counts, and not what its card once said', async t => {
   const { w, dependabot } = await scene(t), { pave } = w.pave()
-  dependabot('payments'); w.github.commit('agents', { 'upkeep/agent.yaml': card('upkeep', { levels: '{update-dependencies: {checkout: 3}}', ends: '2026-12-01' }) })
+  dependabot('payments'); w.github.commit('platform-agents', { 'upkeep/agent.yaml': card('upkeep', { levels: '{update-dependencies: {checkout: 3}}', ends: '2026-12-01' }) })
   dependabot()
   assert.deepEqual(await wakeAgents(pave), [], 'its last day is over, so it is woken nowhere, not even in practice')
 })

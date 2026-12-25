@@ -88,7 +88,7 @@ test('The catalogue opens and lists the apps', async () => {
   assert.deepEqual(page.complaints, [])
   await page.picture('/pictures/morning-leila-catalog.png')
   await page.open(`${site}/create`)
-  has(inOneLine(await page.sees('pave app create NAME')), 'its repository app-api-NAME, build, pages and rules, in minutes')
+  has(inOneLine(await page.sees('pave app create NAME')), 'its repository product-api-NAME, build, pages and rules, in minutes')
 })
 
 test('An app has a page from its first minute, before it runs anywhere', async () => {
@@ -100,7 +100,7 @@ test('An app has a page from its first minute, before it runs anywhere', async (
   await page.sees('Run records')
   assert.equal(await page.run('location.pathname'), `${refunds}/why`)
   // The name of its repository leads there too.
-  await page.open(`${site}/apps/app-api-refunds`)
+  await page.open(`${site}/apps/product-api-refunds`)
   await page.sees('Gives a customer their money back')
   assert.equal(await page.run('location.pathname'), refunds)
   // Nobody asked for this one, so the page promises nothing about it.
@@ -280,7 +280,7 @@ test('Nobody adds a source to the catalogue or starts a form, and the server mak
     const answer = await fetch('${path}', { method: '${method}', headers, body: ${JSON.stringify(body && JSON.stringify(body))} })
     return answer.status + ' ' + await answer.text()
   })()`)
-  const source = { type: 'url', target: 'https://github.com/pavedroads/pave/blob/main/catalog-info.yaml' }
+  const source = { type: 'url', target: 'https://github.com/pavedroads/platform-pave/blob/main/catalog-info.yaml' }
   assert.match(await ask('POST', '/api/catalog/locations', source), /^403 /)
   assert.match(await ask('POST', '/api/catalog/locations?dryRun=true', source), /^400 .*No processor was able to handle reading/)
   assert.match(await ask('POST', '/api/scaffolder/v2/dry-run', { template: {}, values: {}, directoryContents: [] }), /^403 /)

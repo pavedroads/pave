@@ -10,8 +10,8 @@ const code = ['main.ts', ...['api', 'cells', 'command', 'releases', 'tables', 'p
 
 test('One place knows which repository belongs to which app: no other line builds the name of a repository or takes one apart', () => {
   assert.ok(code.length > 80, `${code.length} files`)
-  // The two words of `specs`, a name that begins with app-, and an address on GitHub or in the store of images that is put together from a name.
-  const forms = [/\bappRepository\b/, /\bappOf\b/, /[`'"/^]app-(?=[$`'"([\\])/, /github\.com\/pavedroads\/\$\{(?!repository\}\/actions\/workflows\/)/, /ghcr\.io\/pavedroads\/\$\{/]
+  // The two words of `specs`, a name that begins with product- or app-, and an address on GitHub or in the store of images that is put together from a name.
+  const forms = [/\bappRepository\b/, /\bappOf\b/, /[`'"/^](?:product|app)-(?=[$`'"([\\])/, /github\.com\/pavedroads\/\$\{(?!repository\}\/actions\/workflows\/)/, /ghcr\.io\/pavedroads\/\$\{/]
   const found = code.filter(path => path !== 'api/apps.ts').flatMap(path => read(path).split('\n').flatMap((line, n) => (forms.some(form => form.test(line)) ? [`${path}:${n + 1}: ${line.trim().slice(0, 160)}`] : [])))
   assert.deepEqual(found, [], 'ask api/apps.ts instead')
   assert.ok(forms.slice(0, 2).every(form => form.test(read('api/apps.ts'))), 'and there it is asked')

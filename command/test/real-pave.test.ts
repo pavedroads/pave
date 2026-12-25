@@ -23,14 +23,14 @@ test('Security reads what the new partner does and where it is, in the pull requ
   const ran = await pave(`${typed} --purpose "Pays businesses out" --address staging=test.bank.example --address production=api.bank.example`, as('ravi-shah'))
   assert.equal(ran.exit, 10, ran.err)
   const again = /Look again: pave (why P-\d+)$/.exec(ran.out)![1]
-  const pull = await w.until('the pull request', () => w.github.repo('guardrails').pulls[0])
-  const file = parse(w.github.file('guardrails', 'partners/new-bank.yaml', pull.head)!)
+  const pull = await w.until('the pull request', () => w.github.repo('security-guardrails').pulls[0])
+  const file = parse(w.github.file('security-guardrails', 'partners/new-bank.yaml', pull.head)!)
   assert.deepEqual([file.purpose, file.addresses], ['Pays businesses out', { staging: ['test.bank.example'], production: ['api.bank.example'] }])
   assert.match((await pave(again, as('ravi-shah'))).out, /Why +A second bank/)
 
   // Where an app opens, Pave says from its file: here a page for one team, in production only for its people.
   const cell = (environment: string) => `apiVersion: pavedroads.dev/v1\nkind: Cell\napp: payouts\nenvironment: ${environment}\nversion: v1.0.0\nimage: sha256:${'a'.repeat(64)}\nrecord: R-1\nowner: settlement\ntier: critical\ndata: confidential\ncomponents:\n  api: {type: api 3.1.0, openTo: {merchant-app: [read]}, objectives: {availability: 99.9%, within: 1 s}, size: small}\n  desk: {type: web 3.1.0, openTo: [team/settlement], objectives: {availability: 99.9%, within: 2.5 s}, size: small}\n`
-  w.github.commit('deployments', { 'apps/payouts/production.yaml': cell('production'), 'apps/payouts/staging.yaml': cell('staging') })
+  w.github.commit('platform-deployments', { 'apps/payouts/production.yaml': cell('production'), 'apps/payouts/staging.yaml': cell('staging') })
   await w.until('Pave has read it', async () => (await pave('app open payouts --env production', as('ravi-shah'))).out === 'http://desk-payouts.staff.production.pavedroads.localhost:7080')
   assert.equal((await pave('app open payouts --env staging', as('ravi-shah'))).out, 'http://desk-payouts.staff.staging.pavedroads.localhost:7080\nhttp://payouts.staging.pavedroads.localhost:7080')
   assert.match((await pave('app open payouts --env development', as('ravi-shah'))).err, /^payouts does not run in development yet\./)
@@ -64,7 +64,7 @@ test('refunds starts: what docs/start.md shows is what Pave says, from the first
       const { waitsFor } = (await w.call(program, 'leila-haddad', 'GET', '/v1/records/R-1001')).body
       if (waitsFor && !since.has(waitsFor)) since.set(waitsFor, Date.now())
       if (waited('the check of pave-approval')) w.approve()
-      if (waited('the repository') && !w.github.repos.has('app-api-lunch')) { w.people(); onDisk(w, 'app-api-lunch', join(folder, '.github')) }
+      if (waited('the repository') && !w.github.repos.has('product-api-lunch')) { w.people(); onDisk(w, 'product-api-lunch', join(folder, '.github')) }
       if (waited('the first build') && !built) { built = true; w.build('lunch') }
       w.deploy()
     }
@@ -74,5 +74,5 @@ test('refunds starts: what docs/start.md shows is what Pave says, from the first
   const { exit, screen } = await atTerminal(`${typed.replace('pave ', '')} --team checkout`, answersOn(wanted).map(([question, answer]) => [new RegExp(question.trim().replace('?', '\\?')), `${answer}\r`]), { more: { PAVE_ADDRESS: `pavedroads.localhost:${program.port}`, PAVE_PASS: pass, PAVE_LOOK_EVERY: '0.05' } }).finally(() => { over = true; return others })
   assert.equal(exit, 0, screen)
   compare(typed, wanted.map(same), same(screen))
-  assert.equal(parse(readFileSync(join(folder, 'app-api-lunch', 'app.yaml'), 'utf8')).name, 'lunch')
+  assert.equal(parse(readFileSync(join(folder, 'product-api-lunch', 'app.yaml'), 'utf8')).name, 'lunch')
 })

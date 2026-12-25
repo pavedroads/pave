@@ -31,7 +31,7 @@ export async function world(t: TestContext) {
   t.after(async () => { for (const end of ends.reverse()) await end() })                 // before the database goes, so it comes first here
   const [github, kube, registry, signIn, { url: database_ }] = await Promise.all([new StandInGitHub().listen(), new StandInKube().listen(), fakeRegistry(), standInSignIn(), database(t)])
   const app = github.addApp(APPROVAL.app - 4, 'pavedroads-pave', { ...RIGHTS }), keys = await standInKeyService(app), programs: Program[] = [], made: Pave[] = []
-  github.addRepo('org', ORG); github.addRepo('deployments', { 'README.md': 'What runs where' }); github.addRepo('guardrails', GUARDRAILS); github.addRepo('golden-paths', GOLDEN); github.addRepo('porthos', {}); github.addRepo('porthos-results', {})
+  github.addRepo('org', ORG); github.addRepo('platform-deployments', { 'README.md': 'What runs where' }); github.addRepo('security-guardrails', GUARDRAILS); github.addRepo('platform-golden-paths', GOLDEN); github.addRepo('security-scanning', {}); github.addRepo('security-scanning-results', {})
   github.rule = { check: APPROVAL.check, app: APPROVAL.app }
   // Seen at GitHub: for a package that nobody ever pushed, its store gives no pass (403). It does not say that there is none.
   const packages = new Set<string>(), put = registry.manifest, document = registry.registry.document.bind(registry.registry)
@@ -71,7 +71,7 @@ export async function world(t: TestContext) {
     },
     /** Flux and the cell maker follow Git, and what runs outside production is healthy at once. */
     deploy: () => {
-      for (const [path, text] of github.main('deployments').tree) {
+      for (const [path, text] of github.main('platform-deployments').tree) {
         if (!path.startsWith('apps/')) continue
         const cell = parse(text) as Cell, had = kube.maps.get(`pave-release-${cell.app}-${cell.environment}`), image = had && JSON.parse(had.data.wish!).release.image
         kube.wish(cell)
@@ -87,13 +87,13 @@ export async function world(t: TestContext) {
     },
     /** The repository of an app gets the name with its type in front: first its line in org, and then at GitHub, as `people.yml` does it. */
     newName: (app: string, type = 'api') => {
-      github.commit('org', { 'repositories.yaml': github.file('org', 'repositories.yaml')!.replace(new RegExp(`^${app}: (?:([\\w-]+)|\\{(.+)\\})$`, 'm'), (_, team, line) => `app-${type}-${app}: {${line ?? `team: ${team}`}, was: ${app}}`) })
-      github.rename(app, `app-${type}-${app}`)
+      github.commit('org', { 'repositories.yaml': github.file('org', 'repositories.yaml')!.replace(new RegExp(`^${app}: (?:([\\w-]+)|\\{(.+)\\})$`, 'm'), (_, team, line) => `product-${type}-${app}: {${line ?? `team: ${team}`}, was: ${app}}`) })
+      github.rename(app, `product-${type}-${app}`)
     },
     /** Our shared build: an image with its proofs, a draft that names it, and a run that asks. All of it takes the name that the repository of this app has now, unless the name changed while it ran: `began` is the one it began with, `signed` the one in its proofs. `number`: when another repository made it. */
     build: (app: string, version = 'v1.0.0', more: { commit?: string; signer?: string; by?: string; event?: string; branch?: string; image?: string; pull?: Pull; began?: string; signed?: string; number?: string } = {}) => {
       const name = at(app), began = more.began ?? name, repo = github.repo(name), { pull } = more, commit = more.commit ?? (pull ? github.headOf(repo, pull) : github.main(name).sha), image = more.image ?? registry.manifest(`pavedroads/${began}`, { schemaVersion: 2, mediaType: MANIFEST, config: registry.blob(`pavedroads/${began}`, '{}'), layers: [], annotations: { commit, version } })
-      const signer = more.signer ?? workflow('workflows', 'app.yml', 'v1.0.0')
+      const signer = more.signer ?? workflow('platform-workflows', 'app.yml', 'v1.3.0')
       for (const type of [BUILD_RECORD, PARTS_LIST]) attach(began, image, { type, signer, repository: more.signed ?? name, number: more.number ?? String(repo.id), branch: pull ? `refs/pull/${pull.number}/merge` : 'main', commit, predicate: {} })
       if (!pull) repo.releases = repo.releases.filter(one => !one.draft || /Run record/.test(one.body))
       if (!pull) repo.releases.unshift({ id: ++github.count, tag_name: version, name: version, body: `The change\n\nImage: ghcr.io/pavedroads/${began}@${image}\nCommit: ${commit}\n`, draft: true, prerelease: false, target_commitish: 'main', published_at: null })
@@ -104,8 +104,8 @@ export async function world(t: TestContext) {
     sign: (app: string, image: string, statement: object) => attach(at(app), image, statement),
     /** Porthos looked at every image that Pave asked about. */
     porthos: (until = new Date(Date.now() + 48 * 3600_000).toISOString()) => {
-      const repo = github.repo('porthos')
-      for (const { type, payload } of repo.events) if (type === 'look' && !repo.proofs.has(payload.image)) repo.proofs.set(payload.image, [{ type: READY, signer: workflow('porthos', 'look.yml', 'main'), repository: 'porthos', branch: 'main', commit: '', predicate: { image: payload.image, until, exceptions: [] } }])
+      const repo = github.repo('security-scanning')
+      for (const { type, payload } of repo.events) if (type === 'look' && !repo.proofs.has(payload.image)) repo.proofs.set(payload.image, [{ type: READY, signer: workflow('security-scanning', 'look.yml', 'main'), repository: 'security-scanning', branch: 'main', commit: '', predicate: { image: payload.image, until, exceptions: [] } }])
     },
     /** Turns the world until `ready` says so. */
     until: async (what: string, ready: () => unknown | Promise<unknown>, turn: () => void | Promise<void> = () => {}, seconds = 15) => {

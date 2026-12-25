@@ -17,7 +17,7 @@ Every command that changes something SHALL take `--plan` (say what would change,
 
 #### Scenario: Leila looks first
 - **WHEN** Leila types `pave app create refunds --type api --plan`
-- **THEN** they see all that would be made, first of all "repository pavedroads/app-api-refunds", then "about £15 a month", and nothing is made
+- **THEN** they see all that would be made, first of all "repository pavedroads/product-api-refunds", then "about £15 a month", and nothing is made
 
 ### Requirement: Every end says whose turn it is
 A command SHALL end with an exit code and one sentence: your turn (3, 4, 5), a rule's (6), ours (9) or time's (10), what is done, what is not, what comes next, and its page (`handbook/pages`).
@@ -45,7 +45,7 @@ A command SHALL end with an exit code and one sentence: your turn (3, 4, 5), a r
 - **THEN** it keeps its data on their laptop, and `tests/stand-ins/payments.json` answers for payments
 
 ### Requirement: pave team changes the team's file
-`pave team` SHALL write each change as one pull request in `org`: the line in the team's file, and the number of an account that comes or leaves for good. It asks whoever has to agree (`guardrails/approval`). Whoever creates a team leads it as approver. `status` shows who has not accepted yet. `retire` SHALL refuse (exit 6) while the team has an app.
+`pave team` SHALL write each change as one pull request in `org`: the line in the team's file, and the number of an account that comes or leaves for good. It asks whoever has to agree (`security-guardrails/approval`). Whoever creates a team leads it as approver. `status` shows who has not accepted yet. `retire` SHALL refuse (exit 6) while the team has an app.
 
 #### Scenario: Ines begins alone
 - **WHEN** Ines, in no team, types `pave team create merchants --buddy checkout`

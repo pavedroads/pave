@@ -10,8 +10,8 @@ import { appFile, world, type World } from './world.ts'
 const OUTSIDE = 'pavedroads-pave-approval[bot]', PORTHOS = 'pavedroads-porthos[bot]', image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
 async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\nclusters: platform\n`, 'accounts.yaml': 'a-real-account: 12345678\nowen-price: 23456789\n' })
-  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('clusters', {}); if (!w.github.repos.has('porthos-results')) w.github.addRepo('porthos-results', {})
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\nplatform-clusters: platform\n`, 'accounts.yaml': 'a-real-account: 12345678\nowen-price: 23456789\n' })
+  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {}); if (!w.github.repos.has('security-scanning-results')) w.github.addRepo('security-scanning-results', {})
   w.newName('refunds')
   const get = async (program: { port: number }, path: string, who = 'yuki-tanaka') => { const { status, body } = await w.call(program, who, 'GET', path); assert.equal(status, 200, JSON.stringify(body)); return body }
   const rings = (repository: string, what: string) => w.github.issue(repository, { title: `Alarm: ${what}`, labels: ['alarm'], by: OUTSIDE, body: `${what}.\n\nOn call: Chloe Dubois.\n\n<!-- pave-outside no-copy-ready production refunds -->` })
@@ -20,7 +20,7 @@ async function scene(t: TestContext) {
 
 test("An alarm's issue that was opened while Pave was off gets its number and its record once it is back, and never a second one", async t => {
   const { w, get, rings } = await scene(t), issue = rings('refunds', 'refunds-api: no copy is ready')
-  rings('clusters', 'No figures arrive from production: nobody answers there')
+  rings('platform-clusters', 'No figures arrive from production: nobody answers there')
   w.github.issue('refunds', { title: 'Alarm: free money', labels: ['alarm'], by: 'a-stranger' })
   const first = await w.start(), numbered = () => /^Run record: (INC-\d+)$/m.exec(issue.body)?.[1]
   const number = await w.until('the issue has its number', numbered)
@@ -39,7 +39,7 @@ test("An alarm's issue that was opened while Pave was off gets its number and it
 test("Marta's morning: what rings, what has a last day, which update waits and which merged by itself, and only her team sees it", async t => {
   const { w, get, rings } = await scene(t), program = await w.start(), alarm = rings('refunds', 'refunds-api: slower than promised')
   const finding = { kind: 'flaw', what: null, id: 'CVE-2026-1234', package: 'openssl', serious: true, attacked: false, fix: '3.5.2', lastDay: '2027-01-08', holds: [], images: { [`refunds@${'a'.repeat(12)}`]: { version: 'v1.0.0', holds: false, exception: null } } }
-  for (const one of [finding, { ...finding, id: 'CVE-2026-9', package: 'glibc', fix: null, lastDay: null }]) w.github.issue('porthos-results', { title: 'A flaw', labels: ['finding'], by: PORTHOS, body: `A flaw\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify(one)}\n\`\`\`` })      // the second has no fix yet, so no last day
+  for (const one of [finding, { ...finding, id: 'CVE-2026-9', package: 'glibc', fix: null, lastDay: null }]) w.github.issue('security-scanning-results', { title: 'A flaw', labels: ['finding'], by: PORTHOS, body: `A flaw\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify(one)}\n\`\`\`` })      // the second has no fix yet, so no last day
   for (const [head, title] of [['one', 'Bump postgres from 3.4.10 to 3.4.11'], ['two', 'Bump jose from 6.3.0 to 6.3.1']] as const) { w.github.commit('refunds', { [head]: 'x' }, title, { branch: head, by: 'dependabot[bot]' }); w.github.open('refunds', { title, head, by: 'dependabot[bot]' }) }
   const merged = w.github.repo('refunds').pulls[1]!
   Object.assign(merged, { state: 'closed', merged: w.github.main('refunds').sha, updated: new Date().toISOString() })
@@ -54,7 +54,7 @@ test("Marta's morning: what rings, what has a last day, which update waits and w
 })
 
 /** A finding as Porthos writes it down. `images`: each place that has it, with its own last day. */
-const finds = (w: World, key: string, kind: string, images: Record<string, string | null | object>, more: object = {}) => w.github.issue('porthos-results', { title: key, labels: ['finding'], by: PORTHOS, body: `For people.\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify({
+const finds = (w: World, key: string, kind: string, images: Record<string, string | null | object>, more: object = {}) => w.github.issue('security-scanning-results', { title: key, labels: ['finding'], by: PORTHOS, body: `For people.\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify({
   key, kind, what: null, id: null, package: null, serious: false, attacked: false, fix: null, lastDay: null, holds: [], exceptions: {}, ...more,
   images: Object.fromEntries(Object.entries(images).map(([name, one], i) => [name.startsWith('code/') ? name : `${name}@${String(i).repeat(12)}`, { version: '3.5.1', holds: false, exception: null, ...(typeof one === 'object' && one ? one : { fix: one && '3.5.2', lastDay: one }) }])),
 })}\n\`\`\`\n` })
@@ -68,14 +68,14 @@ test("Tom's and Amara's morning: what is open in our own images and programs, on
   finds(w, 'CVE-2026-3 openssl', 'flaw', { payments: '2027-01-02' }, flaw('CVE-2026-3')); finds(w, 'CVE-2026-4 openssl', 'flaw', { 'images/node-26': null }, flaw('CVE-2026-4'))      // of one app, and without a fix yet
   for (const [image, attacked] of [['quay.io/keycloak/keycloak', false], ['quay.io/cilium/cilium', true], ['docker.io/library/registry', false]] as const) finds(w, `others ${image}`, 'others', { [`${image}:1.2.3`]: {} }, { what: image, serious: true, attacked, team: 'platform' })
   finds(w, 'blind others', 'blind', { 'ghcr.io/somebody/else:7': {}, 'ghcr.io/somebody/more:7': {} }, { team: 'platform' })
-  const proof = finds(w, 'proof refunds', 'proof', { refunds: { holds: true } }), key = finds(w, 'key code/clusters github-token 1a2b', 'key', {}, { what: 'github-token', at: 'old/notes.md:7 in commit 1a2b3c' }), app = finds(w, 'key code/app-api-refunds aws-key 3c4d', 'key', {}, { what: 'aws-key' })
+  const proof = finds(w, 'proof refunds', 'proof', { refunds: { holds: true } }), key = finds(w, 'key code/platform-clusters github-token 1a2b', 'key', {}, { what: 'github-token', at: 'old/notes.md:7 in commit 1a2b3c' }), app = finds(w, 'key code/product-api-refunds aws-key 3c4d', 'key', {}, { what: 'aws-key' })
   finds(w, 'CVE-2026-6 openssl', 'flaw', { portal: '2027-01-03', 'pave-approval': '2027-01-03' }, flaw('CVE-2026-6')).by = 'a-stranger'      // only Porthos can say what it found
-  const base = finds(w, 'blocked base node-26', 'blocked', { 'images/node-26': { holds: true } }, { what: 'base' }), moved = finds(w, 'moved pave 111111111111', 'moved', { pave: {} }, { what: 'sha256:22' }), blind = finds(w, 'blind code', 'blind', { 'code/clusters': {}, 'code/ledger': {} })
+  const base = finds(w, 'blocked base node-26', 'blocked', { 'images/node-26': { holds: true } }, { what: 'base' }), moved = finds(w, 'moved pave 111111111111', 'moved', { pave: {} }, { what: 'sha256:22' }), blind = finds(w, 'blind code', 'blind', { 'code/platform-clusters': {}, 'code/ledger': {} })
 
-  const link = ({ number }: { number: number }) => `https://github.com/pavedroads/porthos-results/issues/${number}`, lines = async (team: string, who: string) => (await list(team, who)).list.map((one: any) => [one.app, one.what, one.link])
+  const link = ({ number }: { number: number }) => `https://github.com/pavedroads/security-scanning-results/issues/${number}`, lines = async (team: string, who: string) => (await list(team, who)).list.map((one: any) => [one.app, one.what, one.link])
   assert.deepEqual(await lines('platform', 'tom-fischer'), [
     [undefined, 'people: CVE-2026-2 in openssl, and attackers use it. Nothing new goes live with it', link(used)],
-    [undefined, '3 images that others made need a newer version, and attackers use a flaw in 1 of them. 2 could not be looked at', 'https://github.com/pavedroads/porthos-results/issues?q=is%3Aopen+label%3Aplatform'],
+    [undefined, '3 images that others made need a newer version, and attackers use a flaw in 1 of them. 2 could not be looked at', 'https://github.com/pavedroads/security-scanning-results/issues?q=is%3Aopen+label%3Aplatform'],
     [undefined, 'images/java-25 and images/node-26: CVE-2026-1 in openssl, a serious flaw. Last day 8 January', link(late)],
     [undefined, 'portal: CVE-2026-5 in openssl, a serious flaw. Last day 15 January', link(both)],
   ])
@@ -83,7 +83,7 @@ test("Tom's and Amara's morning: what is open in our own images and programs, on
   assert.deepEqual(first, [undefined, 'pave-approval: CVE-2026-5 in openssl, a serious flaw. Last day 5 January', link(both)])
   assert.deepEqual(new Set(answers), new Set([
     ['refunds', 'nobody can prove where the image comes from', link(proof)], [undefined, 'images/node-26: Security blocked it', link(base)], [undefined, 'pave: its name leads to another image now', link(moved)],
-    [undefined, 'clusters: a key or a password lies in the code: github-token', link(key)], ['refunds', 'a key or a password lies in the code: aws-key', link(app)], [undefined, 'Porthos could not look for keys everywhere: clusters and ledger', link(blind)],
+    [undefined, 'platform-clusters: a key or a password lies in the code: github-token', link(key)], ['refunds', 'a key or a password lies in the code: aws-key', link(app)], [undefined, 'Porthos could not look for keys everywhere: platform-clusters and ledger', link(blind)],
   ]))
   assert.deepEqual([await list('platform', 'leila-haddad'), await list('security', 'tom-fischer')], [{ no: 'Only Platform sees its morning list' }, { no: 'Only Security sees its morning list' }])
   assert.deepEqual((await lines('checkout', 'yuki-tanaka')).map(([app]: string[]) => app), ['payments', 'refunds'], 'a team with apps reads what it read before')
@@ -107,11 +107,11 @@ test('What is new in the next version, who wrote it and who read it, and no door
   w.github.check('refunds', w.github.repo('refunds').refs.get('heads/more') ?? w.github.repo('refunds').refs.get('more')!, 'approval', 'neutral', APPROVAL.app, { output: { title: 'Rehearsal: Leila wrote it. Owen read the rest, Yuki read the line that opens api to partner/card-processor (reply).', summary: '' } })
   w.github.commit('refunds', { a: '1' }, `Send money back in two parts (#${pull.number})\n\nMore about it`)
   const cell = cellOf({ app: readApp(file), environment: 'production', version: 'v1.0.0', image: image('a'), record: 'R-1', versions: { api: '3.1.0' } }), body = (letter: string, commit: string) => `The change (#1; Rehearsal: Leila wrote it. Owen read the rest, Yuki read the line that opens api to partner/card-processor (reply).)\n\nImage: ${image(letter)}\nCommit: ${commit}\n`
-  w.github.commit('deployments', { 'apps/refunds/production.yaml': cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', 'production')
+  w.github.commit('platform-deployments', { 'apps/refunds/production.yaml': cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', 'production')
   const release = (id: number, version: string, letter: string, commit: string, draft: boolean) => ({ id, tag_name: version, name: version, body: `${body(letter, commit)}${draft ? '' : 'Run record: R-1\n'}`, draft, prerelease: false, target_commitish: 'main', published_at: draft ? null : '2026-12-20T10:00:00Z' })
   w.github.repo('refunds').releases.push(release(2, 'v1.1.0', 'b', w.github.main('refunds').sha, true) as any, release(1, 'v1.0.0', 'a', old, false) as any)
   const program = await w.start(), { next, versions } = await get(program, '/v1/apps/refunds/releases')
-  assert.deepEqual(next.changes, [{ what: 'Send money back in two parts', wrote: 'Leila Haddad (rehearsal)', read: 'Owen Price (rehearsal), Yuki Tanaka (rehearsal)', change: `https://github.com/pavedroads/app-api-refunds/pull/${pull.number}` }])
+  assert.deepEqual(next.changes, [{ what: 'Send money back in two parts', wrote: 'Leila Haddad (rehearsal)', read: 'Owen Price (rehearsal), Yuki Tanaka (rehearsal)', change: `https://github.com/pavedroads/product-api-refunds/pull/${pull.number}` }])
   assert.deepEqual([versions[0].version, versions[0].word, versions[0].what, versions[0].read], ['v1.0.0', 'Latest', 'The change', undefined], 'the title alone: who read it has a place of its own')
 
   const { sql } = program.pave.records, waits = 'a yes from Sofia Marques or Yuki Tanaka'
@@ -143,7 +143,7 @@ test('A first version: the starter code comes from no person, and the last chang
   const { w, get } = await scene(t), image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
   w.github.commit('refunds', { b: '1' }, 'Start refunds\n\nRun record: R-1', { by: 'pavedroads-pave[bot]' }); const to = w.github.commit('refunds', { c: '1' }, 'Give a customer their money back')
   const cell = cellOf({ app: readApp(appFile()), environment: 'production', version: 'v1.0.0', image: image('a'), record: 'R-1', versions: { api: '3.1.0' } })
-  w.github.commit('deployments', { 'apps/refunds/production.yaml': cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', 'production')
+  w.github.commit('platform-deployments', { 'apps/refunds/production.yaml': cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', 'production')
   w.github.repo('refunds').releases.push({ id: 1, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Give a customer their money back\n\nImage: ${image('a')}\nCommit: ${typeof to === 'string' ? to : w.github.main('refunds').sha}\nRun record: R-2\n`, draft: false, prerelease: false, target_commitish: 'main', published_at: '2026-12-20T10:00:00Z' } as any)
   const program = await w.start(), { records } = program.pave
   const begin = async (ask: string, what: object, person: string) => (await records.begin({ ask, app: 'refunds', team: 'checkout', person, what, caller: person, key: ask, steps: [{ name: 'x', input: {} }] } as any)).record

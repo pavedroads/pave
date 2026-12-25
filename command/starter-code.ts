@@ -1,4 +1,4 @@
-// The starter code for one more component, from golden-paths, made to fit an app that exists.
+// The starter code for one more component, from platform-golden-paths, made to fit an app that exists.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { add } from '@pavedroads/golden-paths/start/make.js'

@@ -19,8 +19,8 @@ async function scene(t: TestContext, environment: 'development' | 'production', 
   w.parts.figures = store.url
   const cell: Cell = cellOf({ app: readApp(file), environment, version: 'v1.2.0', image: IMAGE, record: 'R-1', versions: VERSIONS })
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('clusters', {}); w.github.addRepo('porthos-results', {})
-  w.github.commit('deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) })
+  w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {}); w.github.addRepo('security-scanning-results', {})
+  w.github.commit('platform-deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) })
   w.kube.wish(cell); w.kube.healthy('refunds', environment)
   const program = await w.start(), get = async (path: string, who = 'owen-price') => { const { status, body } = await w.call(program, who, 'GET', path); assert.equal(status, 200, JSON.stringify(body)); return body }
   return { w, store, program, cell, get }
@@ -72,8 +72,8 @@ test('payouts is a job that nobody calls: its card never waits for a first call'
   for (const environment of ['development', 'production'] as const) {
     const w = await world(t), file = appFile('refunds', 'checkout', '').replace(/components:[\s\S]*?(?=\nresources:|$)/, 'components:\n  job:\n    type: job\n    schedule: 0 6 * * 1-5\n    objectives: {within: 10 minutes}\n')
     const cell = cellOf({ app: readApp(file), environment, version: 'v1.0.0', image: IMAGE, record: 'R-1', versions: VERSIONS })
-    w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` }); w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('clusters', {})
-    w.github.commit('deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) })
+    w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` }); w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('platform-clusters', {})
+    w.github.commit('platform-deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) })
     const { status, body } = await w.call(await w.start(), 'owen-price', 'GET', '/v1/apps/refunds')
     assert.deepEqual([status, body.calls, body.promise.goals ?? body.promise.waitsFor], [200, { waitsFor: 'a component that answers calls' }, environment === 'production' ? 'the figures of this app' : [{ what: 'finished', goal: 600_000 }]])
   }
@@ -133,10 +133,10 @@ test('When was the database last copied whole? The page says it, and also when t
 // On 25 December 2026 `payouts` had two builds of v1.1.0 on their way, and nobody could say which of them stood in staging.
 test('Two builds with one number: the page names the commit of each, and only as long as they are two', async t => {
   const w = await world(t), program = await w.start(), file = appFile()
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` }); w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('clusters', {})
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` }); w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('platform-clusters', {})
   const goes = async (environment: 'development' | 'staging', build: string) => {
     const image = `sha256:${build.repeat(64)}`, cell = cellOf({ app: readApp(file), environment, version: 'v1.1.0', image, record: 'R-1', versions: VERSIONS })
-    w.github.commit('deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', environment)
+    w.github.commit('platform-deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', environment)
     await program.pave.records.begin({ ask: 'image', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { image, commit: build.repeat(40) }, caller: 'test', key: `${environment} ${build}`, steps: [{ name: 'proofs' }] })
   }
   const runs = async () => (await w.call(program, 'owen-price', 'GET', '/v1/apps/refunds')).body.runs.places.filter((one: any) => one.version).map((one: any) => [one.environment, one.version, one.commit])

@@ -6,7 +6,7 @@ How an agent reaches Paved Roads: through the same API as people, over MCP, with
 ## ADDED Requirements
 
 ### Requirement: The same API, with the tools of its card
-Pave SHALL offer agents the same API through MCP, with only the tools and the level their card allows (`agents/levels`), and the same answers as for people. It starts a task only for an event on the card, in a workspace made for it (`agents/identity-and-limits`), and an agent signs in as itself.
+Pave SHALL offer agents the same API through MCP, with only the tools and the level their card allows (`platform-agents/levels`), and the same answers as for people. It starts a task only for an event on the card, in a workspace made for it (`platform-agents/identity-and-limits`), and an agent signs in as itself.
 
 #### Scenario: upkeep asks for logs
 - **WHEN** `upkeep`, whose card has no logs, asks for the logs of payouts
@@ -35,7 +35,7 @@ An agent that may read logs SHALL answer the person who asked, with what that pe
 - **THEN** Ravi gets an answer, and nothing else happens, whatever the line says
 
 ### Requirement: Paused or at its limit, it stops at once
-When an agent reaches a limit of its card or is paused (`agents/identity-and-limits`), Pave SHALL refuse its next call, close its workspace, and write down how far it came. When one person says that it made a serious mistake (`agents/levels`), Pave SHALL hold it at 0 for that kind of work at once, before its card says so.
+When an agent reaches a limit of its card or is paused (`platform-agents/identity-and-limits`), Pave SHALL refuse its next call, close its workspace, and write down how far it came. When one person says that it made a serious mistake (`platform-agents/levels`), Pave SHALL hold it at 0 for that kind of work at once, before its card says so.
 
 #### Scenario: Tom pauses upkeep
 - **WHEN** Tom types `pave agent pause upkeep --reason "it opens the same pull request again and again"`

@@ -1,4 +1,4 @@
-// Plays `tool.yml` of `workflows`: a merge refreshes the draft of a tool, and a start by Pave signs everything, puts it at the draft and asks for the version.
+// Plays `tool.yml` of `platform-workflows`: a merge refreshes the draft of a tool, and a start by Pave signs everything, puts it at the draft and asks for the version.
 import { createHash } from 'node:crypto'
 import type { Release, Run } from '../../test/github.ts'
 import { BUILD_RECORD, PARTS_LIST, workflow } from '../proofs.ts'
@@ -45,10 +45,10 @@ export function tool(w: World, name: string, makes: Makes = {}, change = 'Give M
     },
   }
   const build = ({ version, commit }: { version: string; commit: string }, by: string): void => {
-    const { wrong } = it, draft = repo.releases.find(one => one.draft && one.tag_name === version), at = github.main(name).sha, moved = commit !== at, about: Partial<Omit<Run, 'artifacts'>> = { event: 'repository_dispatch', by, head: at, shared: [{ path: 'pavedroads/workflows/.github/workflows/tool.yml@refs/tags/v1.0.0', ref: 'refs/tags/v1.0.0' }] }
+    const { wrong } = it, draft = repo.releases.find(one => one.draft && one.tag_name === version), at = github.main(name).sha, moved = commit !== at, about: Partial<Omit<Run, 'artifacts'>> = { event: 'repository_dispatch', by, head: at, shared: [{ path: 'pavedroads/platform-workflows/.github/workflows/tool.yml@refs/tags/v1.3.0', ref: 'refs/tags/v1.3.0' }] }
     it.builds++
     if (moved || wrong.breaks || !draft) return void github.run(name, { ...about, conclusion: 'failure', jobs: [{ name: 'tool / check', conclusion: 'failure', steps: [{ name: moved ? 'Is it still the commit that somebody said yes to?' : wrong.breaks ?? 'Is there a draft?', conclusion: 'failure' }] }] })
-    const signer = wrong.signer ?? workflow('workflows', 'tool.yml', 'v1.0.0'), statement = { signer, repository: name, branch: 'main', commit: wrong.commit ?? commit, predicate: {} }
+    const signer = wrong.signer ?? workflow('platform-workflows', 'tool.yml', 'v1.3.0'), statement = { signer, repository: name, branch: 'main', commit: wrong.commit ?? commit, predicate: {} }
     const images = (makes.images ?? []).map(one => {
       const digest = w.registry.manifest(`pavedroads/${one}`, { schemaVersion: 2, mediaType: MANIFEST, config: w.registry.blob(`pavedroads/${one}`, '{}'), layers: [], annotations: { commit, one, build: it.builds } })
       for (const type of [BUILD_RECORD, PARTS_LIST]) if (!(type === PARTS_LIST && wrong.noParts === one)) w.sign(one, digest, { type, ...statement })

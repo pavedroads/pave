@@ -6,7 +6,7 @@ Pave runs in the platform cluster. The engine is OpenRiti v1.4.0-m.4. On 25 Dece
 ## Goals / Non-Goals
 **Goals:** one door for people, scripts and agents. No team waits for Platform. A break-in at Pave opens no lock in front of production.
 
-**Non-Goals:** who must say yes (`guardrails/approval`), what a version means (`specs/release`), how a cell file (what runs in one place) becomes OpenRiti's objects (`clusters/delivery`).
+**Non-Goals:** who must say yes (`security-guardrails/approval`), what a version means (`specs/release`), how a cell file (what runs in one place) becomes OpenRiti's objects (`platform-clusters/delivery`).
 
 ## Decisions
 
@@ -22,11 +22,11 @@ The whole command:
 
 **An ask is a short list of steps, written down before it starts.** PostgreSQL keeps it, and each step can run twice and does its work once. Looked at: a workflow engine, one more program.
 
-**The release controller moves the calls.** The cell maker (`clusters/delivery`) starts a new version on OpenRiti's second release line. It gets calls only once its copies are ready: in our trial an earlier share gave errors. After each step the controller waits 45 seconds before it looks, because figures came up to 30 seconds late. At the end the first line takes the new image. The share is not in Git, so going back needs no merge. When a release has ended, going back first starts the old version again. "Worse" means at least 3 bad calls and more than twice the old version's share of them, or slower than the goal and more than one and a half times as slow as the old version, because two equal versions never measure the same. Once all calls have moved, the old version's last figures count. Both rules look at the whole step and at the last five minutes, because half an hour of good calls would hide a version that begins to fail at its end. While the first line takes the new image, in seconds and at most ten minutes, Pave can go back and the emergency key cannot: its cell has no line then that surely runs the old version. Looked at: Argo Rollouts and Flagger, which want to own what OpenRiti owns.
+**The release controller moves the calls.** The cell maker (`platform-clusters/delivery`) starts a new version on OpenRiti's second release line. It gets calls only once its copies are ready: in our trial an earlier share gave errors. After each step the controller waits 45 seconds before it looks, because figures came up to 30 seconds late. At the end the first line takes the new image. The share is not in Git, so going back needs no merge. When a release has ended, going back first starts the old version again. "Worse" means at least 3 bad calls and more than twice the old version's share of them, or slower than the goal and more than one and a half times as slow as the old version, because two equal versions never measure the same. Once all calls have moved, the old version's last figures count. Both rules look at the whole step and at the last five minutes, because half an hour of good calls would hide a version that begins to fail at its end. While the first line takes the new image, in seconds and at most ten minutes, Pave can go back and the emergency key cannot: its cell has no line then that surely runs the old version. Looked at: Argo Rollouts and Flagger, which want to own what OpenRiti owns.
 
-**Pave asks GitHub.** 24 repositories once a minute are 1,440 questions an hour, and GitHub allows an App 5,000. Its call for a look names the finding of an exception (`guardrails/exceptions`). Looked at: GitHub calling us, at a public address.
+**Pave asks GitHub.** 24 repositories once a minute are 1,440 questions an hour, and GitHub allows an App 5,000. Its call for a look names the finding of an exception (`security-guardrails/exceptions`). Looked at: GitHub calling us, at a public address.
 
-**One list ties an app to its repository.** `api/apps.ts` makes it from `org/repositories.yaml`, and is the only place that builds the name of a repository or takes one apart. Everything that Pave keeps stands under the app's own name, so a new repository name changes no record, no mark and no key. The client of GitHub (`api/github.ts`) asks that list which names a repository can have now, the likeliest first. A token is made for a name, so the name that gets one is the right one. Looked at: following GitHub's own way from the old name to the new one. It works for reading, but no token is made for an old name, and images are not led on at all. An image counts only when its record has GitHub's number of the repository too, because an owner could make a new `payments` once the first one is called `app-api-payments`.
+**One list ties an app to its repository.** `api/apps.ts` makes it from `org/repositories.yaml`, and is the only place that builds the name of a repository or takes one apart. Everything that Pave keeps stands under the app's own name, so a new repository name changes no record, no mark and no key. The client of GitHub (`api/github.ts`) asks that list which names a repository can have now, the likeliest first. A token is made for a name, so the name that gets one is the right one. Looked at: following GitHub's own way from the old name to the new one. It works for reading, but no token is made for an old name, and images are not led on at all. An image counts only when its record has GitHub's number of the repository too, because an owner could make a new `payments` once the first one is called `product-api-payments`.
 
 **Pave's GitHub key has a key service of its own** (OpenBao, sign only). A thief in the platform cluster can open pull requests and make a version, but give no yes.
 
@@ -46,9 +46,9 @@ The whole command:
 | OpenRiti | the shares stay, by hand one goes back | kept, answer 9 |
 | GitHub | goes on, or back, as the figures say; Git follows | kept, answer 9 |
 | approval machine | goes on | nothing that needs a yes |
-| Porthos, staging | goes on | two named people sign (`porthos/ready`) |
+| Porthos, staging | goes on | two named people sign (`security-scanning/ready`) |
 | sign-in | goes on, by hand one goes back | nobody new comes in |
-| Pave | the shares stay, then goes on | waits. By hand one goes back or stops an app (`clusters/delivery`), two owners go forward (`deployments/cells`) |
+| Pave | the shares stay, then goes on | waits. By hand one goes back or stops an app (`platform-clusters/delivery`), two owners go forward (`platform-deployments/cells`) |
 
 ## Risks / Trade-offs
 - [Somebody breaks into Pave] → No yes and no permit come from it. It could stop apps, go back or change staging. GitHub and the clusters log that themselves.

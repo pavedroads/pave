@@ -12,8 +12,8 @@ There is no version to download yet (25 December 2026). So take it from its sour
 
 ```sh
 mkdir -p ~/.local/bin
-git clone https://github.com/pavedroads/pave ~/pave && npm ci --prefix ~/pave --ignore-scripts
-printf '#!/bin/sh\nexec node ~/pave/command/main.ts "$@"\n' > ~/.local/bin/pave && chmod +x ~/.local/bin/pave
+git clone https://github.com/pavedroads/platform-pave ~/platform-pave && npm ci --prefix ~/platform-pave --ignore-scripts
+printf '#!/bin/sh\nexec node ~/platform-pave/command/main.ts "$@"\n' > ~/.local/bin/pave && chmod +x ~/.local/bin/pave
 ```
 
 "Command not found"? Then your shell does not look in `~/.local/bin` yet. [Installing](install.md) says how to tell it. Later the command is [one file to download](install.md#once-there-is-a-version), also for Windows.
@@ -50,7 +50,7 @@ How much does it matter? critical, standard, low: low
 What data does it hold? confidential, internal, public: internal
 
 Plan, from the path "start an app":
-+ repository pavedroads/app-api-lunch
++ repository pavedroads/product-api-lunch
 + owner checkout (approvers: Sofia and Yuki)
 + starter code in Node, with one component api
 + runs at http://lunch.development.…
@@ -60,26 +60,26 @@ Create it? yes
       waiting for: the check of pave-approval, usually 10 minutes
 00:43 the name is yours
       waiting for: the repository, usually 10 minutes
-01:52 repository ready: https://github.com/pavedroads/app-api-lunch
-01:55 first files are in it, and the first build begins. Copied to ./app-api-lunch
+01:52 repository ready: https://github.com/pavedroads/product-api-lunch
+01:55 first files are in it, and the first build begins. Copied to ./product-api-lunch
       waiting for: the first build, usually 10 minutes
 07:46 v1.0.0 runs in development
 Running in development after 7 min 46 s
 http://lunch.development.…
 
-Next: cd app-api-lunch && pave app check
+Next: cd product-api-lunch && pave app check
 ```
 
 Your app runs, and you have written nothing yet. Open the address at the end: it says what the app is for.
 
 `--type` says who starts the work: another program (`api`), a person in a browser (`web`), a message (`worker`), or the clock (`job`). Leave it out, and `pave` asks you. The name stays for good, so choose it with care.
 
-Your app is called `lunch`, everywhere: in every command, in its address and in the portal. Only its repository, and so its folder here, says more: `app-api-lunch`, for an app that began as an `api`. So everybody sees among all our repositories which ones are apps.
+Your app is called `lunch`, everywhere: in every command, in its address and in the portal. Only its repository, and so its folder here, says more: `product-api-lunch`, for an app that began as an `api`. So everybody sees among all our repositories which ones are apps.
 
 ## 4. Run it on your laptop
 
 ```console
-$ cd app-api-lunch
+$ cd product-api-lunch
 $ pave app run
 running api http://localhost:8080
 Stop it with Ctrl+C. The data stays for the next time.

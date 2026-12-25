@@ -132,7 +132,7 @@ async function printed(pave: Pave, repository: string, job: number): Promise<str
 /** What the makers wrote. For a red pull request Dependabot has put it there already, so nobody outside is asked. */
 export async function notesOf(pave: Pave, task: Task, version: string): Promise<string> {
   const { pullRequest, repository } = task.work
-  if (!pullRequest) return `Our own image, made in the repository images. Its version is ${version}.`
+  if (!pullRequest) return `Our own image, made in the repository platform-images. Its version is ${version}.`
   const pull = await pave.github.with(repository, { pull_requests: 'read' }).get(`/pulls/${pullRequest.number}`)
   return String(pull?.body ?? '').replace(/<[^>]*>/g, ' ').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').slice(0, 20_000)
 }

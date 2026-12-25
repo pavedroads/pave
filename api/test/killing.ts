@@ -32,21 +32,21 @@ export type Begun = { record: string; image: string }
 export async function begins(w: World, life: Life): Promise<Begun> {
   const said = await ask(w, life, 'leila-haddad', '/v1/apps', refunds)
   assert.match(said.body.record, /^R-\d+$/, JSON.stringify(said.body))
-  await w.until('the first files', () => w.github.repos.has('app-api-refunds') && w.github.file('app-api-refunds', 'app.yaml'), turn(w), 25)
+  await w.until('the first files', () => w.github.repos.has('product-api-refunds') && w.github.file('product-api-refunds', 'app.yaml'), turn(w), 25)
   return { record: said.body.record, image: w.build('refunds', 'v1.0.0', { by: 'pavedroads-pave[bot]' }).image }
 }
 export const ended = (w: World, records: Records, kinds: string[], many: number) => w.until(`${kinds} end`, async () => { const rows = await records.sql`select state from records where ask in ${records.sql(kinds)}`; return rows.length >= many && rows.every(row => row.state !== 'open') }, turn(w), 40)
 export const what = async (records: Records, record: string) => { const entries = await records.entries(record); assert.equal(broken(entries), undefined); return entries.map(entry => entry.what) }
 /** Everything is there once: no second line, request, commit, page or word in the record. */
 export async function once(w: World, records: Records, { record, image }: Begun): Promise<void> {
-  assert.deepEqual([titles(w, 'org'), titles(w, 'deployments')], [['refunds belongs to checkout'], ['Release refunds v1.0.0 to development', 'Release refunds v1.0.0 to staging']])
-  assert.equal(w.github.file('org', 'repositories.yaml')!.match(/^app-api-refunds:/gm)!.length, 1)
-  assert.equal(w.github.repo('app-api-refunds').commits.get(w.github.main('app-api-refunds').parents[0]!)!.parents.length, 0, 'one commit of starter code')
+  assert.deepEqual([titles(w, 'org'), titles(w, 'platform-deployments')], [['refunds belongs to checkout'], ['Release refunds v1.0.0 to development', 'Release refunds v1.0.0 to staging']])
+  assert.equal(w.github.file('org', 'repositories.yaml')!.match(/^product-api-refunds:/gm)!.length, 1)
+  assert.equal(w.github.repo('product-api-refunds').commits.get(w.github.main('product-api-refunds').parents[0]!)!.parents.length, 0, 'one commit of starter code')
   assert.deepEqual(await what(records, record), ['asked', 'name-is-yours', 'repository-ready', 'first-files', 'runs', 'done'])
   // A number that was cut off in the middle is not used again, so there may be gaps. There is never a second record.
   const all = await records.sql<{ record: string; ask: string }[]>`select record, ask from records order by asked_at`
   assert.deepEqual(all.map(row => row.ask), ['create', 'image'])
   assert.deepEqual(await what(records, all[1]!.record), ['asked', 'proofs-count', 'asked-for-development', 'healthy', 'asked-for-staging', 'healthy', 'asked-porthos', 'ready', 'done'])
   // The one thing that may go out twice is the wish to Porthos to look. It looks at the image, and says the same again.
-  assert.ok(w.github.repo('porthos').events.filter(event => event.payload.image === image).length <= 2)
+  assert.ok(w.github.repo('security-scanning').events.filter(event => event.payload.image === image).length <= 2)
 }

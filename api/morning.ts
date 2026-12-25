@@ -21,7 +21,7 @@ export const yesFrom = (waits: string): string[] => waits.replace(/^a yes from /
 
 export async function morningOf(pave: Pave, team: string, apps: string[]): Promise<{ list: Line[] } | { waitsFor: string }> {
   const since = morningBefore(Date.now()), day = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' })
-  const RESULTS = 'https://github.com/pavedroads/porthos-results/issues', finding = ({ number, lastDay, what, app }: Open): Line => ({ kind: 'finding', what: `${what}${lastDay ? `. Last day ${day(lastDay)}` : ''}`, ...(app ? { app } : {}), link: number ? `${RESULTS}/${number}` : `${RESULTS}?q=is%3Aopen+label%3Aplatform` })
+  const RESULTS = 'https://github.com/pavedroads/security-scanning-results/issues', finding = ({ number, lastDay, what, app }: Open): Line => ({ kind: 'finding', what: `${what}${lastDay ? `. Last day ${day(lastDay)}` : ''}`, ...(app ? { app } : {}), link: number ? `${RESULTS}/${number}` : `${RESULTS}?q=is%3Aopen+label%3Aplatform` })
   try {
     const linesOf = async (app: string): Promise<Line[]> => {
       const github = pave.github.with(app, { pull_requests: 'read' }), [does, alarms, findings, open, closed] = await Promise.all([doesOf(pave, app, 'production'), alarmsOf(pave, app, team), findingsOf(pave, app), github.news('/pulls?state=open&per_page=50'), github.news('/pulls?state=closed&sort=updated&direction=desc&per_page=30')])

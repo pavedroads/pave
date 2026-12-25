@@ -1,4 +1,4 @@
-// Kills the real program in the middle of a task, right after each change at GitHub. The program of the task asks again with the same key, as `agents/run/pave.ts` does.
+// Kills the real program in the middle of a task, right after each change at GitHub. The program of the task asks again with the same key, as `platform-agents/run/pave.ts` does.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { afterEachChange, what } from './killing.ts'

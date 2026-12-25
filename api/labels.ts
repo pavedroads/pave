@@ -1,4 +1,4 @@
-// How big a change is stands as a label on its pull request. The next version reads it (`draft/notes.ts` in `workflows`), and without one a change is a patch.
+// How big a change is stands as a label on its pull request. The next version reads it (`draft/notes.ts` in `platform-workflows`), and without one a change is a patch.
 // GitHub gives a new repository ten labels of its own and none of these three, so Pave makes them.
 import { Refused } from './github.ts'
 import type { Pave } from './pave.ts'

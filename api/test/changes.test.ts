@@ -8,7 +8,7 @@ import { End, type Job, type Turn } from '../steps.ts'
 async function scene(t: TestContext) {
   const world = await new StandInGitHub().listen(), app = world.addApp(6385407, 'pavedroads-pave', { contents: 'write', pull_requests: 'write', checks: 'read' }), keys = await standInKeyService(app)
   t.after(() => Promise.all([world.close(), keys.close()]))
-  world.addRepo('org', { 'repositories.yaml': 'pave: platform\n' })
+  world.addRepo('org', { 'repositories.yaml': 'platform-pave: platform\n' })
   world.rule = { check: APPROVAL.check, app: APPROVAL.app }
   const github = new GitHub({ app: app.number, sign: keyService(keys.url, 'pave', async () => 'let-me-sign'), url: world.url }), repo = world.repo('org')
   const said: any[] = [], job = (record: string) => ({ record, say: (...one: any[]) => { said.push(one) } }) as unknown as Job
@@ -31,7 +31,7 @@ test('one pull request, merged only with the check of pave-approval on exactly t
   world.commit('org', { 'README.md': 'something else' }, 'One more', { branch: 'pave/R-1001' })
   approve()
   assert.match((await turn() as any).for, /again/, 'somebody added a commit: Pave merges only what Pave wrote')
-  assert.equal(world.file('org', 'repositories.yaml'), 'pave: platform\n')
+  assert.equal(world.file('org', 'repositories.yaml'), 'platform-pave: platform\n')
   await turn(); approve()
   const done = await turn() as { done: any }
   assert.equal(done.done.commit, world.main('org').sha)
@@ -47,7 +47,7 @@ test('two asks change the same file: the second one is made again on top of the 
   assert.match((await two() as any).for, /moved on/)
   await two(); approve()
   assert.equal('done' in await two(), true)
-  assert.equal(world.file('org', 'repositories.yaml'), 'pave: platform\nrefunds: checkout\nfees: checkout\n')
+  assert.equal(world.file('org', 'repositories.yaml'), 'platform-pave: platform\nrefunds: checkout\nfees: checkout\n')
   assert.deepEqual(repo.pulls.map(p => [p.title, p.merged !== null]), [['refunds belongs to checkout', true], ['fees belongs to checkout (too old)', false], ['fees belongs to checkout', true]])
 })
 
@@ -95,17 +95,31 @@ test('GitHub did not answer the check itself: the same change comes again, three
   assert.equal(last.keep.red, name, 'so Platform gets an alarm')
 })
 
+// Seen on 25 December 2026: GitHub writes no check at all when the shared file that `ci.yml` calls is not there. The change would have waited for ever.
+test('No check can start there: the change waits in peace, and comes again as soon as main has moved', async t => {
+  const { world, github, repo, job, line, approve, said } = await scene(t), turn = () => bring(github, job('R-1001'), line('refunds')) as Promise<any>
+  const breaks = () => world.run('org', { head: world.headOf(repo, repo.pulls.at(-1)!), event: 'pull_request', conclusion: 'startup_failure' })
+  await turn(); breaks()
+  for (const _ of [1, 2]) assert.deepEqual(await turn(), { wait: 60, for: 'Platform, because no check can start in org right now. Nothing is wrong with the change. Pave asks again by itself once that is mended', keep: { number: 1, sha: world.headOf(repo, repo.pulls[0]!) } }, 'and no `red`, so nobody is called')
+  assert.deepEqual([repo.pulls.length, said], [1, []])
+  world.commit('org', { '.github/workflows/ci.yml': 'mended' })
+  assert.match((await turn()).for, /moved on/)
+  await turn(); approve()
+  assert.equal('done' in await turn(), true)
+  assert.deepEqual(repo.pulls.map(pull => [pull.title, pull.merged !== null]), [['refunds belongs to checkout (no check could start)', false], ['refunds belongs to checkout', true]])
+})
+
 test('A check found something and could not read the rest: the status says what is wrong, on one line', async t => {
   const { world, github, repo, job, line } = await scene(t), turn = () => bring(github, job('R-1001'), line('refunds')) as Promise<any>
   await turn()
-  world.check('org', world.headOf(repo, repo.pulls[0]!), 'repository / check', 'failure', undefined, { annotations: [{ title: 'Private', message: 'repositories.yaml:3: this line\n\u001b[31mnames a machine of ours. https://github.com/pavedroads/workflows/blob/main/docs/check.md#private' }, { title: 'Could not be checked', message: 'links: GitHub answered 503' }] })
+  world.check('org', world.headOf(repo, repo.pulls[0]!), 'repository / check', 'failure', undefined, { annotations: [{ title: 'Private', message: 'repositories.yaml:3: this line\n\u001b[31mnames a machine of ours. https://github.com/pavedroads/platform-workflows/blob/main/docs/check.md#private' }, { title: 'Could not be checked', message: 'links: GitHub answered 503' }] })
   assert.equal((await turn()).for, 'Platform, because the check "repository / check" on pull request 1 in org is red: repositories.yaml:3: this line [31mnames a machine of ours')
   assert.equal(repo.pulls.length, 1)
 })
 
 test('main has it already: nothing is opened. Somebody closed it: the ask ends', async t => {
   const { world, github, repo, job, line } = await scene(t)
-  world.commit('org', { 'repositories.yaml': 'pave: platform\nrefunds: checkout\n' })
+  world.commit('org', { 'repositories.yaml': 'platform-pave: platform\nrefunds: checkout\n' })
   assert.equal((await bring(github, job('R-1001'), line('refunds')) as any).done.nothing, true)
   assert.equal(repo.pulls.length, 0)
   await bring(github, job('R-1002'), line('fees'))
@@ -126,7 +140,7 @@ test('GitHub does the work and the answer gets lost, at each call: there is one 
     assert.equal(lost, 1, `${method} ${path}`)
     assert.ok(turn && 'done' in turn)
     assert.equal(repo.pulls.length, 1, `${method} ${path}`)
-    assert.equal(world.file('org', 'repositories.yaml'), 'pave: platform\nrefunds: checkout\n')
+    assert.equal(world.file('org', 'repositories.yaml'), 'platform-pave: platform\nrefunds: checkout\n')
     assert.deepEqual([...repo.refs.keys()], ['heads/main'])
     assert.equal(world.main('org').parents.length, 1)
   }

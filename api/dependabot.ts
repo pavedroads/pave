@@ -16,8 +16,8 @@ type Block = { 'package-ecosystem': string; directory?: string; directories?: st
 function read(repository: string, kind: string, folder: string, paths: string[]): string[] {
   const at = folder.replace(/^\/+|\/+$/g, ''), here = at.includes('*') ? paths : paths.filter(path => dirname(path) === (at || '.')), called = (form: RegExp) => here.filter(path => form.test(basename(path)))
   switch (kind) {
-    // An image that runs is changed by a release, never by Dependabot. The cards in `images` name an image each.
-    case 'docker': return repository === 'deployments' ? [] : called(repository === 'images' ? /^(Dockerfile|.+\.yaml)$/ : /^Dockerfile$/)
+    // An image that runs is changed by a release, never by Dependabot. The cards in `platform-images` name an image each.
+    case 'docker': return repository === 'platform-deployments' ? [] : called(repository === 'platform-images' ? /^(Dockerfile|.+\.yaml)$/ : /^Dockerfile$/)
     case 'maven': return called(/^pom\.xml$/)
     case 'npm': return called(/^package\.json$/)
     case 'helm': return called(/^Chart\.yaml$/)
@@ -106,7 +106,7 @@ export function dependabotSteps(pave: Pave): Record<string, Handler> {
   return { dependabot: copy }
 }
 
-/** `images` has a new copy of a base image. Each repository that stands on it hears of it once, and Dependabot opens its pull request there. */
+/** `platform-images` has a new copy of a base image. Each repository that stands on it hears of it once, and Dependabot opens its pull request there. */
 export const takeCopy = (pave: Pave): Take => async asked => {
   const { sql } = pave.records, org = await pave.org(), told: string[] = []
   for (const [repository, { retired }] of org.owned) {

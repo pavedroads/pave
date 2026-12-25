@@ -188,7 +188,7 @@ async function goOn(call: Call): Promise<Answer> {
 async function retire(call: Call): Promise<Answer> {
   const { pave, org, who } = call, [app = ''] = call.params, team = teamOf(org, app)
   mine(call, team, app)
-  // Two people, one of them an approver (`lost` in guardrails/approval/judge.ts): when an approver asks, anybody who works on the code may be the other one.
+  // Two people, one of them an approver (`lost` in security-guardrails/approval/judge.ts): when an approver asks, anybody who works on the code may be the other one.
   const lost = await wouldBeLost(pave, app), callers = await stillCalled(pave, app), practice = isPractice(app)
   const waits = practice ? 'the check of pave-approval' : approversOf(org, team).includes(who.name) ? somebodyElse(org, team, who.name) : whoSaysYes(org, team, who.name)
   if (callers.length) throw limit(`Not yet: ${list(callers)} still ${callers.length > 1 ? 'call' : 'calls'} it. Remove that line, then ask again. It needs ${waits}. ${lost.filter(line => line.startsWith('the data')).map(line => line.replace(/^the data in \S+/, 'The data')).join('. ') || 'It keeps no data'}`, '/no/still-called/', { ask: list(callers) })
@@ -242,7 +242,7 @@ async function people(call: Call): Promise<Answer> {
   if (ask.role && !ask.to && !approves(who, team)) throw notYou(`Somebody new, or another role, is for an approver of ${called(team)} to ask for, and Security decides`, { owner: team, ask: list(approversOf(org, team).map(firstName), 'or') })
   const number = ask.role && !ask.to ? await numberFor(pave, org, ask.person, who.name) : undefined
   if (number) ask.number = number
-  // As `teamFile` in guardrails/approval/table.ts has it: a new account and another role are for Security alone, everything else for the team.
+  // As `teamFile` in security-guardrails/approval/table.ts has it: a new account and another role are for Security alone, everything else for the team.
   const waits = self && ask.away !== undefined ? 'the check of pave-approval' : ask.to ? `a yes from an approver of ${called(team)} and one of ${called(ask.to)}` : ask.role ? 'a yes from Security' : whoSaysYes(org, team, who.name)
   const what = ask.leaves ? 'leaves us, and' : ask.to ? `goes to ${called(ask.to)} from` : ask.away ? `is away until ${ask.away} in` : ask.role ? `becomes ${ask.role} in` : 'is back in'
   return begin(call, { ask: 'person', team, reason: why(call.body), what: ask, steps: steps('person')({ ...ask, waits }), usually: 'as long as the yes takes', yes: true, would: [`${called(ask.person)} ${what} ${called(team)}`, ...(number ? [`the account ${ask.person} has the number ${number} at GitHub, and only this one can sign in`] : []), `needs ${waits}`] })
@@ -356,7 +356,7 @@ async function notMe(call: Call, { told = false, rehearsal = false } = {}): Prom
   return { status: 202, body: { record, page: pave.page(record), waitsFor: 'Security', usually: 'at once', ...(back ? { back } : {}), ...(block ? { block } : {}), asked: Object.keys(org.teams.get('security')?.members ?? {}).map(firstName) } }
 }
 
-/** A letterbox comes with the account that may write its shelf: write-staging (`openbao/` in `clusters`). */
+/** A letterbox comes with the account that may write its shelf: write-staging (`openbao/` in `platform-clusters`). */
 const box = (caller: any): string => {
   const environment = /^write-(development|staging|production)$/.exec(caller.name)?.[1], cluster = environment === 'production' ? 'production' : 'nonprod'
   if (!environment || caller.namespace !== 'openbao' || caller.cluster !== cluster) throw notYou('Only a letterbox in its own cluster asks for letters')

@@ -7,10 +7,10 @@ import { appFile, world } from './world.ts'
 const OUTSIDE = 'pavedroads-pave-approval[bot]'
 async function scene(t: TestContext) {
   const w = await world(t), cells = (['development', 'staging', 'production'] as const).map(environment => cellOf({ app: readApp(appFile()), environment, version: 'v1.0.0', image: `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, record: 'R-1', versions: { api: '3.1.0' } }))
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\nclusters: platform\n` })
-  w.github.addRepo('refunds', { 'app.yaml': appFile(), Dockerfile: 'FROM ghcr.io/pavedroads/images/node-26:1\n' }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('clusters', {})
-  w.github.addRepo('images', { 'node-26.yaml': 'apiVersion: pavedroads.dev/v1\nkind: Image\nname: node-26\nowner: platform\npurpose: Runs a program written for Node 26\nuse: base\nends: 2029-04\n', 'LIST.md': '## Turned down, and why\n' })
-  w.github.commit('deployments', Object.fromEntries(cells.map(cell => [`apps/refunds/${cell.environment}.yaml`, cellText(cell)])))
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\nplatform-clusters: platform\n` })
+  w.github.addRepo('refunds', { 'app.yaml': appFile(), Dockerfile: 'FROM ghcr.io/pavedroads/images/node-26:1\n' }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {})
+  w.github.addRepo('platform-images', { 'node-26.yaml': 'apiVersion: pavedroads.dev/v1\nkind: Image\nname: node-26\nowner: platform\npurpose: Runs a program written for Node 26\nuse: base\nends: 2029-04\n', 'LIST.md': '## Turned down, and why\n' })
+  w.github.commit('platform-deployments', Object.fromEntries(cells.map(cell => [`apps/refunds/${cell.environment}.yaml`, cellText(cell)])))
   for (const cell of cells) { w.kube.wish(cell); w.kube.healthy('refunds', cell.environment, 90) }
   const program = await w.start(), get = async (path: string, who = 'leila-haddad') => { const { status, body } = await w.call(program, who, 'GET', path); return { status, ...body } }
   return { w, program, get }

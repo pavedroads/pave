@@ -133,7 +133,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
   const production: Handler = async job => {
     const app = job.row.app!, { image, version, commit, build } = job.input, path = cellPath(app, 'production'), [file, types, org] = [(await pave.appFile(app, commit))!, await pave.types(build), await pave.org()]
     const turn = await request(pave, job, {
-      repository: 'deployments', title: title(job), waits: job.input.waits,
+      repository: 'platform-deployments', title: title(job), waits: job.input.waits,
       text: [
         `${full(org, job.row.person)} asks to give ${app} ${version} to every customer.`, '', ...(job.input.changes as string[]).map(line => `- ${line}`), `- ${job.input.money}`,
         ...(job.input.people.length ? [`- written by ${list(job.input.people)}`] : []), ...(job.results['look-once-more']?.until ? [] : ['- Porthos did not answer, so two people have to agree, one of them from Security']), '', `Image ${image}, from commit ${commit}.`,
@@ -152,7 +152,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     if ('done' in turn) { job.say('pave', 'agreed-and-merged', { version, ...turn.done }); return turn }
     // A build may have written to the draft in the same second as we did. So the second and the third look make sure that it is still held.
     const looks = (job.kept?.looks ?? 0) + 1
-    if ((looks === 2 || looks === 3) && !await hold(job)) { await close(pave.github, job.record, 'deployments'); throw new End('refused', newer) }
+    if ((looks === 2 || looks === 3) && !await hold(job)) { await close(pave.github, job.record, 'platform-deployments'); throw new End('refused', newer) }
     // Nobody agreed within these 48 hours: Porthos looks again, so that a late yes still counts.
     let end = job.kept?.end ?? job.results['look-once-more']?.until
     if (end && !lasts(end)) {
@@ -231,7 +231,7 @@ const bare = (body: string): string => body.replace(/\n*^Run record: .*$/gm, '')
 export async function goBack(pave: Pave, app: string, to: { version: string; image: string }, why: string[]): Promise<Change> {
   const path = cellPath(app, 'production'), old = await cellWith(pave, path, to.image)
   return {
-    repository: 'deployments', title: `Go back to ${app} ${to.version} in production`, text: [...why, '', `Image ${to.image}.`], waits: 'the check of pave-approval',
+    repository: 'platform-deployments', title: `Go back to ${app} ${to.version} in production`, text: [...why, '', `Image ${to.image}.`], waits: 'the check of pave-approval',
     files: async main => {
       const text = await main(path)
       if (text === undefined || !old) throw new End('failed', `There is no cell file of ${to.version} to go back to`)
@@ -253,7 +253,7 @@ export function back(now: Cell, old: Cell): Cell {
 }
 /** The cell file as it was when it named this image. */
 async function cellWith(pave: Pave, path: string, image: string): Promise<Cell | undefined> {
-  const repo = pave.github.with('deployments', { contents: 'read' })
+  const repo = pave.github.with('platform-deployments', { contents: 'read' })
   for (const { sha } of await repo.get(`/commits?path=${encodeURIComponent(path)}&per_page=50`) ?? []) {
     const text = await repo.file(path, sha), cell = text === undefined ? undefined : parse(text) as Cell
     if (cell?.image === image) return cell

@@ -8,8 +8,8 @@ On Linux and on a Mac, also for whoever wants to change the command. It needs gi
 
 ```sh
 mkdir -p ~/.local/bin
-git clone https://github.com/pavedroads/pave ~/pave && npm ci --prefix ~/pave --ignore-scripts
-printf '#!/bin/sh\nexec node ~/pave/command/main.ts "$@"\n' > ~/.local/bin/pave && chmod +x ~/.local/bin/pave
+git clone https://github.com/pavedroads/platform-pave ~/platform-pave && npm ci --prefix ~/platform-pave --ignore-scripts
+printf '#!/bin/sh\nexec node ~/platform-pave/command/main.ts "$@"\n' > ~/.local/bin/pave && chmod +x ~/.local/bin/pave
 ```
 
 "Command not found" means that your shell does not look in `~/.local/bin`. Add this line to `~/.bashrc` or `~/.zshrc`, and open a new terminal:
@@ -30,11 +30,11 @@ export PATH="$HOME/.local/bin:$PATH"
 | Mac with an Intel chip | `pave-macos-x64.gz` |
 | Windows | `pave-windows-x64.exe` |
 
-All of them are on the page of the [newest version](https://github.com/pavedroads/pave/releases/latest). For Linux on Intel or AMD:
+All of them are on the page of the [newest version](https://github.com/pavedroads/platform-pave/releases/latest). For Linux on Intel or AMD:
 
 ```sh
 mkdir -p ~/.local/bin
-curl -fsSLo ~/.local/bin/pave.gz https://github.com/pavedroads/pave/releases/latest/download/pave-linux-x64.gz &&
+curl -fsSLo ~/.local/bin/pave.gz https://github.com/pavedroads/platform-pave/releases/latest/download/pave-linux-x64.gz &&
   gunzip -f ~/.local/bin/pave.gz && chmod +x ~/.local/bin/pave && pave --version
 ```
 
