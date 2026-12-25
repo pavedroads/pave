@@ -11,6 +11,7 @@ import { cellPath, type Pave } from './pave.ts'
 import { BUILD_RECORD, PARTS_LIST, READY, besideImage, workflow } from './proofs.ts'
 import { called } from './rights.ts'
 import { notSigned, saidOf } from './porthos.ts'
+import { told } from './stands.ts'
 import { End, type Handler, type Job, type Turn } from './steps.ts'
 
 const MINUTE = 60_000
@@ -118,7 +119,7 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
       return { done: { since: stand!.state!.since } }
     }
     // Until the release program has seen this version, its last sentence is still about the one before.
-    const says = stand?.state?.main?.image === image ? stand.says?.text : undefined
+    const says = stand?.state?.main?.image === image && stand.says ? told(job.results[environment].version, stand.says.text) : undefined
     const why = runsHere(stand, image) ? `an answer from http://${app}.${environment}.${pave.settings.base}/health` : (await pave.maps.troubles())[cellPath(app, environment)] ?? says ?? `${job.results[environment].version} starts in ${environment}`
     const turn = late(job, 24 * 60, why, new End('failed', `${app} was not healthy in ${environment} for a day: ${why}`)), since = 'wait' in turn ? turn.keep.since : 0
     if (Date.now() - since > 10 * MINUTE && !job.kept?.told && 'wait' in turn) { job.say('pave', 'waits', { environment, for: why }); return { ...turn, keep: { since, told: true } } }

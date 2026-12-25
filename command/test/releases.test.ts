@@ -32,6 +32,10 @@ test('A release on its way: who has the calls, how both versions do, when it goe
   assert.deepEqual((await pave('release status refunds')).out.split('\n').slice(0, 3), ['v1.1.0 gets 90 of 100 calls', says, 'Run record R-1077'])
   it.says['GET /v1/apps/refunds/releases'] = () => ({ status: 200, body: { next: { version: 'v1.2.0', says: 'v1.2.0 gets every call since 06:13. Latest from 06:43 on at the earliest, if it does no worse than v1.1.0', record: 'R-1077' }, versions: [one('v1.2.0', 'Pre-release', 100), one('v1.1.0', 'Latest', 0)] } })
   assert.deepEqual((await pave('release status refunds')).out.split('\n').slice(0, 2), ['v1.2.0 gets every call since 06:13. Latest from 06:43 on at the earliest, if it does no worse than v1.1.0', 'Run record R-1077'])
+  for (const says of ['v1.2.0 has every call, and the old copies change to it too', 'v1.2.0: no figures for five minutes, so every call goes to v1.1.0']) {
+    it.says['GET /v1/apps/refunds/releases'] = () => ({ status: 200, body: { next: { version: 'v1.2.0', says, record: 'R-1077' }, versions: [one('v1.2.0', 'Pre-release', says.includes('has every') ? 100 : 0)] } })
+    assert.deepEqual((await pave('release status refunds')).out.split('\n').filter(line => line.startsWith('v1.2.0')), [says])
+  }
 })
 
 test('How far is the next version of one of our own tools?', async t => {

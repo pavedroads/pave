@@ -63,6 +63,9 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
   w.kube.state('refunds', 'production', {}, 'v1.0.0 was healthy for ten minutes. It is open now')
   await w.until('the first words are about this version', async () => (await program.pave.steps.waitsFor(record))?.for === 'v1.1.0 starts in production')
   w.deploy()
+  // It can say a whole sentence. That begins with the version, so no page puts "Waits for" in front of it.
+  w.kube.state('refunds', 'production', (_, wish) => ({ step: 'silent', share: 0, next: wish }), 'no figures for five minutes, so every call goes to v1.0.0')
+  await w.until('a sentence about this version', async () => (await program.pave.steps.waitsFor(record))?.for === 'v1.1.0: no figures for five minutes, so every call goes to v1.0.0')
   for (const [step, share] of [['ten', 10], ['fifty', 50], ['all', 100]] as const) {
     w.kube.state('refunds', 'production', (_, wish) => ({ step, share, next: wish }), `v1.1.0 gets ${share} of 100 calls`)
     await w.until(`the record knows ${step}`, async () => (await program.pave.records.entries(record)).some(entry => entry.what === 'calls' && entry.data.step === step))

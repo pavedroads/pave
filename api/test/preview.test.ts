@@ -144,7 +144,10 @@ test('It does not start: the pull request says why. When the sign-in comes, the 
   w.build('refunds', '', { pull })
   const { pave, news } = w.pave(), look = async () => { await pave.steps.look(); await Promise.all(pave.steps.busy.values()) }
   await news.one('refunds', await pave.org()); await look()
-  clusters(w, { ill: true }); w.kube.state(`refunds-pr-${pull.number}`, 'preview', {}, 'api did not start: it wants CARD_PROCESSOR_KEY')
+  clusters(w, { ill: true }); w.kube.state(`refunds-pr-${pull.number}`, 'preview', {}, `pr-${pull.number} starts`)
+  t.mock.timers.setTime(Date.parse('2026-12-28T10:00:10Z')); await look()
+  assert.equal((await pave.steps.waitsFor((await pave.records.sql<any[]>`select record from records`)[0].record))?.for, 'its programs, which start')
+  w.kube.state(`refunds-pr-${pull.number}`, 'preview', {}, 'api did not start: it wants CARD_PROCESSOR_KEY')
   for (const time of ['10:00:30', '10:05:00', '10:11:00']) { t.mock.timers.setTime(Date.parse(`2026-12-28T${time}Z`)); await look() }
   assert.match(comments()[0]!.body, /There is no test copy.*not healthy after 10 minutes. It waits for: api did not start: it wants CARD_PROCESSOR_KEY/)
   assert.equal((await pave.records.sql<any[]>`select state from records`)[0].state, 'failed')
