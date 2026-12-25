@@ -89,6 +89,10 @@ export async function refuse(input: Input): Promise<Output> {
     const { body } = await change(`/v1/records/${record}/not-me`, {})
     return { body, lines: [`${record} stops. Security is told, and you are signed out everywhere.`, 'Somebody else may have your sign-in. Security calls you now.'] }
   }
+  if ('take-back' in input.flags) {
+    const { body } = await change(`/v1/records/${record}/take-back`, {})
+    return { body, lines: [`${record} ends. Nobody has to answer it any more.`] }
+  }
   const page = `${addressOf('approve')}/requests/${record}`
   return { ...show(page, input), lines: ['Say why, and touch your key:', page, 'It names you, and it was not you? Type: pave refuse ' + record + ' --not-me'] }
 }

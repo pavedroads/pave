@@ -38,7 +38,7 @@ export class StandInGitHub {
   /** Called after a change was done and before the answer goes out. `true`: the answer is lost, as when whoever asked was killed. */
   changed: ((method: string, path: string, body: string) => boolean) | undefined
   /** Which check has to be green before a pull request into `main` can be merged, and which App has to have set it. */
-  rule: { check: string; app: number } | undefined
+  rule: { check: string; app: number; also?: string[] } | undefined
   count = 1000
   close = async () => {}
 
@@ -327,6 +327,7 @@ export class StandInGitHub {
     const no = (status: number, message: string) => ({ status, body: { message } }), head = this.headOf(repo, pull)
     if (pull.state !== 'open') return no(405, 'Pull Request is not mergeable')
     if (sha && sha !== head) return no(409, 'Head branch was modified. Review and try the merge again.')
+    for (const name of this.rule?.also ?? []) if (repo.checks.filter(c => c.head === head && c.name === name).at(-1)?.conclusion !== 'success') return no(405, `Repository rule violations found\n\nRequired status check "${name}" is failing.`)
     if (this.rule) { const last = repo.checks.filter(c => c.head === head && c.name === this.rule!.check && c.app === this.rule!.app).at(-1); if (!['success', 'neutral', 'skipped'].includes(last?.conclusion ?? '')) return no(405, `Required status check "${this.rule.check}" is expected.`) }
     const start = repo.commits.get(this.start(repo, head))!, top = this.main(repo.name), mine = repo.commits.get(head)!, tree = new Map(top.tree)
     for (const { filename } of this.changes(repo, pull)) {

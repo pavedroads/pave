@@ -65,7 +65,7 @@ async function one(pave: Pave, routes: Route[], ask: IncomingMessage, url: URL, 
   if (who.guest && who.guest < new Date(Date.now()).toISOString().slice(0, 10)) throw new No(403, `Your time as a guest ended on ${day(who.guest)}. Ask Security`, '/no/not-your-role/', { ask: 'security' })
   if (who.guest && kind !== 'guest') throw new No(403, 'A guest reads run records, and nothing else', '/no/not-your-role/', { ask: 'security' })
   // The contract says what an ask looks like, in the same sentences that the command and the portal use.
-  const asked = method === 'POST' ? callFor(method, url.pathname) : undefined, wrongs = asked ? wrongWithAsk(asked.call, text ? body : undefined) : [], looks = wrongs.find(one => one.startsWith('This looks like'))
+  const asked = method === 'POST' ? callFor(method, url.pathname) : undefined, wrongs = asked ? wrongWithAsk(asked.call, text ? body : undefined, { plan }) : [], looks = wrongs.find(one => one.startsWith('This looks like'))
   if (wrongs.length) throw new No(400, looks ?? wrongs.slice(0, 2).join(' '), looks ? '/no/something-private/' : '/no/not-a-word/')
   return handle({ ...call, who, signedInAt: caller.signedInAt * 1000 }, caller)
 }

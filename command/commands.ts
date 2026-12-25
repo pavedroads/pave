@@ -142,7 +142,7 @@ export const commands: Command[] = [
   { words: 'approve', says: 'yes, to anything that waits', who: 'everybody of ours', args: [{ name: 'record', what: 'the number of the ask, such as R-1077', next: 'records' }], more: 'It opens the page where you read all that changes and touch your key. No command can say yes for you.', example: 'pave approve R-1077', run: async () => (await people()).approve },
   {
     words: 'refuse', says: 'no, with a reason', who: 'everybody of ours', args: [{ name: 'record', what: 'the number of the ask, such as R-1077', next: 'records' }],
-    flags: [{ name: 'not-me', what: 'it names you, and you did not do it. It stops at once, and Security is told' }], example: 'pave refuse R-1077\npave refuse R-1077 --not-me', run: async () => (await people()).refuse,
+    flags: [{ name: 'take-back', what: 'you asked for it, and you don\'t want it any more' }, { name: 'not-me', what: 'it names you, and you did not do it. It stops at once, and Security is told' }], example: 'pave refuse R-1077\npave refuse R-1077 --take-back\npave refuse R-1077 --not-me', run: async () => (await people()).refuse,
   },
 
   // ---- your people, board and wiki

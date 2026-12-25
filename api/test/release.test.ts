@@ -111,8 +111,9 @@ test('A yes of Porthos that has ended: it looks once more, and the release goes 
   assert.doesNotMatch(pull.body, /Porthos did not answer/)
 
   // Nobody agrees for two days: it looks again, so that a late yes still counts.
-  porthos.proofs.set(first.image, [until(hours(-1))])
-  await program.pave.records.sql`update steps set result = jsonb_set(result, '{keep,end}', to_jsonb(${hours(-1)}::text)) where record = ${said.body.record} and name = 'production'`
+  const real = Date.now
+  t.after(() => { Date.now = real })
+  Date.now = () => real() + 49 * 3600_000
   await w.until('it was asked again', () => looks() === before + 2)
   await new Promise(done => setTimeout(done, 300))
   assert.equal(looks(), before + 2, 'once is enough')

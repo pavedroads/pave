@@ -42,7 +42,7 @@ export function sentenceOf(row: Row & { input?: any }): string {
   const say: Record<string, string> = {
     create: `${who} starts ${app}`, release: `${who} asks to give ${app} ${input.version ?? ''} to every customer`, rollback: `${who} took ${app} back`, pause: `${who} stopped ${app}`, resume: `${who} let ${app} go on`, start: `${who} asks for a run of ${app}/${input.part ?? ''}`,
     'go-on': `${who} asks to go on with few calls to ${app}`, retire: `${who} asks to retire ${app}`, move: `${who} asks to give ${app} to ${called(input.to ?? '')}`, partner: `${who} asks that ${app} may call ${input.partner ?? 'a partner'}`, exception: `${who} asks that ${input.rule ?? 'a rule'} waits for ${app}`,
-    team: `${who} starts the team ${row.team}`, person: `${who} changes who is in ${called(row.team ?? '')}`, secret: `${who} sets a secret of ${app}`, image: `${app} was built from main`, block: 'An image is blocked until Security has read it', alarm: `Alarm: ${input.text ?? app}`,
+    team: `${who} starts the team ${row.team}`, 'end-team': `${who} asks to end the team ${row.team}`, person: `${who} changes who is in ${called(row.team ?? '')}`, secret: `${who} sets a secret of ${app}`, image: `${app} was built from main`, block: 'An image is blocked until Security has read it', alarm: `Alarm: ${input.text ?? app}`,
     version: `${who} asks to bring out ${app} ${input.version ?? ''}`, 'take-version': `${input.repository ?? 'We'} may take ${app} ${input.version ?? ''}`,
   }
   return (say[row.ask] ?? `${who} asked: ${row.ask}`).trim()
@@ -54,7 +54,7 @@ async function apps({ pave, org }: Call): Promise<Answer> {
   const partners = [...files.files].filter(([path]) => path.startsWith('partners/')).map(([, text]) => parse(text)), list = [...org.repositories].filter(([app, { retired }]) => !retired && (cells.has(app) || isApp(app)))
   const ways = [...cells.values()].flatMap(cell => [...new Set(Object.values(cell.components).flatMap(part => part.calls ?? []))].map(to => ({ from: cell.app, to }))).filter(({ from, to }) => {
     const partner = /^partner\/(.+)$/.exec(to)?.[1]
-    if (partner) return partners.some(one => one.name === partner && one.openTo?.[from])
+    if (partner) return partners.some(one => one.name === partner && Object.hasOwn(one.openTo ?? {}, from))
     return Object.values(cells.get(to)?.components ?? {}).some(part => (Array.isArray(part.openTo) ? part.openTo : Object.keys(part.openTo ?? {})).includes(from))
   })
   const purposes = new Map(await Promise.all(list.map(async ([app]) => [app, (await pave.appFile(app, 'main').catch(() => undefined))?.purpose ?? ''] as const)))
