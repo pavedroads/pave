@@ -18,16 +18,15 @@ export const ownName = (name: string): string => name.replace(/^[^/]+/, first =>
 
 const read = (text: string | undefined): [string, Record<string, any>][] => Object.entries<any>(parse(text ?? '') ?? {}).map(([repository, line]) => [repository, typeof line === 'string' ? { team: line } : line ?? {}])
 /**
- * The one list. An app that stands there twice is the one with its type in the name. With two types nobody guesses: it has no team and no repository until `org` says which line is right.
+ * The one list. With two lines for one app nobody guesses, whatever they look like: it has no team and no repository until `org` says which one is right.
  * `was` counts only for the same app: else one line could take the images of another.
  */
 export function listOf(text: string | undefined): List {
   const list: List = new Map()
   for (const [repository, { team, was, retired }] of read(text)) {
-    const name = ownName(repository), had = list.get(name)
-    if (had && repository === name) continue
-    if (had && had.repository !== name) { list.set(name, { team: '', repository: '' }); continue }
-    list.set(name, { team, repository, ...(was && was !== repository && ownName(was) === name ? { was } : {}), ...(retired ? { retired: day(retired) } : {}) })
+    const name = ownName(repository)
+    if (list.has(name)) { list.set(name, { team: '', repository: '' }); continue }
+    list.set(name, { team, repository, ...(typeof was === 'string' && was !== repository && ownName(was) === name ? { was } : {}), ...(retired ? { retired: day(retired) } : {}) })
   }
   return list
 }

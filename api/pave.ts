@@ -46,7 +46,7 @@ export class Pave {
     // Only an app has two names. Whatever is ours has one, and `org` itself is read under it.
     this.github.names = async (name, newest) => {
       const names = isApp(name) ? namesOf(await this.owned(newest), name) : [name]
-      if (!names[0]) throw new Refused(`org has more than one line for ${name}`, 404)        // two types for one app: GitHub is not asked for a repository without a name
+      if (!names[0]) throw new Refused(`org has more than one line for ${name}`, 404)        // GitHub is not asked for a repository without a name
       return names
     }
   }

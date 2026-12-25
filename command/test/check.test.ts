@@ -43,7 +43,7 @@ test('A file that nobody can read', async t => {
   assert.match(ran.out, /^app\.yaml line \d+: /)
 })
 
-test('Two lines with two types for one app: the file is still read, and the wrong one of the two hears it', () => {
+test('Two lines for one app: the file is still read, and the wrong one of the two hears it', () => {
   const two = { ...company, 'org/repositories.yaml': company['org/repositories.yaml'].replace('app-api-refunds: checkout', 'app-api-refunds: checkout\napp-web-refunds: settlement') }
   assert.notEqual(two['org/repositories.yaml'], company['org/repositories.yaml'])
   assert.equal(check(refunds, two).exit, 0)
