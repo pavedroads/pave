@@ -1,3 +1,3 @@
 # What a version of pave is made of. `npm run build` leaves it in build/ and release/.
-images: {pave: .}
+images: {pave: ., portal: portal}
 files: [pave-linux-x64.gz, pave-linux-arm64.gz, pave-macos-arm64.gz, pave-macos-x64.gz, pave-windows-x64.exe]

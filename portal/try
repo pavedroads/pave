@@ -1,0 +1,72 @@
+#!/bin/bash
+# Try the portal on this computer. The sign-in, OpenRiti and Pave are stand-ins, so nothing else is needed but Docker.
+#   ./try image    makes the files from nothing and the image out of them (up to 9 minutes the first time, later one or two)
+#   ./try up       starts it, then open http://portal.pavedroads.localhost:7090
+#   ./try test     all tests: the words, the stand-in, then each page in a browser without a window
+#   ./try down     takes away everything that it started
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+image=${IMAGE:-ghcr.io/pavedroads/portal:try}
+port=7090
+node=docker.io/library/node:26-trixie@sha256:92161bd46fb90ae229ff170d73c37f231bb152f52d2264b72b8ac5d00c760f21
+chromium=docker.io/chromedp/headless-shell@sha256:4e0b5aa7371da0f37d5aec4287254ee074753ad220a25206332a11459ae2e0b0
+closed=(--cap-drop ALL --security-opt no-new-privileges)
+
+down() { docker rm -f portal-try-app portal-try-browser portal-try-door >/dev/null 2>&1 || true; }
+
+ready() {
+  docker exec portal-try-door node -e \
+    "fetch('http://127.0.0.1:7007/.backstage/health/v1/readiness').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+}
+
+up() {
+  down
+  local names=() name
+  for name in portal login openriti api approve; do names+=(--add-host "$name.pavedroads.localhost:127.0.0.1"); done
+  docker run -d --name portal-try-door "${closed[@]}" --read-only --user 1000:1000 "${names[@]}" \
+    --publish "127.0.0.1:$port:$port" -e PORT=$port -v "$here:/portal:ro" $node node /portal/stand-in/main.ts >/dev/null
+  # As in the cluster: the user of the image, a disk that nobody can write to, and the memory of its values file.
+  BACKEND_SECRET=$(head -c 24 /dev/urandom | base64) docker run -d --name portal-try-app "${closed[@]}" --read-only --network container:portal-try-door --memory 768m \
+    --tmpfs /tmp --tmpfs /app/.config/backstage:uid=65532,gid=65532 \
+    -v "$here/test/like-the-chart/ci.yaml:/app/app-config.ci.yaml:ro" \
+    -v "$here/test/like-the-chart/csp.yaml:/app/app-config.csp.yaml:ro" \
+    -v "$here/test/like-the-chart/extra.yaml:/app/app-config.extra.yaml:ro" \
+    --env-file "$here/test/like-the-chart/env" -e BACKEND_SECRET \
+    "$image" node packages/backend --config app-config.yaml --config app-config.ci.yaml --config app-config.csp.yaml --config app-config.extra.yaml >/dev/null
+  local n
+  for n in $(seq 60); do
+    if ready 2>/dev/null; then echo "Ready after about $n s: http://portal.pavedroads.localhost:$port"; return; fi
+    sleep 1
+  done
+  docker logs --tail 40 portal-try-app
+  echo "The portal did not start. Its last lines are above."
+  return 1
+}
+
+browser() {
+  docker run -d --name portal-try-browser "${closed[@]}" --user 1000:1000 --network container:portal-try-door --shm-size 512m -e HOME=/tmp \
+    --entrypoint /headless-shell/headless-shell $chromium --no-sandbox --disable-gpu --remote-debugging-port=9222 --lang=en-GB about:blank >/dev/null
+}
+
+test_all() {
+  docker run --rm --name portal-try-words "${closed[@]}" --network none --user 1000:1000 -v "$here:/portal:ro" $node \
+    node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test /portal/test/words.test.ts /portal/test/stand-in.test.ts
+  trap down EXIT
+  up
+  browser
+  mkdir -p "$here/test/pictures"
+  docker run --rm --name portal-try-pages "${closed[@]}" --network container:portal-try-door --user "$(id -u):$(id -g)" \
+    -e PORT=$port -v "$here:/portal:ro" -v "$here/test/pictures:/pictures" $node node --test /portal/test/pages.test.ts
+}
+
+# What the image holds, in build/. `npm run build` at the top calls this too.
+files() { rm -rf "$here/build" && docker build --file "$here/make.Dockerfile" --target files --output "type=local,dest=$here/build" "$here"; }
+
+case ${1:-} in
+  files) files ;;
+  image) files && docker build -t "$image" "$here" ;;
+  up) up ;;
+  test) test_all ;;
+  down) down ;;
+  *) sed -n '2,6s/^# *//p' "$0"; exit 3 ;;
+esac
