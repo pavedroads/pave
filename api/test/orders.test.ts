@@ -77,6 +77,9 @@ test('A job by hand: alone when a stop swallowed its run, with a second person f
   await order('resume', {}, Date.now())
   const missed = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start', { component: 'payout-file' })
   assert.deepEqual([w.kube.order('payouts', 'production').do, w.kube.order('payouts', 'production').id], ['run', `${missed.body.record}-1`], JSON.stringify(missed.body))
+  // Nobody has to say yes to this one, so nobody is sent to the page for a yes.
+  const alone = async (who: string, path: string) => (await w.call(program, who, 'GET', path)).body
+  assert.deepEqual([(await alone('ravi-shah', `/v1/records/${missed.body.record}`)).yes, (await alone('marta-nowak', '/v1/waiting')).waits], [undefined, []])
   await ended(missed.body.record)
   const says = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start?plan=yes', { component: 'payout-file', missed: true })
   assert.match(says.body.would.at(-1), /needs a yes from Marta or Chloe/, 'saying that it was missed does not make it so')

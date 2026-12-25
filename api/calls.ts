@@ -108,7 +108,7 @@ const orderCall = (what: 'pause' | 'resume' | 'start' | 'stop') => async (call: 
   if (what === 'start' && isJob && !stand.wish.paused.includes(part!) && !stand.state?.paused.includes(part!)) {
     const last = stand.state?.runs[part!], extra = environment === 'production' && !await missed(pave, app, environment, part!, cell?.components[part!]?.schedule)
     if (last?.once) throw new No(409, `${thing} runs by hand already`, '/no/already-under-way/')
-    const waits = somebodyElse(org, team, who.name), input = { do: 'run', environment, part, waits, kind: 'run' }
+    const waits = somebodyElse(org, team, who.name), input = { do: 'run', environment, part, ...(extra ? { waits } : {}), kind: 'run' }
     return begin(call, { ask: 'start', app, team, reason, what: { part, environment }, steps: steps(...(extra ? ['yes'] : []), 'order', 'heard')(input), usually: '3 minutes', yes: extra, would: [`one run of ${thing} in ${environment}`, ...(extra ? [`needs ${waits}`] : [])] })
   }
   if (!stops) await mayStart(pave, app, environment, cell, part, who.security)
