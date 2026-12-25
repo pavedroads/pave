@@ -59,8 +59,8 @@ export async function promiseOf(pave: Pave, cell: Cell | undefined, does?: Does)
 
 export async function callsOf(pave: Pave, cell: Cell | undefined, does?: Does): Promise<object> {
   const first = cell && firstOf(cell)
+  if (first && !answers(first[1])) return { waitsFor: 'a component that answers calls' }      // a job is never called
   if (!first || cell.environment !== 'production') return FIRST
-  if (!answers(first[1])) return { waitsFor: 'a component that answers calls' }
   if (!does) return NO_FIGURES
   if (!does.month.get(first[0])?.all && !does.day.has(first[0])) return FIRST
   const day = does.day.get(first[0]), points = does.halves.map(at => ({ at, all: 0, failed: 0, ...day?.get(at) })), all = points.reduce((sum, one) => sum + one.all, 0), failed = points.reduce((sum, one) => sum + one.failed, 0)
