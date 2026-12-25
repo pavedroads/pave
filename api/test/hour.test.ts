@@ -53,6 +53,7 @@ test('Little is left of the hour: comfort waits, a release does not, and Platfor
   assert.deepEqual(await open(), ['open'])
   assert.match(sayHour(pave.github.hour!), /^GitHub counted \d+ questions of this program and \d+ were free, because nothing had changed\. \d+ of 5000 are left until \d\d:\d\d\. Most came from: .*step production 2/)
   // The next hour begins.
+  for (const one of pave.github.hours) one.until = 0
   w.github.left = 5000; w.github.until += 3600_000; w.github.commit('org', { 'note.md': 'newer' }, 'A note')
   await askedBy('step production', () => repo.get('/git/ref/heads/main'))
   assert.ok((await askedBy('boards', () => repo.get('/git/ref/heads/main'))).object.sha, 'comfort goes on')
@@ -60,19 +61,22 @@ test('Little is left of the hour: comfort waits, a release does not, and Platfor
   await w.until('it is over', async () => (await open())[0] !== 'open')
 })
 
-// Seen on the first day: "The hour is over", 25 minutes before it was, and from then on only every other answer counted.
-test('GitHub names the end of one hour a few seconds earlier or later: it stays the same hour, and every answer counts', async t => {
-  const w = await world(t), program = await w.start(), { github } = program.pave, repo = github.with('org', { contents: 'read' }), end = w.github.until
-  let n = 0
-  const ask = (until: number, left: number) => { w.github.until = until; w.github.left = left; return askedBy('step production', () => repo.get(`/git/ref/heads/main?${++n}`)) }
-  await ask(end, 3000)
-  const { hour } = github
-  await ask(end + 3000, 2000); await ask(end, 1000)
-  assert.equal(github.hour, hour, 'one hour')
-  assert.ok(hour!.left < 1001, `${hour!.left} left`)
-  await ask(end + 3600_000, 5000)
-  assert.notEqual(github.hour, hour)
-  const next = github.hour
-  await ask(end, 7)
-  assert.equal(github.hour, next); assert.ok(next!.left > 4900, 'a late answer of the hour before changes nothing')
+// Seen on the first day: what stands in Git has an hour of its own at GitHub, under the same name. Its answers hid that the other hour ran dry.
+test('GitHub keeps two counts with one name: each answer counts in its own, and the one with less left decides', async t => {
+  const w = await world(t), { pave: { github } } = await w.start(), soon = Date.now() + 600_000, later = soon + 2_040_000, said: string[] = []
+  github.hours = []
+  const hears = (until: number, left: number, status = 200) => askedBy('step production', async () => github.count(new Response(null, { status, headers: { 'x-ratelimit-reset': String(Math.floor(until / 1000)), 'x-ratelimit-remaining': String(left), 'x-ratelimit-limit': '5300' } })))
+  await hears(soon, 1700); await hears(later, 5200); await hears(soon, 1400); await hears(soon + 3000, 1300); await hears(later, 5199, 304)
+  assert.deepEqual(github.hours.map(({ left, free, most }) => [left, free, most.get('step production')]), [[1300, 0, 3], [5199, 1, 1]], 'its end is named three seconds later now and then, and it stays the same hour')
+  assert.equal(github.hour!.left, 1300)
+  await assert.rejects(askedBy('boards', async () => github.spare()), /Little is left/)
+  const look = watchTheHour({ github, log: ({ text }: any) => said.push(text), records: { sql: async () => [] } } as any)
+  await look()
+  assert.deepEqual(said.map(text => /(\d+) of 5300 are left/.exec(text)?.[1]), ['1300', '5199'])
+  github.hours[0]!.until = Date.now() - 1
+  await hears(soon - 3600_000, 7)
+  assert.deepEqual([github.hour!.left, github.hours.length], [5199, 2], 'an answer of an hour that is over changes nothing')
+  await askedBy('boards', async () => github.spare())
+  await look()
+  assert.match(said.at(-1)!, /^The hour is over\. .*1300 of 5300/)
 })
