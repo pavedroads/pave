@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { StandIn as Contract } from '@pavedroads/specs/stand-in'
-import { agentRoutes } from '../../api/agents.ts'
+import { agentRoutes } from '../../api/agents-join.ts'
 import { reading } from '../../api/read.ts'
 import { routes } from '../../api/calls.ts'
 import { commands, type Command } from '../commands.ts'

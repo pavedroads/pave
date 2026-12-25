@@ -272,6 +272,7 @@ pave partner request new-bank --app payouts --reason "A second bank for the day 
 | `partner` | the company, such as identity-check |
 | `--app APP` | which app will call them. Leave it out in its own folder |
 | `--sends DATA` | what data leaves us, with commas between |
+| `--answers` | they may call our app back, such as to say how a payment ended |
 | `--purpose TEXT` | only for a new partner: what they do for us |
 | `--address PLACE=NAME` | only for a new partner: where we reach them, once for each place |
 
@@ -322,12 +323,14 @@ No, with a reason. For everybody of ours.
 
 ```sh
 pave refuse R-1077
+pave refuse R-1077 --take-back
 pave refuse R-1077 --not-me
 ```
 
 | | |
 |---|---|
 | `record` | the number of the ask, such as R-1077 |
+| `--take-back` | you asked for it, and you don't want it any more |
 | `--not-me` | it names you, and you did not do it. It stops at once, and Security is told |
 
 ## Your people, board and wiki

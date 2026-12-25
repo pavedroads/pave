@@ -40,8 +40,8 @@ Pave SHALL first check the name (at most 20 characters, never used before, no cl
 - **WHEN** Chloe, on call, pauses payouts/payout-file at 02:10
 - **THEN** no file is sent at 02:30, and Marta and Ravi hear why
 
-### Requirement: Move changes both files together
-`pave app move` SHALL ask an approver of each team, then change the owner in `org` and in app.yaml together, so rights and alarms follow.
+### Requirement: Move changes both files with one ask
+`pave app move` SHALL ask an approver of each team, then change the owner in `org` and right after it in app.yaml, so rights and alarms follow. The line in `org` comes first, because the check of the app reads it.
 
 #### Scenario: reports goes to Checkout
 - **WHEN** Marta asks to give reports to Checkout, and Sofia agrees

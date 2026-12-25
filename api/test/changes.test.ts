@@ -51,6 +51,28 @@ test('two asks change the same file: the second one is made again on top of the 
   assert.deepEqual(repo.pulls.map(p => [p.title, p.merged !== null]), [['refunds belongs to checkout', true], ['fees belongs to checkout (too old)', false], ['fees belongs to checkout', true]])
 })
 
+test('A check on our own change is red: written anew when main moved, three times at most, and then somebody has to look', async t => {
+  const { world, github, repo, job, line, approve } = await scene(t), turn = () => bring(github, job('R-1001'), line('refunds')) as Promise<any>
+  world.rule = { ...world.rule!, also: ['tool / check'] }
+  const red = () => { const pull = repo.pulls.at(-1)!; assert.equal(pull.state, 'open'); world.check('org', world.headOf(repo, pull), 'tool / check', 'failure') }
+  await turn(); red(); approve()
+  assert.equal((await turn()).for, 'Platform, because the check "tool / check" on pull request 1 in org is red', 'main did not move, so the same would come out again')
+  assert.equal(repo.pulls.length, 1)
+  for (const n of [1, 2, 3]) {
+    world.commit('org', { 'README.md': `something else, ${n}` })
+    assert.match((await turn()).for, /moved on/)
+    await turn(); red(); approve()
+  }
+  world.commit('org', { 'README.md': 'and once more' })
+  assert.deepEqual((await turn()).keep.red, 'tool / check')
+  assert.deepEqual(repo.pulls.map(pull => `${pull.title}, ${pull.state}`), [...Array(3).fill('refunds belongs to checkout (a check was red), closed'), 'refunds belongs to checkout, open'])
+  // Somebody mended the check and ran it again: it goes on by itself, also when another check is red that GitHub does not need.
+  world.check('org', world.headOf(repo, repo.pulls.at(-1)!), 'say', 'failure')
+  world.check('org', world.headOf(repo, repo.pulls.at(-1)!), 'tool / check', 'success')
+  repo.checks.splice(repo.checks.findLastIndex(check => check.name === 'tool / check' && check.conclusion === 'failure'), 1)
+  assert.equal('done' in await turn(), true)
+})
+
 test('main has it already: nothing is opened. Somebody closed it: the ask ends', async t => {
   const { world, github, repo, job, line } = await scene(t)
   world.commit('org', { 'repositories.yaml': 'pave: platform\nrefunds: checkout\n' })
