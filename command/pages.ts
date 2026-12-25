@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { commands } from './commands.ts'
 import { exits } from './ends.ts'
+import { notYet } from './help.ts'
 import { common } from './read.ts'
 
 const headings: [string, string][] = [
@@ -19,7 +20,7 @@ export const page = (): string => [
   'Every command knows `--json`, for scripts: it prints the answer as it came and asks nothing. `--output json` is the same. Every command that asks the platform for a change also knows:', '',
   ...common(commands[0]).filter(flag => !['json', 'output'].includes(flag.name)).map(flag => `- \`--${flag.name}${flag.value ? ` ${flag.value}` : ''}\` ${flag.what}`), '',
   ...headings.flatMap(([words, heading]) => [`## ${heading}`, '', ...commands.filter(c => words.split(' ').includes(c.words.split(' ')[0])).flatMap(c => [
-    `### pave ${c.words}`, '', `${c.says[0].toUpperCase()}${c.says.slice(1)}${/[.?!]$/.test(c.says) ? '' : '.'}${c.more ? ` ${c.more.replaceAll('<', '&lt;')}` : ''}${c.who && c.who !== 'everybody' ? ` For ${c.who}.` : ''}`, '',
+    `### pave ${c.words}`, '', `${c.says[0].toUpperCase()}${c.says.slice(1)}${/[.?!]$/.test(c.says) ? '' : '.'}${c.notYet ? ` **${notYet}**` : ''}${c.more ? ` ${c.more.replaceAll('<', '&lt;')}` : ''}${c.who && c.who !== 'everybody' ? ` For ${c.who}.` : ''}`, '',
     '```sh', ...c.example.split('\n'), '```', '',
     ...(c.args?.length || c.flags?.length ? [
       '| | |', '|---|---|',

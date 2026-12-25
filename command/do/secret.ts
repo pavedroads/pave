@@ -38,8 +38,13 @@ export async function set(input: Input): Promise<Output> {
   const body = { app, component, name, environment, reason: input.flags.reason }, key = keyOf(environment), place = { environment, app, component, name }
   // Nobody has to type a value to see a plan. An invented one is sealed in its place.
   if (input.plan) return planned('/v1/secrets', { ...body, sealed: seal('only a plan', key, place) }, step => !/\bseal\b/.test(step))
-  const value = await hidden(`Value of ${name} for ${environment}, you will not see it:`)
+  const file = `pave secret set ${app}/${name} --env ${environment}${input.flags.component ? ` --component ${component}` : ''} < key.pem`
+  const value = await hidden(`Value of ${name} for ${environment}, you will not see it:`, file)
   if (!value) throw yours('That was empty. Nothing was changed.')
+  if (/^-----BEGIN /.test(value) && !/-----END [A-Z0-9 ]+-----/.test(value)) throw yours('This is only the beginning of a key: the line -----END is missing. Nothing was changed.', `Give it from its file: ${file}`)
+  // Nobody sees it again, so this is the one moment to notice that something is missing.
+  const letters = [...value].length, lines = value.split('\n').length
+  input.say(dim(`Taken: ${letters.toLocaleString('en-GB')} ${letters === 1 ? 'letter' : 'letters'}${lines > 1 ? ` in ${lines} lines` : ''}.`))
   const sealed = seal(value, key, place)
   if (environment === 'production') input.say(`Whoever says yes sees these 16 letters too. Compare them: ${digestOf(sealed).slice(7, 23)}`)
   return asked(input, '/v1/secrets', { ...body, sealed }, {

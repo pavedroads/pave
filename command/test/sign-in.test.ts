@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, readFileSync, statSync } from 'node:fs'
+import { chmodSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -12,7 +12,9 @@ test('Leila starts the day', async t => {
   assert.equal(ran.exit, 0, ran.err)
   assert.match(ran.out, /Signed in as Leila Haddad, engineer in checkout, until \d\d:\d\d/)
   assert.match(readFileSync(join(folder, '.opened'), 'utf8'), /code_challenge_method=S256/)
-  for (const name of ['pass', 'session']) assert.equal(statSync(join(folder, '.pave', name)).mode & 0o777, 0o600, `${name} is for its owner alone`)
+  const kept = readdirSync(join(folder, '.pave'))
+  assert.equal(kept.length, 2)
+  for (const name of kept) assert.equal(statSync(join(folder, '.pave', name)).mode & 0o777, 0o600, `${name} is for its owner alone`)
   assert.match((await pave('whoami')).out, /^Leila Haddad, engineer in checkout, until/)
 })
 
@@ -50,7 +52,7 @@ test('The day after', async t => {
   it.signedIn = false
   const ran = await pave('app list')
   assert.deepEqual([ran.exit, ran.err], [4, 'Your sign-in has ended.\nType: pave login'])
-  assert.equal(existsSync(join(folder, '.pave', 'session')), false, 'nothing stays on the laptop')
+  assert.deepEqual(readdirSync(join(folder, '.pave')), [], 'nothing stays on the laptop')
 })
 
 test('The sign-in is down at noon', async t => {
@@ -67,7 +69,7 @@ test('Signing out ends the sign-in of this computer, and says no more than that'
   const ran = await pave('logout')
   assert.deepEqual([ran.exit, ran.out], [0, 'Signed out on this computer. A sign-in on another one stays until it ends there.'])
   assert.equal(it.signedIn, false)
-  assert.equal(existsSync(join(folder, '.pave', 'pass')), false)
+  assert.deepEqual(readdirSync(join(folder, '.pave')), [])
   assert.equal((await pave('app list')).exit, 4)
 })
 
@@ -79,9 +81,10 @@ test('Passes go into the key store of the system, and never onto a command line'
   const more = { PAVE_HOME: undefined, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/nowhere', XDG_CONFIG_HOME: join(folder, '.config') }
   const ran = await pave('login', { more })
   assert.equal(ran.exit, 0, ran.err)
-  assert.ok(existsSync(join(folder, '.store-pass')), 'the pass is in the key store')
+  const store = readdirSync(folder).find(name => name.startsWith('.store-pass-'))
+  assert.ok(store, 'the pass is in the key store')
   assert.match((await pave('whoami', { more })).out, /Leila Haddad/)
-  const pass = Buffer.from(readFileSync(join(folder, '.store-pass'), 'utf8'), 'base64').toString()
+  const pass = Buffer.from(readFileSync(join(folder, store), 'utf8'), 'base64').toString()
   assert.match(pass, /"text"/)
   assert.doesNotMatch(readFileSync(join(folder, '.called'), 'utf8'), /eyJ|renew/)
 })

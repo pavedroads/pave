@@ -260,10 +260,11 @@ pave release rollback refunds v1.1.0 --reason INC-209
 
 ### pave partner request
 
-May our app call them? For engineers and approvers.
+May our app call them? Security agrees first. A partner that nobody of ours calls yet needs two things more: what they do for us, and their addresses. For engineers and approvers.
 
 ```sh
 pave partner request identity-check --app merchant-app --reason "Check a business is real" --sends "name, address, company number"
+pave partner request new-bank --app payouts --reason "A second bank for the day when one is down" --sends "business name, account, amount" --purpose "Pays businesses out" --address staging=test.bank.example --address production=api.bank.example
 ```
 
 | | |
@@ -271,6 +272,8 @@ pave partner request identity-check --app merchant-app --reason "Check a busines
 | `partner` | the company, such as identity-check |
 | `--app APP` | which app will call them. Leave it out in its own folder |
 | `--sends DATA` | what data leaves us, with commas between |
+| `--purpose TEXT` | only for a new partner: what they do for us |
+| `--address PLACE=NAME` | only for a new partner: where we reach them, once for each place |
 
 ### pave exception request
 
@@ -427,7 +430,7 @@ pave team open checkout --wiki
 
 ### pave team retire
 
-End it, once it has no apps. For engineers and approvers.
+End it, once it has no apps. **Pave can't do this yet. Until it can, ask Platform.** For engineers and approvers.
 
 ```sh
 pave team retire merchants
