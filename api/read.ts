@@ -31,10 +31,12 @@ async function me({ who, org }: Call): Promise<Answer> {
 }
 
 /** What waits for this person: asks of their teams that somebody else began. */
+/** The steps after the yes carry the same words, "a yes from Sofia", so the answers count. Whoever said yes is not asked again. */
+const stillAsks = ({ records: { sql } }: Pave) => sql`(select count(*) from entries e where e.record = r.record and e.what = 'agreed') < case when s.input->>'waits' like '% and one of %' then 2 else 1 end`
 async function waiting({ pave, org, who }: Call): Promise<Answer> {
   const rows = await pave.records.sql<(Row & { step: string; input: any })[]>`
     select r.*, s.name as step, s.input from records r join lateral (select name, input from steps where record = r.record and state in ('waiting', 'running') order by n limit 1) s on true
-    where r.state = 'open' and s.input ? 'waits' and r.person <> ${who.name} order by r.asked_at`
+    where r.state = 'open' and s.input ? 'waits' and r.person <> ${who.name} and ${stillAsks(pave)} order by r.asked_at`
   const mine = rows.filter(row => /a yes/.test(row.input.waits) && (['look', 'secret', 'run'].includes(row.input.kind) ? askedFor(org, row.team ?? '', row.person).includes(who.name)
     : (row.input.waits !== 'a yes from Security' && who.teams.some(t => t.team === row.team && ['approver', t.team].includes(t.role))) || (/Security/.test(row.input.waits) && who.security) || (row.input.to && who.teams.some(t => t.team === row.input.to && t.role === 'approver'))))
   return { body: { waits: [...mine.map(row => ({ record: row.record, what: sentenceOf(row), app: row.app ?? undefined, since: row.asked_at.toISOString(), page: pave.yesPage(row.record) })), ...await agentsWait({ pave, org, who }), ...await tasksWait(pave, who)] } }
@@ -216,7 +218,7 @@ async function team({ pave, org, params, who }: Call): Promise<Answer> {
   const { total, apps } = await teamCost(pave, org, one.name), mine = who.security || who.teams.some(t => t.team === one.name), own = [...org.repositories].filter(([app, line]) => line.team === one.name && !line.retired && isApp(app)).map(([app]) => app)
   const stands = new Map((await pave.maps.all().catch(() => [])).filter(stand => stand.environment === 'production').map(stand => [stand.app, stand]))
   const keeps = new Map(await Promise.all(own.map(async app => { const cell = await pave.cell(app, 'production'), first = cell && firstOf(cell); return [app, first && kept(goalsOf(...first, await doesOf(pave, app, 'production')))] as const })))
-  const open = await pave.records.sql<(Row & { input: any })[]>`select r.*, s.input from records r join lateral (select input from steps where record = r.record and state in ('waiting', 'running') order by n limit 1) s on true where r.team = ${one.name} and r.state = 'open' and s.input ? 'waits' order by r.asked_at`
+  const open = await pave.records.sql<(Row & { input: any })[]>`select r.*, s.input from records r join lateral (select input from steps where record = r.record and state in ('waiting', 'running') order by n limit 1) s on true where r.team = ${one.name} and r.state = 'open' and s.input ? 'waits' and ${stillAsks(pave)} order by r.asked_at`
   return { body: {
     asOf: now(), name: one.name, purpose: one.purpose, buddy: one.buddy, people: Object.entries(one.members).map(([person, { role, away }]) => ({ name: called(person), account: person, role, ...(one.lead === person ? { lead: true } : {}), ...(org.first === person ? { onCall: true } : {}), ...(away ? { away } : {}) })),
     budget: { used: total, limit: one.budget }, apps: own.map(app => { const state = stands.get(app)?.state; return { name: app, ...(state?.main ? { version: state.main.version, healthy: !state.ill, ...(keeps.get(app) === undefined ? {} : { keepsPromise: keeps.get(app) }) } : { waitsFor: 'the first release' }), cost: apps.get(app) } }),
