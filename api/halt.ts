@@ -1,5 +1,5 @@
 // The yes and the no come from `pave-approval`, never from here. Pave writes down what it said, and the steps read it.
-import { bring, close, type Change } from './changes.ts'
+import { bring, close, isMerged, type Change } from './changes.ts'
 import type { Pave } from './pave.ts'
 import type { Entry } from './records.ts'
 import { called, list, approversOf, firstName, type Org } from './rights.ts'
@@ -23,7 +23,7 @@ export const agreed = async (pave: Pave, record: string): Promise<Entry | undefi
 /** A pull request that somebody may say no to. After a no it is closed, `undo` runs, and the ask ends. */
 export async function request(pave: Pave, job: Job, change: Change, undo?: () => Promise<unknown>): Promise<Turn> {
   const no = await halted(pave, job.record)
-  if (no) { await close(pave.github, job.record, change.repository); await undo?.(); await refused(pave, job, no, change); throw no }
+  if (no && !await isMerged(pave.github, job.record, change)) { await close(pave.github, job.record, change.repository); await undo?.(); await refused(pave, job, no, change); throw no }
   return bring(pave.github, job, change)
 }
 

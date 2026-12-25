@@ -5,7 +5,7 @@ import { bring, type Change, close } from './changes.ts'
 import { cellOf, cellText, differences } from './cell.ts'
 import { costOf } from './costs.ts'
 import { Refused } from './github.ts'
-import { agreed, request, whoSaysYes } from './halt.ts'
+import { agreed, halted, request, whoSaysYes } from './halt.ts'
 import { askPorthos, lastReady, lasts, late, readyOf, versions, type Draft } from './image.ts'
 import { healthyFor } from './maps.ts'
 import { PAGE, findingsOf, inWords, ruleOf, saidOf } from './porthos.ts'
@@ -98,6 +98,8 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
   const lookOnceMore: Handler = async job => {
     const app = job.row.app!, { image, again, ready } = job.input, { asked, sent } = job.kept ?? {}, wait = { wait: 15, for: 'Porthos, which looks once more. Its last yes is too old' }
     if (!again) return { done: { until: ready } }
+    const no = await halted(pave, job.record)
+    if (no) throw no
     const yes = await readyOf(pave, app, image), said = asked && await saidOf(pave, app, image, asked - 60_000)
     if (yes && lasts(yes.until, HOURS)) return { done: { until: yes.until } }
     if (said?.answer === 'holds') throw new End('refused', 'Porthos looked once more, and holds this version up. The page of the app says why')

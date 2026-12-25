@@ -108,6 +108,44 @@ test('A new colleague comes in: Pave looks up the number of the account, and wri
   assert.equal((await w.call(program, 'new-colleague', 'GET', '/v1/me')).status, 200, 'the door knows them now')
 })
 
+test('A team that owns nothing any more ends: its file goes, its wiki stays with the day, and its name is never given again', async t => {
+  const { w, program, ended } = await scene(t), end = (who: string, team: string, plan = '') => w.call(program, who, 'POST', `/v1/teams/${team}/retire${plan}`, { reason: 'Its work goes to Checkout' })
+  const no = await end('ravi-shah', 'settlement')
+  assert.equal(no.status, 422)
+  assert.match(no.body.message, /^Not yet: Settlement still owns .*fees.*\. Give them to another team first\.$/)
+  assert.deepEqual([(await end('leila-haddad', 'settlement')).status, (await end('a-real-account', 'platform')).status, (await end('leila-haddad', 'nobody')).status], [403, 422, 404])
+  const made = await w.call(program, 'leila-haddad', 'POST', '/v1/teams', { name: 'merchants', purpose: 'Helps businesses to start', buddy: 'checkout', members: { 'ines-costa': 'engineer' } })
+  assert.equal(await ended(made.body.record), 'done')
+  assert.deepEqual((await end('leila-haddad', 'merchants', '?plan=yes')).body.would, ['the team ends, and its wiki can only be read', 'needs a yes from Security'])
+  const said = await end('leila-haddad', 'merchants')
+  assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Security'], JSON.stringify(said.body))
+  assert.equal(await ended(said.body.record), 'done')
+  assert.equal(w.github.file('org', 'teams/merchants.yaml'), undefined)
+  assert.deepEqual(parse(w.github.file('org', 'repositories.yaml')!)['team-merchants'], { team: 'merchants', retired: day(0) })
+  fits(w, 'org', 'repositories.yaml')
+  assert.match((await w.call(program, 'leila-haddad', 'POST', '/v1/teams', { name: 'merchants', purpose: 'Something new', buddy: 'checkout' })).body.message, /There is a team merchants already/)
+})
+
+test('Leila takes her ask back: it ends at once, its request is closed, and nobody else can do that for her', async t => {
+  const { w, program, ended } = await scene(t), back = (who: string, record: string, plan = '') => w.call(program, who, 'POST', `/v1/records/${record}/take-back${plan}`, {})
+  const ask = { partner: 'card-processor', app: 'refunds', reason: 'Give the money back', sends: ['amount'] }, { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/partners', ask)
+  const pull = await w.until('the request', () => w.github.repo('guardrails').pulls[0])
+  assert.deepEqual([(await back('owen-price', record)).status, (await back('owen-price', record)).body.message], [403, 'Leila asked for this, so only Leila can take it back.'])
+  assert.deepEqual((await back('leila-haddad', record, '?plan=yes')).body.would, ['the ask ends, nobody has to answer it any more'])
+  assert.equal(pull.state, 'open', 'a plan changes nothing')
+  assert.deepEqual([(await back('leila-haddad', record)).status, await ended(record, () => {})], [202, 'taken-back'])
+  assert.deepEqual([pull.state, pull.merged, (await back('leila-haddad', record)).status], ['closed', null, 409])
+  assert.equal((await w.call(program, 'leila-haddad', 'GET', '/v1/waiting')).status, 200)
+  // The same ask is a new one now, and what somebody agreed to is on its way.
+  const again = (await w.call(program, 'leila-haddad', 'POST', '/v1/partners', ask)).body.record
+  assert.notEqual(again, record)
+  assert.equal(await ended(again), 'done')
+  const fees = (await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start', { component: 'api' })).status
+  assert.equal(fees >= 400, true)
+  const stop = (await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/pause', { reason: 'The bank asks us to wait' })).body.record
+  assert.match((await back('ravi-shah', stop)).body.message, /is on its way already, so it can't be taken back/)
+})
+
 test('fees is still called: nothing goes. Then the line is gone, a second person agrees, and it goes while its data stays', async t => {
   const { w, program, ended } = await scene(t), no = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/retire', {})
   assert.deepEqual([no.status, no.body.message], [422, 'Not yet: payouts still calls it. Remove that line, then ask again. Marta or Chloe has to agree. The data stays, locked, for the 5 years in its file.'])

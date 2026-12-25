@@ -42,7 +42,7 @@ export function sentenceOf(row: Row & { input?: any }): string {
   const say: Record<string, string> = {
     create: `${who} starts ${app}`, release: `${who} asks to give ${app} ${input.version ?? ''} to every customer`, rollback: `${who} took ${app} back`, pause: `${who} stopped ${app}`, resume: `${who} let ${app} go on`, start: `${who} asks for a run of ${app}/${input.part ?? ''}`,
     'go-on': `${who} asks to go on with few calls to ${app}`, retire: `${who} asks to retire ${app}`, move: `${who} asks to give ${app} to ${called(input.to ?? '')}`, partner: `${who} asks that ${app} may call ${input.partner ?? 'a partner'}`, exception: `${who} asks that ${input.rule ?? 'a rule'} waits for ${app}`,
-    team: `${who} starts the team ${row.team}`, person: `${who} changes who is in ${called(row.team ?? '')}`, secret: `${who} sets a secret of ${app}`, image: `${app} was built from main`, block: 'An image is blocked until Security has read it', alarm: `Alarm: ${input.text ?? app}`,
+    team: `${who} starts the team ${row.team}`, 'end-team': `${who} asks to end the team ${row.team}`, person: `${who} changes who is in ${called(row.team ?? '')}`, secret: `${who} sets a secret of ${app}`, image: `${app} was built from main`, block: 'An image is blocked until Security has read it', alarm: `Alarm: ${input.text ?? app}`,
   }
   return (say[row.ask] ?? `${who} asked: ${row.ask}`).trim()
 }

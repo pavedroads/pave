@@ -4,7 +4,7 @@ import { access, answerLook, look, looks, word } from './access.ts'
 import { alarm } from './clock.ts'
 import { costLine, mayCreate, newApp } from './create.ts'
 import { numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
-import { somebodyElse, whoSaysYes } from './halt.ts'
+import { agreed, somebodyElse, whoSaysYes } from './halt.ts'
 import { mayStart, missed, target, whereBack } from './orders.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
 import { versions } from './image.ts'
@@ -184,6 +184,18 @@ async function team(call: Call): Promise<Answer> {
   const { org, who } = call, ask = readTeam(org, call.body, who.name), waits = 'a yes from Security', invented = !!org.people.get(who.name)?.invented
   return begin(call, { ask: 'team', team: ask.name, reason: why(call.body), what: ask, steps: steps('team')({ ...ask, waits, invented }), usually: '1 working day', yes: true, would: [`the team ${ask.name}, with ${list(Object.keys(ask.members).map(called))}`, `a wiki at team-${ask.name}`, `a budget of ${ask.budget}`, `needs ${waits}`] })
 }
+/** Ends a team that owns nothing any more. Its name is never given again, so the line of its wiki stays. */
+async function endTeam(call: Call): Promise<Answer> {
+  const { org } = call, team = nameOfTeam(org, call.params[0]), wiki = `team-${team}`
+  mine(call, team, called(team))
+  if (['platform', 'security'].includes(team)) throw limit(`${called(team)} can't end. Without it nobody could say yes any more`, '/no/not-your-role/')
+  const owns = [...org.repositories].filter(([name, line]) => line.team === team && !line.retired && name !== wiki).map(([name]) => name), other = [...org.teams.values()]
+  const buddies = other.filter(one => one.buddy === team).map(one => one.name), alone = Object.keys(org.teams.get(team)!.members).filter(name => org.accounts.has(name) && !other.some(one => one.name !== team && one.members[name]))
+  if (owns.length) throw limit(`Not yet: ${called(team)} still owns ${list(owns)}. Give ${owns.length > 1 ? 'them' : 'it'} to another team first`, '/no/still-called/', { fix: `pave app move ${owns[0]} --team ${org.teams.get(team)!.buddy ?? 'platform'}` })
+  if (buddies.length) throw limit(`Not yet: ${list(buddies.map(called))} ${buddies.length > 1 ? 'have' : 'has'} ${called(team)} as the buddy. Write another one into the file of that team first`, '/no/still-called/')
+  if (alone.length) throw limit(`Not yet: ${list(alone.map(name => short(org, name)))} would be in no team. Say first where they go`, '/no/still-called/')
+  return begin(call, { ask: 'end-team', team, reason: why(call.body), what: {}, steps: steps('end-team')({ waits: 'a yes from Security' }), usually: '1 working day', yes: true, would: ['the team ends, and its wiki can only be read', 'needs a yes from Security'] })
+}
 async function people(call: Call): Promise<Answer> {
   const { pave, org, who } = call, team = nameOfTeam(org, call.params[0]), ask = readMember(org, team, call.body), self = ask.person === who.name
   if (!(self && ask.away !== undefined && ask.role === undefined)) mine(call, team, called(team))
@@ -255,6 +267,20 @@ async function yes(call: Call): Promise<Answer> {
   // An agent goes on when a second person types the same command. The approval page knows nothing about it.
   return { body: { page: row.ask.startsWith('agent-') ? call.pave.page(row.record) : call.pave.yesPage(row.record) } }
 }
+/** Whoever asked does not want it any more. It ends at once, unless somebody agreed already: then it is on its way. */
+async function takeBack(call: Call): Promise<Answer> {
+  const { pave, org, who, plan } = call, record = call.params[0]!, row = await pave.records.row(record)
+  if (!row) throw notThere(`There is no record ${record}`)
+  if (row.person !== who.name) throw new No(403, `${short(org, row.person)} asked for this, so only ${short(org, row.person)} can take it back`, '/no/not-your-role/', { ask: short(org, row.person) })
+  if (row.state !== 'open') throw new No(409, `${record} has ended. There is nothing to take back`, '/no/already-under-way/')
+  if (await agreed(pave, record) || !BEFORE_THE_YES.includes((await pave.steps.waitsFor(record))?.step ?? '')) throw new No(409, `${record} is on its way already, so it can't be taken back`, '/no/already-under-way/')
+  if (plan) return { body: { would: ['the ask ends, nobody has to answer it any more'] } }
+  if (!(await pave.records.entries(record)).some(entry => entry.what === 'took-back')) await pave.records.say(record, who.name, 'took-back', {})
+  void pave.steps.go(record, true)
+  return { status: 202, body: { record, page: pave.page(record), waitsFor: 'nobody', usually: 'at once' } }
+}
+/** Steps in which nothing has happened yet, because somebody has to agree first. */
+const BEFORE_THE_YES = ['yes', 'look-once-more', 'freeze', 'production', 'partner', 'exception', 'team', 'person', 'end-team', 'move']
 /** "That was not me": what waits is refused at once, and a release of theirs goes back. */
 async function notMe(call: Call): Promise<Answer> {
   const { pave, org, who } = call, record = call.params[0]!, row = await pave.records.row(record), entries = await pave.records.entries(record)
@@ -292,10 +318,10 @@ export const routes: Route[] = [
   ['POST', path('/v1/apps/{app}/start'), 'person', once(orderCall('start'))], ['POST', path('/v1/apps/{app}/stop'), 'person', once(orderCall('stop'))],
   ['POST', path('/v1/apps/{app}/rollback'), 'person', once(rollback)], ['POST', path('/v1/releases'), 'person', once(promote)],
   ['POST', path('/v1/apps/{app}/go-on'), 'person', once(goOn)], ['POST', path('/v1/apps/{app}/retire'), 'person', once(retire)], ['POST', path('/v1/apps/{app}/move'), 'person', once(move)],
-  ['POST', path('/v1/partners'), 'person', once(partner)], ['POST', path('/v1/exceptions'), 'person', once(exception)], ['POST', path('/v1/teams'), 'person', once(team)], ['POST', path('/v1/teams/{team}/people'), 'person', once(people)],
+  ['POST', path('/v1/partners'), 'person', once(partner)], ['POST', path('/v1/exceptions'), 'person', once(exception)], ['POST', path('/v1/teams'), 'person', once(team)], ['POST', path('/v1/teams/{team}/people'), 'person', once(people)], ['POST', path('/v1/teams/{team}/retire'), 'person', once(endTeam)],
   ['POST', path('/v1/secrets'), 'person', once(secret)],
   ['POST', path('/v1/access'), 'person', once(access)], ['GET', path('/v1/access/{record}'), 'person', look], ['POST', path('/v1/access/{record}/words'), 'person', word], ['GET', path('/v1/looks'), 'letterbox', looks], ['POST', path('/v1/looks/{record}'), 'letterbox', answerLook],
-  ['POST', path('/v1/records/{record}/yes'), 'person', yes], ['POST', path('/v1/records/{record}/not-me'), 'person', notMe],
+  ['POST', path('/v1/records/{record}/yes'), 'person', yes], ['POST', path('/v1/records/{record}/not-me'), 'person', notMe], ['POST', path('/v1/records/{record}/take-back'), 'person', takeBack],
   ['GET', path('/v1/approval/asks'), 'approval', asks], ['GET', path('/v1/approval/records'), 'approval', recordsSince], ['POST', path('/v1/approval/answers'), 'approval', approvalAnswers], ['POST', path('/v1/approval/orders'), 'approval', orders],
   ['GET', path('/v1/letters'), 'letterbox', async ({ pave }, caller) => ({ body: await letters(pave, box(caller)) })],
   ['POST', path('/v1/letters/{record}'), 'letterbox', async ({ pave, body, params }, caller) => { await answerLetter(pave, params[0]!, box(caller), body); return { body: { record: params[0] } } }],

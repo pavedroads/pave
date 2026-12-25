@@ -55,6 +55,8 @@ export async function bring(github: GitHub, job: Job, change: Change): Promise<T
   }
 }
 
+/** Is this change on main already? Then a no comes too late. */
+export const isMerged = async (github: GitHub, record: string, { repository, title }: Change): Promise<boolean> => (await pullsOf(github.with(repository, { contents: 'write', pull_requests: 'write', checks: 'read' }), `pave/${record}`)).some(pull => pull.title === title && pull.merged_at)
 /** The ask ended without a merge: its requests are closed, with one sentence, and nothing of it stays behind. */
 export async function close(github: GitHub, record: string, repository: string, why?: string): Promise<void> {
   const repo = github.with(repository, { contents: 'write', pull_requests: 'write' }), branch = `pave/${record}`

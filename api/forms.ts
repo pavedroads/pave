@@ -1,7 +1,7 @@
 // Asks that change one of our own files: a partner, an exception, a team, its people, the owner of an app, and its end.
 // Each is a pull request that Pave opens for whoever asked. `pave-approval` knows who has to agree.
 import { Document, parseDocument, stringify } from 'yaml'
-import { bring, type Change } from './changes.ts'
+import { bring, isMerged, type Change } from './changes.ts'
 import { withLine } from './create.ts'
 import { request } from './halt.ts'
 import { late } from './image.ts'
@@ -192,8 +192,9 @@ export function formSteps(pave: Pave): Record<string, Handler> {
       repository: app!, title: `${app} belongs to ${called(to)}`, waits, text: ['The other half stands in org. Both are merged together.'],
       files: async main => ({ 'app.yaml': (await main('app.yaml') ?? '').replace(/^owner: .*$/m, `owner: ${to}`) }),
     }]
-    const ready = []
-    for (const half of halves) ready.push(await request(pave, job, { ...half, hold: true }))
+    // Once one half is on main, the other one follows, whatever anybody says.
+    const ready = [], begun = await isMerged(pave.github, job.record, halves[0]!)
+    for (const half of halves) ready.push(await (begun ? bring(pave.github, job, { ...half, hold: true }) : request(pave, job, { ...half, hold: true })))
     const open = ready.find(turn => 'wait' in turn && !turn.keep?.ready)
     if (open) return open
     for (const half of halves) { const turn = await bring(pave.github, job, half); if ('wait' in turn) return turn }
@@ -224,7 +225,18 @@ export function formSteps(pave: Pave): Record<string, Handler> {
     if ('done' in turn) job.say('pave', 'retired', turn.done)
     return turn
   }
-  return { partner, exception, 'look-again': lookAgain, team, person, move, close, 'cells-out': cells, 'retired-line': mark }
+  /** The file goes, and the line of the wiki says since when. GitHub then lets nobody write there any more. */
+  const endTeam = file(job => {
+    const { team } = job.row, wiki = `team-${team}`
+    return {
+      repository: 'org', title: `${called(team!)} ends`, waits: job.input.waits, text: [`${called(job.row.person)} asks for it. The team owns nothing any more, and its wiki stays readable.`],
+      files: async main => {
+        const lines = await main('repositories.yaml') ?? '', line = `${wiki}: {team: ${team}, retired: ${job.row.asked_at.toISOString().slice(0, 10)}}`, had = new RegExp(`^${wiki}: .*$`, 'm')
+        return { [`teams/${team}.yaml`]: null, 'repositories.yaml': had.test(lines) ? lines.replace(had, line) : `${lines.trimEnd()}\n${line}\n` }
+      },
+    }
+  })
+  return { partner, exception, 'look-again': lookAgain, team, 'end-team': endTeam, person, move, close, 'cells-out': cells, 'retired-line': mark }
 }
 /** Who still calls this app, in any environment. */
 export async function stillCalled(pave: Pave, app: string): Promise<string[]> {
