@@ -8,8 +8,8 @@ type Tree = Map<string, string>
 export type Commit = { sha: string; tree: Tree; parents: string[]; message: string; by: string; at: string }
 export type Pull = { number: number; title: string; body: string; head: string; base: string; from: string; by: string; state: 'open' | 'closed'; merged: string | null; labels: string[]; updated: string; reviews: { id: number; by: string; state: string }[] }
 export type Check = { id: number; name: string; head: string; app: number; status: string; conclusion: string | null; output?: any; details_url?: string }
-export type Run = { id: number; name: string; path: string; event: string; branch: string; head: string; status: string; conclusion: string | null; attempt: number; by: string; from: string; shared: { path: string; ref: string }[]; artifacts: Map<string, Buffer>; created: string; updated: string }
-export type Release = { id: number; tag_name: string; name: string; body: string; draft: boolean; prerelease: boolean; make_latest?: string; target_commitish: string; published_at: string | null }
+export type Run = { id: number; name: string; path: string; event: string; branch: string; head: string; status: string; conclusion: string | null; attempt: number; by: string; from: string; shared: { path: string; ref: string }[]; artifacts: Map<string, Buffer>; created: string; updated: string; jobs?: { name: string; conclusion: string; steps: { name: string; conclusion: string }[] }[] }
+export type Release = { id: number; tag_name: string; name: string; body: string; draft: boolean; prerelease: boolean; make_latest?: string; target_commitish: string; published_at: string | null; assets?: { id: number; name: string; data: Buffer }[] }
 export type Issue = { number: number; repository: string; at: string; closed: string | null; title: string; body: string; by: string; state: 'open' | 'closed'; labels: string[]; assignees: string[]; comments: { id: number; by: string; body: string }[] }
 export type Repo = {
   name: string; id: number; commits: Map<string, Commit>; trees: Map<string, Tree>; blobs: Map<string, string>; refs: Map<string, string>; numbers: number
@@ -238,6 +238,8 @@ export class StandInGitHub {
     if ((hit = on('/compare/(.+)\\.\\.\\.(.+)'))) {
       const line: Commit[] = []
       for (let at: string | undefined = repo.refs.get(`heads/${hit[2]}`) ?? hit[2]!; at && at !== hit[1]; at = repo.commits.get(at)?.parents[0]) if (repo.commits.has(at)) line.unshift(repo.commits.get(at)!)
+      const from = repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!, upTo = repo.refs.get(`heads/${hit[2]}`) ?? hit[2]!, above = (at: string | undefined, wanted: string): boolean => at !== undefined && (at === wanted || above(repo.commits.get(at)?.parents[0], wanted))
+      if (repo.commits.has(from) && !above(upTo, from)) return ok({ status: above(from, upTo) ? 'behind' : 'diverged', ahead_by: 0, total_commits: 0, commits: [] })
       return ok({ status: line.length ? 'ahead' : 'identical', ahead_by: line.length, total_commits: line.length, commits: line.map(commitOf) })
     }
     if ((hit = on('/commits/([^/]+)'))) { const c = repo.commits.get(repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!); return c ? ok(commitOf(c)) : no(422, `No commit found for SHA: ${hit[1]}`) }
@@ -271,22 +273,24 @@ export class StandInGitHub {
     if ((hit = on('/check-runs/(\\d+)'))) { const one = repo.checks.find(c => c.id === Number(hit![1])); if (!one) return no(404, 'Not Found'); if (method === 'PATCH') Object.assign(one, { conclusion: body.conclusion ?? one.conclusion, status: body.status ?? (body.conclusion ? 'completed' : one.status), output: body.output ?? one.output }); return ok(checkOf(one)) }
     if ((hit = on('/commits/([^/]+)/check-runs'))) { const wanted = query.get('check_name'), app = query.get('app_id'); return paged(repo.checks.filter(c => c.head === hit![1] && (!wanted || c.name === wanted) && (!app || c.app === Number(app))).reverse(), checkOf, 'check_runs') }
     if (rest === '/actions/runs') { const head = query.get('head_sha'), event = query.get('event'); return paged(repo.runs.filter(r => (!head || r.head === head) && (!event || r.event === event)), r => this.runOf(repo, r), 'workflow_runs') }
-    if ((hit = on('/actions/workflows/([^/]+)/runs'))) return paged(repo.runs.filter(r => r.path.endsWith(`/${hit![1]}`)), r => this.runOf(repo, r), 'workflow_runs')
+    if ((hit = on('/actions/workflows/([^/]+)/runs'))) { const event = query.get('event'); return paged(repo.runs.filter(r => r.path.endsWith(`/${hit![1]}`) && (!event || r.event === event)), r => this.runOf(repo, r), 'workflow_runs') }
     if ((hit = on('/actions/runs/(\\d+)'))) { const run = repo.runs.find(r => r.id === Number(hit![1])); return run ? ok(this.runOf(repo, run)) : no(404, 'Not Found') }
+    if ((hit = on('/actions/runs/(\\d+)/jobs'))) { const run = repo.runs.find(r => r.id === Number(hit![1])); return run ? paged(run.jobs ?? [], one => one, 'jobs') : no(404, 'Not Found') }
     if ((hit = on('/actions/runs/(\\d+)/artifacts'))) { const run = repo.runs.find(r => r.id === Number(hit![1])); return run ? paged([...run.artifacts], ([file, data]) => ({ id: `${run.id}-${file}`, name: file, size_in_bytes: data.length, expired: false }), 'artifacts') : no(404, 'Not Found') }
     if (rest === '/actions/artifacts') return paged(repo.runs.flatMap(run => [...run.artifacts].map(([file, data]) => ({ run, file, data }))).filter(({ file }) => !query.get('name') || file === query.get('name')), ({ run, file, data }) => ({ id: `${run.id}-${file}`, name: file, size_in_bytes: data.length, expired: false, created_at: run.updated, workflow_run: { id: run.id, head_branch: run.branch } }), 'artifacts')
     if ((hit = on('/actions/artifacts/(\\d+)-(.+)/zip'))) return { status: 302, head: { location: `${this.url.replace('127.0.0.1', 'localhost')}/store/${hit[1]}/${hit[2]}` } }
 
     // Releases, issues, proofs, deployments
     if (rest === '/releases' && method === 'POST') { const made: Release = { id: ++this.count, tag_name: body.tag_name, name: body.name ?? body.tag_name, body: body.body ?? '', draft: body.draft ?? false, prerelease: body.prerelease ?? false, target_commitish: body.target_commitish ?? 'main', published_at: body.draft ? null : now() }; repo.releases.unshift(made); return ok(made, 201) }
-    if (rest === '/releases') return paged(given?.may.contents === 'write' ? repo.releases : repo.releases.filter(r => !r.draft), r => ({ ...r, html_url: `https://github.com/pavedroads/${name}/releases/tag/${r.tag_name}` }))
+    if (rest === '/releases') return paged(given?.may.contents === 'write' ? repo.releases : repo.releases.filter(r => !r.draft), r => ({ ...r, html_url: `https://github.com/pavedroads/${name}/releases/tag/${r.tag_name}`, assets: (r.assets ?? []).map(assetOf) }))
+    if ((hit = on('/releases/assets/(\\d+)'))) { const one = repo.releases.flatMap(r => r.assets ?? []).find(a => a.id === Number(hit![1])); return one ? (ask.headers.accept === 'application/octet-stream' ? { status: 200, body: one.data } : ok(assetOf(one))) : no(404, 'Not Found') }
     if ((hit = on('/releases/(\\d+)'))) {
       const release = repo.releases.find(r => r.id === Number(hit![1]))
       if (!release) return no(404, 'Not Found')
       if (method === 'PATCH') {
         if (release.draft && body.tag_name === undefined) release.tag_name = `untagged-${sha1(String(release.id)).slice(0, 20)}`          // seen at GitHub: a draft that is changed without its tag forgets it
         Object.assign(release, body); if (!release.draft && !release.published_at) { release.published_at = now(); if (!repo.refs.has(`tags/${release.tag_name}`)) repo.refs.set(`tags/${release.tag_name}`, repo.refs.get(`heads/${release.target_commitish}`) ?? release.target_commitish) } }
-      return ok(release)
+      return ok({ ...release, assets: (release.assets ?? []).map(assetOf) })
     }
     if ((hit = on('/issues/(\\d+)/comments'))) {
       const number = Number(hit[1]), issue = repo.issues.find(i => i.number === number)
@@ -361,6 +365,7 @@ export class StandInGitHub {
 
 const bearer = (ask: IncomingMessage) => (ask.headers.authorization ?? '').replace(/^Bearer /, '')
 const commitOf = (c: Commit) => ({ sha: c.sha, commit: { message: c.message, tree: { sha: c.sha }, committer: { date: c.at } }, author: { login: c.by }, parents: c.parents.map(sha => ({ sha })) })
+const assetOf = ({ id, name, data }: { id: number; name: string; data: Buffer }) => ({ id, name, size: data.length, state: 'uploaded', digest: `sha256:${createHash('sha256').update(data).digest('hex')}` })
 const checkOf = (c: Check) => ({ id: c.id, name: c.name, head_sha: c.head, status: c.status, conclusion: c.conclusion, app: { id: c.app }, output: c.output, details_url: c.details_url })
 const issueOf = (i: Issue) => ({ number: i.number, created_at: i.at, closed_at: i.closed, html_url: `https://github.com/pavedroads/${i.repository}/issues/${i.number}`, title: i.title, body: i.body, state: i.state, user: { login: i.by }, labels: i.labels.map(name => ({ name })), assignees: i.assignees.map(login => ({ login })) })
 

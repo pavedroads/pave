@@ -17,6 +17,7 @@ import { candidate, planOf } from './release.ts'
 import { approversOf, called, firstName, list, short, worksFor, type Org } from './rights.ts'
 import { answerLetter, letters, numberOf, readSecret, sealOf } from './secrets.ts'
 import { path, type Answer, type Call, type Route } from './server.ts'
+import { isTool, newVersion, versionAsks } from './tools.ts'
 import { meant } from './words.ts'
 
 /** The team of an app, or a no that helps. */
@@ -128,6 +129,7 @@ async function rollback(call: Call): Promise<Answer> {
 async function promote(call: Call): Promise<Answer> {
   const { pave, org, who } = call, app = String(call.body.app ?? ''), team = teamOf(org, app)
   mine(call, team, app)
+  if (isTool(app)) return begin(call, { reason: why(call.body), ...await newVersion(pave, org, app, who.name) })
   const [open] = await pave.records.sql<{ record: string; person: string }[]>`select record, person from records where ask = 'release' and app = ${app} and state = 'open'`
   if (open) {
     const [newest] = await versions(pave, app), had = await pave.records.known({ record: open.record })
@@ -217,10 +219,10 @@ async function asks({ pave }: Call): Promise<Answer> {
   void pave.heard('approval')
   const rows = await pave.records.sql<any[]>`select r.record, r.app, r.team, r.person, r.reason, s.input from records r join steps s using (record) where r.state = 'open' and s.name = 'yes' and s.state in ('waiting', 'running') order by r.asked_at`
   const seals = await pave.records.sql<{ record: string; digest: string; component: string; name: string; environment: string }[]>`select record, digest, component, name, environment from letters where taken_at is null`
-  return { body: rows.map(({ input, ...row }) => {
+  return { body: [...rows.map(({ input, ...row }) => {
     const seal = seals.find(one => one.record === row.record)
     return { record: row.record, kind: input.kind, app: row.app, team: row.team, person: row.person, text: input.text ?? `${called(row.person)} asks for ${input.kind} of ${row.app}${input.part ? `/${input.part}` : ''}${row.reason ? `: ${row.reason}` : ''}`, ...(seal ? { environment: seal.environment, secret: `${seal.component}/${seal.name}`, sealed: seal.digest } : {}), ...(input.kind === 'look' ? { environment: input.environment, minutes: input.minutes } : {}) }
-  }) }
+  }), ...await versionAsks(pave)] }
 }
 async function recordsSince({ pave, query }: Call): Promise<Answer> {
   const since = new Date(query.get('since') ?? 0)

@@ -48,6 +48,10 @@ export const SAYS: Record<string, Say> = {
   'git-names-it': () => 'Git names it too',
   'stays-stopped': ({ environment }) => `it stays stopped in ${environment}`,
   'goes-on': ({ environment }) => `it goes on in ${environment}`,
+  // a version of one of our own tools
+  signed: ({ version }) => `our shared build signed ${version}`,
+  compared: ({ version }) => `Pave compared all of ${version} by itself: its commit, each digest and each signature`,
+  'told-users': ({ places }) => `the new version is asked for in ${(places ?? []).join(' and ') || 'each place that names it'}`,
   // a secret
   taken: ({ environment }) => `the letterbox of ${environment} has it, and nobody else could open it`,
   // files, rights and doors
