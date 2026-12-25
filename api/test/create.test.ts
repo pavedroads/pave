@@ -64,6 +64,17 @@ test('desk-payouts is the address of a page that runs: whoever wants that name f
   assert.equal(w.github.repo('org').pulls.length, 0)
 })
 
+test('GitHub starts nothing for half an hour: Platform hears of it, and the app goes on by itself when its repository comes', async t => {
+  const w = await world(t), program = await w.start(), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', refunds), waits = async () => (await program.pave.steps.waitsFor(record))?.for ?? '', { sql } = program.pave.records
+  await w.until('it waits for the repository', async () => await waits() === 'the repository', () => w.approve())
+  await sql`update steps set result = jsonb_set(result, '{keep,since}', to_jsonb(${Date.now() - 31 * 60_000}::bigint)) where record = ${record} and name = 'repository'`
+  await w.until('it says so', async () => await waits() === 'the repository, which is late. Platform is on it')
+  const alarms = () => sql<{ text: string; state: string }[]>`select s.input->>'text' as text, r.state from records r join steps s using (record) where r.ask = 'alarm' and s.name = 'alarm'`
+  assert.deepEqual([...await alarms()], [{ text: 'The repository refunds does not come', state: 'open' }])
+  await w.until('it goes on by itself', async () => w.github.file('refunds', 'app.yaml'), turn(w), 20)
+  assert.deepEqual([(await alarms())[0]!.state, (await program.pave.records.row(record))!.state === 'failed'], ['done', false])
+})
+
 test('--plan says what would happen and writes nothing', async t => {
   const w = await world(t), program = await w.start(), said = await w.call(program, 'leila-haddad', 'POST', '/v1/apps?plan=yes', refunds)
   assert.deepEqual([said.status, said.body.would], [200, ['repository pavedroads/refunds', 'owner checkout (approvers: Sofia and Yuki)', 'starter code in Node, with one component api', 'runs at http://refunds.development.pavedroads.localhost:7080', 'cost about £15 a month']])
