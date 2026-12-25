@@ -39,14 +39,14 @@ test('A name app.yaml does not know, a value that is not sealed, somebody else, 
   assert.match(String((await says('leila-haddad', { sealed: 'hunter2' }))[1]), /no sealed value/)
   assert.equal((await says('ravi-shah', {}))[0], 403)
   const plan = await w.call(program, 'leila-haddad', 'POST', '/v1/secrets?plan=yes', { app: 'refunds', component: 'api', name: 'CARD_PROCESSOR_KEY', environment: 'production' })
-  assert.deepEqual([plan.status, plan.body.would], [200, ['api/CARD_PROCESSOR_KEY gets a new value in production', 'needs a yes from Sofia, Yuki or Owen']], 'a plan needs no value')
+  assert.deepEqual([plan.status, plan.body.would], [200, ['api/CARD_PROCESSOR_KEY gets a new value in production', 'needs a yes from Sofia, Yuki or Owen, or from somebody in Settlement']], 'a plan needs no value')
   assert.equal((await w.call(program, 'leila-haddad', 'GET', '/v1/letters')).status, 403)
   assert.equal((await kept(w)).includes('hunter2'), false)
 })
 
 test('A new key for production: Owen sees the same number and agrees, and it travels with the permit', async t => {
   const { w, program, set, box } = await scene(t), said = await set('leila-haddad', { environment: 'production' })
-  assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Sofia, Yuki or Owen'], JSON.stringify(said.body))
+  assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Sofia, Yuki or Owen, or from somebody in Settlement'], JSON.stringify(said.body))
   assert.deepEqual(await box('production'), [], 'nothing leaves before the yes')
   const [ask] = (await w.call(program, 'pave-approval', 'GET', '/v1/approval/asks')).body
   assert.deepEqual([ask.kind, ask.environment, ask.secret, ask.sealed.slice(7, 23)], ['secret', 'production', 'api/CARD_PROCESSOR_KEY', said.body.seal.replaceAll(' ', '')])
