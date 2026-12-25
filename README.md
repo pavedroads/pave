@@ -1,9 +1,65 @@
-# pave
+# Pave
 
-The front door of the platform: one command, one API, the portal pages and safe releases.
+The front door of Paved Roads. A team starts an app, changes it, brings it to every customer and goes back, without waiting for another team. Pave asks for a yes where one is needed, and can never give one itself.
 
-`pave` starts an app, puts a change live in small steps, and takes it back when customers would notice.
+Paved Roads is an invented payments firm on a real platform. Everything here is public.
 
-**Start with the spec.** [Why and what](openspec/changes/build-pave/proposal.md), [how](openspec/changes/build-pave/design.md), [what is done and what is not](openspec/changes/build-pave/tasks.md). It was written first, and it is what we build against.
+## Who it is for
 
-This repository belongs to Platform. It is one of several that make up [Paved Roads](https://github.com/pavedroads), a small and complete example of a developer platform. Licence: [MIT](LICENSE).
+- **Teams** use the command `pave` or the portal. Both ask the same API.
+- **Platform** runs the three programs in this repository and changes them here.
+
+## What is in it
+
+| Folder | What | Where it runs |
+|---|---|---|
+| `api/` | Pave's API: asks, records, GitHub, the clock | cluster `platform` |
+| `cells/` | the cell maker: turns the files of [`deployments`](https://github.com/pavedroads/deployments) into objects of OpenRiti | cluster `platform` |
+| `releases/` | the release controller: moves the calls to a new version, and back | cluster `platform` |
+| `command/` | the command `pave` | your laptop |
+| `portal/` | our pages in the portal of OpenRiti | cluster `platform` |
+| `test/` | stand-ins for GitHub and the others, for the tests of every folder | nowhere |
+| `openspec/` | what Pave promises, and why it is built like this | |
+
+`api`, `cells` and `releases` share one image. `main.ts` starts the one that its only argument names. Each of them begins in its own `main.ts`.
+
+## Try it in five minutes
+
+You need Node 26.
+
+```
+npm ci --ignore-scripts
+npm run check
+```
+
+That checks the types and runs every test. No test needs a cluster, GitHub or the internet.
+
+To see what the cell maker makes of a cell file, give it a folder with `apps/`, `partners/` and `types/`:
+
+```
+node cells/show.ts FOLDER refunds production
+```
+
+## How a release moves
+
+A new version starts beside the old one. Once its copies are ready it gets 10 of 100 calls, then 50, then all. Each step takes at least ten minutes and 200 calls. When it does worse than the old version, or when no figures arrive for five minutes, every call goes back by itself. One person can go back at any time, without a yes and without GitHub.
+
+The rules stand in [`releases/releases.ts`](releases/releases.ts), and every one of them has a test.
+
+## How to change it
+
+Open a pull request. Say with the label `patch`, `minor` or `major` how big the change is. Our own check has to be green, and somebody else has to agree.
+
+A new package goes into `package.json` with its exact version. Take as few as you can.
+
+## How it is released
+
+Only Pave makes a version, from `main`, after a yes. The image `ghcr.io/pavedroads/pave` is built and signed by the shared build in [`workflows`](https://github.com/pavedroads/workflows), and `clusters` names it by its digest.
+
+## Where the rest is written
+
+- What Pave promises: [`openspec/`](openspec/)
+- The files that repositories exchange, the API and the words: [`specs`](https://github.com/pavedroads/specs)
+- How people work with it: [`handbook`](https://github.com/pavedroads/handbook)
+
+MIT licence, see [LICENSE](LICENSE).

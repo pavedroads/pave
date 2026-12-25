@@ -1,0 +1,162 @@
+import { deepEqual, equal, notEqual, ok, throws } from 'node:assert/strict'
+import { test } from 'node:test'
+import { bind, check, firstState, freeze, placeOf, plates, wishOf } from '../cells.ts'
+import type { Cell, State, Thing } from '../cells.ts'
+import { frozen, refunds, running, shared } from './world.ts'
+
+const objects = (cell: Cell, state: State) => bind(cell, frozen(cell), state, shared, placeOf(cell))
+const one = (things: Thing[], kind: string, name: string) => things.find(t => t.kind === kind && t.metadata.name === name)?.spec
+const weights = (things: Thing[], name: string) => one(things, 'EndpointReleaseBinding', name)?.backendOverrides.map((b: any) => b.weight)
+
+test('A tag in production', () => {
+  throws(() => check(refunds({ image: 'refunds:latest' }), shared), /image: name it with its digest, or somebody else can change what runs/)
+  throws(() => check(refunds({ stage: 'x' } as any), shared), /nobody knows the word "stage"/)
+  throws(() => check(refunds({ resources: {} }), shared), /api uses "db", which is not under resources/)
+  throws(() => check(refunds({ resources: { db: { type: 'database 1.6.2' }, 'refund-asked': { type: 'topic 1.2.0' }, api: { type: 'topic 1.2.0' } } }), shared), /api is a component and a resource/)
+  const rename = (name: string) => { const { api, ...rest } = refunds().components; return refunds({ components: { ...rest, [name]: api } }) }
+  for (const name of ['db-rw', 'api-next']) throws(() => check(rename(name), shared), /take a shorter name that does not end in -next, -rw, -ro or -r/)
+  const two = refunds(); two.components['api-card-processor'] = { type: 'web 3.1.0' }
+  throws(() => check(two, shared), /two doors would be called refunds-api-card-processor/)
+  check(refunds(), shared)
+})
+
+test('What goes back with a release, and what stays', () => {
+  const id = (change: (cell: Cell) => void) => { const cell = structuredClone(refunds()); change(cell); return frozen(cell).id }
+  const now = frozen(refunds()).id
+  for (const stays of [
+    (c: Cell) => { c.components.api.copies = 9 }, (c: Cell) => { c.components.api.size = 'large' }, (c: Cell) => { c.owner = 'payments' },
+    (c: Cell) => { c.components.api.openTo = { ledger: ['see'] } }, (c: Cell) => { c.resources!.db.size = 'large' }
+  ]) equal(id(stays), now)
+  for (const goes of [
+    (c: Cell) => { c.image = `sha256:${'2'.repeat(64)}` }, (c: Cell) => { c.components.api.calls = [] }, (c: Cell) => { c.components.api.uses = ['db'] },
+    (c: Cell) => { c.components.api.settings = { REFUND_WINDOW_DAYS: 90 } }, (c: Cell) => { c.components.sender.secrets = [] }
+  ]) notEqual(id(goes), now)
+})
+
+test('Two versions side by side, with 10 of 100 calls for the new one', () => {
+  const old = refunds({}, '1'), cell = refunds({}, '2')
+  const all = objects(cell, { ...running(old), next: frozen(cell), step: 'ten', share: 10, workers: 'one' })
+  equal(one(all, 'ReleaseBinding', 'refunds-api-production').releaseName, frozen(old).parts.api.main)
+  equal(one(all, 'ReleaseBinding', 'refunds-api-next-production').releaseName, frozen(cell).parts.api.next)
+  equal(one(all, 'ReleaseBinding', 'refunds-api-next-production').componentTypeEnvironmentConfigs.copies, 3)
+  equal(one(all, 'ReleaseBinding', 'refunds-sender-next-production').componentTypeEnvironmentConfigs.copies, 1)
+  deepEqual(weights(all, 'refunds-api-production'), [90, 10])
+  deepEqual(weights(all, 'refunds-api-card-processor-production'), [90, 10])
+})
+
+test('Between two releases the second line does not run', () => {
+  const all = objects(refunds(), running(refunds()))
+  equal(one(all, 'ReleaseBinding', 'refunds-api-next-production').state, 'Undeploy')
+  deepEqual(weights(all, 'refunds-api-production'), [100, 0])
+})
+
+test('The version before stays in the cell without a copy, so a person can go back there', () => {
+  const old = refunds({}, '1'), cell = refunds({}, '2')
+  const all = objects(cell, { ...running(cell), healthy: [frozen(cell), frozen(old)] })
+  for (const part of ['api', 'sender']) {
+    const line = one(all, 'ReleaseBinding', `refunds-${part}-next-production`)
+    deepEqual([line.releaseName, line.state, line.componentTypeEnvironmentConfigs.copies], [frozen(old).parts[part].next, 'Active', 0])
+  }
+  deepEqual(weights(all, 'refunds-api-production'), [100, 0])
+})
+
+test('The cell says which line holds the good version', () => {
+  const old = refunds({}, '1'), cell = refunds({}, '2'), fresh = frozen(cell), back = (state: State) => {
+    const spec = one(objects(cell, state), 'ProjectReleaseBinding', 'refunds-production')
+    return JSON.parse(spec.environmentConfigs.back)
+  }
+  deepEqual(back(running(old)), {})                                                                          // the first version
+  deepEqual(back({ ...running(cell), healthy: [fresh, frozen(old)] }), { api: 'next', sender: 'next' })       // after a release
+  const ten: State = { ...running(old), next: fresh, step: 'ten', share: 10, workers: 'one' }
+  deepEqual(back(ten), { api: 'main', sender: 'main' })
+  const fifty: State = { ...ten, step: 'fifty', share: 50, workers: 'new' }                                   // the main line of the worker is new already
+  deepEqual(back(fifty), { api: 'main', sender: 'next' })
+  const spare = one(objects(cell, fifty), 'ReleaseBinding', 'refunds-sender-next-production')
+  deepEqual([spare.releaseName, spare.componentTypeEnvironmentConfigs.copies], [frozen(old).parts.sender.next, 0])
+  deepEqual(back({ ...fifty, step: 'settling', share: 100, mainHasNext: true }), {})
+  const returned: State = { ...running(cell), next: frozen(old), healthy: [frozen(old)], step: 'returned', share: 100, workers: 'new' }
+  deepEqual(back(returned), { api: 'next', sender: 'main' })
+})
+
+test('A first release has no door', () => {
+  const cell = refunds(), all = objects(cell, { ...firstState('2026-12-25T01:00:00Z'), main: frozen(cell), step: 'closed' })
+  equal(one(all, 'ReleaseBinding', 'refunds-api-production').componentTypeEnvironmentConfigs.open, false)
+  deepEqual(all.filter(t => t.kind === 'EndpointReleaseBinding'), [])
+})
+
+test('A paused app keeps its data and runs nothing', () => {
+  const all = objects(refunds(), { ...running(refunds()), paused: ['*'] })
+  equal(one(all, 'ReleaseBinding', 'refunds-api-production').componentTypeEnvironmentConfigs.copies, 0)
+  equal(one(all, 'ReleaseBinding', 'refunds-api-production').state, 'Active')
+  equal(one(all, 'ResourceReleaseBinding', 'refunds-db-production').retainPolicy, 'Retain')
+})
+
+test('The bank asks to wait: a line in the file stops one part, or all', () => {
+  const cell = refunds(), stop = (part: string) => ({ ...cell, components: { ...cell.components, [part]: { ...cell.components[part], paused: 'R-1101' } } })
+  const copies = (file: Cell, name: string) => one(objects(file, running(file)), 'ReleaseBinding', name).componentTypeEnvironmentConfigs.copies
+  deepEqual([copies(stop('sender'), 'refunds-sender-production'), copies(stop('sender'), 'refunds-api-production')], [0, 3])
+  deepEqual([copies({ ...cell, paused: 'R-1101' }, 'refunds-sender-production'), copies({ ...cell, paused: 'R-1101' }, 'refunds-api-production')], [0, 0])
+  const job = refunds({ components: { ...cell.components, 'payout-file': { type: 'job 1.3.0', schedule: '30 2 * * *', objectives: { within: '45 minutes' }, paused: 'R-1101' } } })
+  equal(one(objects(job, running(job)), 'ReleaseBinding', 'refunds-payout-file-production').state, 'Undeploy')                 // no file goes at 02:30
+  deepEqual(wishOf(stop('sender'), frozen(cell), placeOf(cell)).paused, ['sender'])
+  deepEqual(wishOf({ ...cell, paused: 'none' }, frozen(cell), placeOf(cell)).paused, ['*'])
+  check(stop('sender'), shared)
+  throws(() => check({ ...cell, paused: true as any }, shared), /name the run record that stopped it/)
+})
+
+test('A word that nobody knows is refused, also inside a component or a resource', () => {
+  const cell = refunds(), { api, sender } = cell.components
+  throws(() => check({ ...cell, images: {} } as any, shared), /nobody knows the word "images"/)
+  throws(() => check(refunds({ components: { api, sender: { ...sender, pause: 'R-1101' } as any } }), shared), /sender: nobody knows the word "pause"/)
+  throws(() => check(refunds({ resources: { ...cell.resources, db: { ...cell.resources!.db, public: true } as any } }), shared), /db: nobody knows the word "public"/)
+  throws(() => check(refunds({ components: undefined }), shared), /it has no components/)
+})
+
+test('Before production an app answers at its own address, also when its file opens nothing', () => {
+  const doors = (cell: Cell) => plates(cell, shared, placeOf(cell)).filter(t => t.kind === 'Endpoint' && t.spec.parameters?.host).map(t => [t.metadata.name, t.spec.type.name, t.spec.parameters.host])
+  const only = (environment: string, components: Cell['components']) => refunds({ environment, components, resources: {} })
+  const api = { type: 'api 3.1.0' }, web = { type: 'web 3.1.0' }
+  deepEqual(doors(only('development', { api })), [['refunds-api-public', 'paved-public', 'refunds']])
+  deepEqual(doors(only('staging', { api, web })), [['refunds-web-public', 'paved-public', 'refunds']])
+  deepEqual(doors(only('production', { api })), [])
+  deepEqual(doors(only('development', { web: { ...web, openTo: ['staff'] } })), [['refunds-web-staff', 'paved-staff', 'refunds']])      // the sign-in stands before it
+  deepEqual(doors(only('production', { api: { ...api, openTo: ['public'] }, web: { ...web, openTo: ['public'] } })), [['refunds-api-public', 'paved-public', 'api-refunds'], ['refunds-web-public', 'paved-public', 'refunds']])
+})
+
+test('A component that left the app is switched off, and only after its last calls', () => {
+  const old = refunds({}, '1'), cell = refunds({}, '2')
+  delete cell.components.sender
+  const during = objects(cell, { ...running(old), next: frozen(cell), step: 'fifty', share: 50, workers: 'old' })
+  equal(one(during, 'ReleaseBinding', 'refunds-sender-production').state, 'Active')
+  const after = objects(cell, { ...running(old), main: frozen(cell), healthy: [frozen(cell), frozen(old)] })
+  equal(one(after, 'ReleaseBinding', 'refunds-sender-production').state, 'Undeploy')
+})
+
+test('A login stays until the last version that uses it is gone', () => {
+  const old = refunds({}, '1'), cell = refunds({}, '2')
+  cell.components.api.uses = ['refund-asked']
+  const users = (state: State) => one(objects(cell, state), 'ResourceReleaseBinding', 'refunds-db-production').resourceTypeEnvironmentConfigs.users
+  deepEqual(users({ ...running(old), next: frozen(cell), step: 'ten', share: 10 }), ['refunds-api', 'refunds-sender'])
+  deepEqual(users(running(cell)), ['refunds-sender'])
+})
+
+test('A preview has no secret, no partner, no public door, and goes for good', () => {
+  const cell = refunds({ environment: 'preview' }), place = placeOf(cell, 41), { release, objects: things } = freeze(cell, shared, place)
+  const all = [...plates(cell, shared, place), ...things, ...bind(cell, release, { ...firstState(''), main: release, open: true }, shared, place)]
+  ok(all.every(t => t.metadata.name.startsWith('refunds-pr-41')))
+  ok(!JSON.stringify(all).includes('CARD_PROCESSOR'))
+  deepEqual(all.filter(t => t.kind === 'Endpoint').map(t => t.spec.type.name), ['paved-inside', 'paved-staff'])
+  equal(one(all, 'ResourceReleaseBinding', 'refunds-pr-41-db-preview').retainPolicy, 'Delete')
+  ok(JSON.stringify(things).includes('payments-api.dp-pavedroads-payments-development-'))
+})
+
+test('No door for staff before their entrance asks for a sign-in', () => {
+  const cell = refunds(); cell.components.api.openTo = { staff: ['see'], public: ['see'] }
+  const doors = (staff: boolean) => plates(cell, shared, { ...placeOf(cell), staff }).filter(t => t.kind === 'Endpoint').map(t => t.metadata.name)
+  deepEqual(doors(true), ['refunds-api', 'refunds-api-public', 'refunds-api-staff'])
+  deepEqual(doors(false), ['refunds-api', 'refunds-api-public'])
+})
+
+test('The same input gives the same objects, letter for letter', () => {
+  equal(JSON.stringify(objects(refunds(), running(refunds()))), JSON.stringify(objects(refunds(), running(refunds()))))
+})
