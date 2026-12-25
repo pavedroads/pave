@@ -10,7 +10,7 @@ import { large, moment, sentence, waits, wellIn } from './words'
 const way: [environment: string, how: (app: string) => JSX.Element][] = [
   ['development', () => <>Each change comes here by itself, as soon as it is on main.</>],
   ['staging', () => <>Comes by itself when it runs well in development.</>],
-  ['production', app => <>Comes when somebody asks and somebody else agrees: <Code>pave release promote {app}</Code></>],
+  ['production', app => <>Comes when an approver says yes: <Code>pave release promote {app}</Code></>],
 ]
 
 /**

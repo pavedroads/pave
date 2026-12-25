@@ -5,7 +5,8 @@ import { NavContentBlueprint } from '@backstage/plugin-app-react'
 import { EntityContentBlueprint, EntityContentLayoutBlueprint } from '@backstage/plugin-catalog-react/alpha'
 import { HomePageLayoutBlueprint } from '@backstage/plugin-home-react/alpha'
 import scaffolder from '@backstage/plugin-scaffolder/alpha'
-import openriti from '@openriti/backstage-plugin/alpha'
+import userSettings from '@backstage/plugin-user-settings/alpha'
+import { openRitiPlugin } from '@openriti/backstage-plugin/alpha'
 import observability from '@openriti/backstage-plugin-openriti-observability/alpha'
 import MapIcon from '@material-ui/icons/AccountTree'
 import ImagesIcon from '@material-ui/icons/Layers'
@@ -52,6 +53,8 @@ const pages = createFrontendPlugin({
   ],
 })
 
+const deploy = () => import('./DeployTab').then(m => <m.DeployTab />)
+
 // The same two names as OpenRiti's own layouts: ours take their place.
 const overviews = createFrontendModule({
   pluginId: 'openriti',
@@ -64,10 +67,9 @@ const overviews = createFrontendModule({
       name: 'component-overview',
       params: { filter: isPart, loader: () => import('./PartOverview').then(m => m.PartOverview) },
     }),
-    // Its two pages Deploy offer what nobody may press here. Ours say which version runs where, and keep the address.
-    ...(['entity-content:openriti/project-deploy', 'entity-content:openriti/component-deploy'] as const).map(id => openriti.getExtension(id).override({
-      params: { loader: () => import('./DeployTab').then(m => <m.DeployTab />) },
-    })),
+    // OpenRiti's two pages Deploy offer what nobody may press here. Ours says which version runs where, and keeps their address.
+    openRitiPlugin.getExtension('entity-content:openriti/project-deploy').override({ params: { loader: deploy } }),
+    openRitiPlugin.getExtension('entity-content:openriti/component-deploy').override({ params: { loader: deploy } }),
   ],
 })
 
@@ -77,6 +79,13 @@ const create = createFrontendModule({
   pluginId: 'scaffolder',
   extensions: [scaffolder.getExtension('page:scaffolder').override({
     params: { noHeader: true, loader: () => import('./CreatePage').then(m => <m.CreatePage />) },
+  })],
+})
+
+const settings = createFrontendModule({
+  pluginId: 'user-settings',
+  extensions: [userSettings.getExtension('page:user-settings').override({
+    params: { noHeader: true, loader: () => import('./SettingsPage').then(m => <m.SettingsPage />) },
   })],
 })
 
@@ -112,4 +121,4 @@ const signals = createFrontendModule({
   ],
 })
 
-export default createFrontendFeatureLoader({ loader: () => [pages, overviews, create, home, signals, menu] })
+export default createFrontendFeatureLoader({ loader: () => [pages, overviews, create, settings, home, signals, menu] })

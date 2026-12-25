@@ -105,6 +105,14 @@ test('02:40, and the approval machine is down', async t => {
   assert.equal((await program.pave.records.sql`select 1 from records where ask = 'access'`).length, 0)
 })
 
+test('Pave has just started, and the approval machine is down: after three minutes nobody is asked in vain', async t => {
+  const { program, as } = await scene(t)
+  assert.equal((await as('yuki-tanaka').ask({}, '?plan=yes')).status, 200, 'it had no time to come yet')
+  program.pave.began = Date.now() - 200_000
+  const { status, body } = await as('yuki-tanaka').ask()
+  assert.deepEqual([status, body.message], [503, 'The approval machine does not answer. Platform is on it. Going back still works: pave release rollback refunds.'])
+})
+
 test('In staging a look opens at once, and leaves its record', async t => {
   const { w, as, door, answer, read, minutes } = await scene(t), said = await as('leila-haddad').ask({ environment: 'staging', minutes: 5 }), { record } = said.body
   assert.deepEqual([said.status, said.body.waitsFor, said.body.usually], [202, 'the permit of the approval machine', 'half a minute'])

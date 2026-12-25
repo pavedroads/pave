@@ -5,6 +5,7 @@ import type { Cell } from '../../cells/cells.ts'
 import { cellNamespace } from '../../cells/names.ts'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { costOf } from '../costs.ts'
+import { partsOf } from '../goals.ts'
 import { StandInStore, ago } from './figures-store.ts'
 import { appFile, world } from './world.ts'
 
@@ -115,4 +116,12 @@ test('The store of figures is silent: the last answer stays with its time, and a
   store.mood = 'off'
   const { calls } = await get('/v1/apps/refunds')
   assert.deepEqual([calls.perMinute, calls.silent], [41, { turn: 'Platform' }])
+})
+
+test('An app is made of what runs, and not of what stands on main already', () => {
+  const cell = (more: string): Cell => cellOf({ app: readApp(appFile('refunds', 'checkout', more)), environment: 'production', version: 'v1.0.0', image: IMAGE, record: 'R-1', versions: VERSIONS })
+  const names = (parts: object[]) => parts.map((one: any) => one.name), main = readApp(appFile('refunds', 'checkout', MORE))
+  assert.deepEqual(names(partsOf(cell(''), main, undefined)), ['api'], 'v1.0.0 has no database, so its page shows none')
+  assert.deepEqual(names(partsOf(cell(MORE), main, undefined)), ['api', 'sender', 'tidy', 'db', 'refund-asked'])
+  assert.deepEqual(names(partsOf(undefined, main, undefined)), ['api', 'sender', 'tidy', 'db', 'refund-asked'], 'before it runs anywhere the file says it')
 })

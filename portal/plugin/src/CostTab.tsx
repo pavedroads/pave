@@ -23,7 +23,7 @@ export function CostTab() {
                   <>
                     <Big beside="a month">{pounds(bill.total)}</Big>
                     {bill.lines.map(line => <Line key={line.what} name={line.what}><b>{pounds(line.pounds)}</b></Line>)}
-                    {bill.estimated && <Note>Worked out from our price list. No bill has come in to compare it with.</Note>}
+                    {bill.estimated && <Note>Worked out from our price list, and each figure rounded to whole pounds. No bill has come in to compare it with.</Note>}
                   </>
                 )}
               </Figures>

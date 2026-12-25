@@ -36,6 +36,7 @@ export class Pave {
   readonly figures?: Figures                    // the store of figures. Without it the pages say that they wait for it
   steps!: Steps                                 // set once the steps know this Pave
   readonly good = new Map<string, number>()     // the last good moment of each loop
+  began = Date.now()                            // whoever was not heard yet had all the time since then
 
   constructor(parts: { settings: Settings; records: Records; github: GitHub; maps: Maps; registry: Registry; proofs: Checker; ours?: Ours; figures?: Figures; lines?: Lines; log?: (line: object) => void }) {
     this.settings = parts.settings; this.records = parts.records; this.github = parts.github; this.maps = parts.maps; this.registry = parts.registry; this.proofs = parts.proofs
