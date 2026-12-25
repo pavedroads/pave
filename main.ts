@@ -7,4 +7,5 @@ if (!PROGRAMS.includes(name)) {
   console.error(`Which program? Say one of: ${PROGRAMS.join(', ')}.`)
   process.exit(3)
 }
+process.env.PATH = `${import.meta.dirname}/gh:${process.env.PATH}`      // GitHub's own command lies beside us in the image, see build.ts
 await import(`./${name}/main.ts`)

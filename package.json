@@ -10,7 +10,8 @@
   "scripts": {
     "test": "node --test \"{api,cells,command,releases,tables,test}/**/*.test.ts\"",
     "types": "tsc --noEmit",
-    "check": "npm run types && npm test"
+    "check": "npm run types && npm test",
+    "build": "node build.ts"
   },
   "dependencies": {
     "@pavedroads/specs": "github:pavedroads/specs#e1f6b9866f7a000eded50bbff931615e209e0eed",
