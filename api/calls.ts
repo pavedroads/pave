@@ -117,6 +117,8 @@ const orderCall = (what: 'pause' | 'resume' | 'start' | 'stop') => async (call: 
 async function rollback(call: Call): Promise<Answer> {
   const { pave, org, body } = call, [app = ''] = call.params, team = teamOf(org, app)
   mine(call, team, app, { onCall: true })
+  // What others installed can't be taken away from them. They name the version before again, and Pave has nothing to do.
+  if (isTool(app)) throw limit(`What came out of ${app} stays, and Pave runs none of it`, '/no/too-old-to-go-back-to/', { fix: 'name the version before again where you use it. A newer version mends it', owner: team })
   const reason = sentence(body.reason, 'why, such as INC-209'), { stand } = await target(pave, app, 'production'), { from, to } = await whereBack(pave, app, stand, body.version)
   await again(call)
   const input = { do: 'rollback', environment: 'production', from, to: { version: to.version, image: to.image, record: to.record } }
@@ -286,7 +288,7 @@ async function takeBack(call: Call): Promise<Answer> {
   return { status: 202, body: { record, page: pave.page(record), waitsFor: 'nobody', usually: 'at once' } }
 }
 /** Steps in which nothing has happened yet, because somebody has to agree first. */
-const BEFORE_THE_YES = ['yes', 'look-once-more', 'freeze', 'production', 'partner', 'exception', 'team', 'person', 'end-team', 'move']
+const BEFORE_THE_YES = ['yes', 'look-once-more', 'freeze', 'production', 'partner', 'exception', 'team', 'person', 'end-team', 'move', 'hold-draft', 'signed-build', 'compare', 'looked-at', 'yes-to-version']
 /** "That was not me": what waits is refused at once, and a release of theirs goes back. */
 async function notMe(call: Call, { told = false, rehearsal = false } = {}): Promise<Answer> {
   const { pave, org, who } = call, record = call.params[0]!, row = await pave.records.row(record), entries = await pave.records.entries(record)

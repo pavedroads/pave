@@ -118,6 +118,38 @@ test('One file breaks: no version comes out, and the record says why', async t =
   await w.until('it waits for a yes', async () => (await asks(w, program)).length === 1, () => it.turn())
 })
 
+test('How far is it? A tool has no calls and no staging: it waits for a person, and says why the last try ended. Who asked takes it back', async t => {
+  const { w, it, program, ask, toTheYes, ends } = await begun(t), get = async () => (await w.call(program, 'mateo-ruiz', 'GET', '/v1/apps/workflows/releases')).body, next = async () => { const { next: one } = await get(); return [one.version, one.says, one.record, one.yes] }
+  const back = async (who: string, record: string) => (await w.call(program, who, 'POST', `/v1/records/${record}/take-back`, {})).status
+  assert.deepEqual((await get()).versions.map((one: any) => [one.version, one.word, one.what, one.share]), [['v1.0.0', 'Latest', 'The first version.', 100]])
+  assert.deepEqual(await next(), ['v1.0.1', 'Nobody has asked for it yet', undefined, undefined])
+
+  it.wrong = { breaks: 'Test it, and build it' }
+  const broke = await toTheYes()
+  assert.deepEqual(await next(), ['v1.0.1', `The build of v1.0.1 broke in tool / check, at "Test it, and build it". No version comes out (${broke.record})`, undefined, undefined])
+  it.wrong = {}
+  const { record } = await toTheYes()
+  assert.deepEqual(await next(), ['v1.0.1', 'Waits for a yes from Tom', record, program.pave.yesPage(record)])
+
+  assert.deepEqual([await back('tom-fischer', record), await back('mateo-ruiz', record)], [403, 202])
+  await ends(record)
+  assert.deepEqual([(await program.pave.records.row(record))!.state, it.draft().draft, /Run record/.test(it.draft().body), await asks(w, program)], ['taken-back', true, false, []], 'the draft is free again, and nobody is asked')
+  assert.equal((await next())[1], `Mateo Ruiz took it back (${record})`)
+
+  // Also while it is being signed. What that build leaves behind belongs to nobody.
+  const early = (await ask()).body.record, before = it.repo.events.length
+  await w.until('Pave starts the build', () => it.repo.events.length > before)
+  assert.equal(await back('mateo-ruiz', early), 202)
+  await ends(early)
+  assert.deepEqual([(await program.pave.records.row(early))!.state, it.draft().draft], ['taken-back', true])
+  it.merge('One more')
+  assert.equal((await next())[1], 'Nobody has asked for it yet', 'what was tried with an older commit says nothing about this one')
+
+  // A bad version stays, too: whoever installed it names the one before.
+  const { status, body: no } = await w.call(program, 'mateo-ruiz', 'POST', '/v1/apps/workflows/rollback', { reason: 'INC-231' })
+  assert.deepEqual([status, no.message, no.fix], [422, 'What came out of workflows stays, and Pave runs none of it.', 'name the version before again where you use it. A newer version mends it'])
+})
+
 test('Something changes at the draft between the question and the yes: nothing comes out, and Security hears of a tag that moved', async t => {
   const { w, it, program, toTheYes, ends } = await begun(t), one = await toTheYes(), good = it.draft().assets![0]!.data
   it.draft().assets![0]!.data = Buffer.from('put there by a thief')
