@@ -19,7 +19,7 @@ export type Input = {
 }
 /** What a command ends with: the answer for a script, and the same in words for a person. */
 export type Output = { body: unknown, lines: string[], exit?: 0 | 3 | 6 | 9 | 10 }
-export type Who = 'everybody' | 'everybody of ours' | 'engineers and approvers' | 'whoever is on call too' | 'Security too'
+export type Who = 'everybody' | 'everybody of ours' | 'approvers' | 'engineers and approvers' | 'whoever is on call too' | 'Security too'
 export type Command = {
   words: string
   args?: Arg[]
@@ -154,12 +154,12 @@ export const commands: Command[] = [
     example: 'pave team create merchants --buddy checkout', run: async () => (await teams()).create,
   },
   {
-    words: 'team add', says: 'a person, by GitHub name', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'person', what: 'their name on GitHub' }],
+    words: 'team add', says: 'a person, by GitHub name', changes: 'pave', who: 'approvers', args: [{ name: 'person', what: 'their name on GitHub' }],
     flags: [team('Needed only when you are in several teams'), { name: 'role', value: 'ROLE', words: ['engineer', 'approver', 'product', 'platform', 'security'], what: 'what they do in the team. Without it: engineer' }],
     example: 'pave team add owen-price --role engineer', run: async () => (await teams()).add,
   },
   { words: 'team move', says: 'a person to another team', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'person', what: 'their name on GitHub' }], flags: [team('where they go')], example: 'pave team move owen-price --team settlement', run: async () => (await teams()).move },
-  { words: 'team remove', says: 'somebody leaves us for good', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'person', what: 'their name on GitHub' }], flags: [team('Needed only when you are in several teams')], more: 'Their account goes too, and every door is closed within ten minutes. To another team they go with pave team move.', example: 'pave team remove owen-price', run: async () => (await teams()).remove },
+  { words: 'team remove', says: 'somebody leaves us for good', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'person', what: 'their name on GitHub' }], flags: [team('Needed only when you are in several teams')], more: 'Their account goes too, and every door is closed within five minutes. To another team they go with pave team move.', example: 'pave team remove owen-price', run: async () => (await teams()).remove },
   {
     words: 'team away', says: 'somebody is away, or back again', changes: 'pave', who: 'everybody', args: [{ name: 'person', what: 'their name on GitHub. Without it: you', optional: true }],
     flags: [{ name: 'until', value: 'DAY', what: 'the first day back, such as 2027-01-04' }, { name: 'back', what: 'here again' }, team('Needed only when you are in several teams')],

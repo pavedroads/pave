@@ -62,9 +62,10 @@ export function somebody(org: Org, name: string): Somebody | undefined {
   return { name, teams, onCall: org.first === name || groups.has('on-call'), security: is('security'), platform: is('platform'), ...(teams.length === 0 && !owner && guest ? { guest: guest.until } : {}) }
 }
 
-/** Engineer or approver of this team. In Platform and Security their own role does the same work. */
-export const worksFor = (who: Somebody, team: string | undefined): boolean =>
-  who.teams.some(t => t.team === team && ['engineer', 'approver'].includes(t.role)) || (team === 'platform' && who.platform) || (team === 'security' && who.security)
+/** Approver of this team. In Platform and Security their own role does the same work. */
+export const approves = (who: Somebody, team: string | undefined): boolean =>
+  who.teams.some(t => t.team === team && t.role === 'approver') || (team === 'platform' && who.platform) || (team === 'security' && who.security)
+export const worksFor = (who: Somebody, team: string | undefined): boolean => approves(who, team) || who.teams.some(t => t.team === team && t.role === 'engineer')
 
 /** Who can say yes for a team, for the sentence "Sofia and Yuki are asked". */
 export const approversOf = (org: Org, team: string): string[] => Object.entries(org.teams.get(team)?.members ?? {}).filter(([name, { role }]) => (role === 'approver' || role === team) && !org.people.get(name)?.away).map(([name]) => name)
