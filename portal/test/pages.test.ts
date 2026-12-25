@@ -149,7 +149,7 @@ test('Owen looks at refunds', async () => {
   await moment('morning')
   const text = await look('Owen Price', refunds, 'Runs now')
   has(text, 'production v1.2.0 staging v1.2.0 development v1.2.0', '99.98% goal 99.9%', '310 ms goal 500 ms', '£38 a month', 'Ready. Looked at 06:00 today')
-  has(text, 'v1.2.0, yesterday. Asked by Owen Price, approved by Sofia Marques', 'Card processor 5,210 2 £11', 'runbook', 'code', '57,600 answered', '10 failed')
+  has(text, 'v1.2.0, yesterday. Asked by Owen Price, approved by Sofia Marques', 'Card processor 5,210 2 £11', 'when it fails', 'code', '57,600 answered', '10 failed')
 })
 
 test('What somebody can set: how the portal looks, and nothing about rights', async () => {
@@ -204,6 +204,24 @@ test('A run record that waits for a yes leads to the page for it', async () => {
   assert.equal(link, `http://approve.pavedroads.localhost:${port}/requests/R-1090`)
 })
 
+test('On a phone every answer of a table is seen, with its head in front of it', async () => {
+  await moment('half-way')
+  const page = await as('Owen Price'), phone = (width: number, height: number) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 })
+  await phone(390, 844)
+  try {
+    page.size.width = 390
+    await page.open(`${site}${refunds}/releases`)
+    await page.sees('What is new')
+    const cells = await page.run(`[...document.querySelectorAll('article tbody td')].filter(td => td.offsetParent).map(td => ({ head: getComputedStyle(td, '::before').content, over: Math.round(td.getBoundingClientRect().right - innerWidth) }))`) as { head: string; over: number }[]
+    assert.ok(cells.some(cell => cell.head === 'attr(data-head)' || /Its calls/.test(cell.head)), JSON.stringify(cells.slice(0, 8)))
+    assert.deepEqual(cells.filter(cell => cell.over > 0), [], 'nothing hangs over the edge')
+    await page.picture('/pictures/half-way-owen-releases-phone.png')
+  } finally {
+    page.size.width = 1440
+    await phone(1440, 900)
+  }
+})
+
 test('v1.2.1 gets half of the calls', async () => {
   await moment('half-way')
   has(await look('Owen Price', refunds, 'Runs now'), 'Waits for 10 minutes of real calls, since 16:42 today.', 'Run record R-1096.', 'v1.1.0 50%', 'v1.2.1 50%')
@@ -256,6 +274,20 @@ test('An app is called an app, and our organisation an organisation, also in the
   await page.open(`${site}/catalog`)
   await page.sees('refunds')
   assert.doesNotMatch(await page.text(), /Project|Namespace/)
+})
+
+test('The search finds an app by its name and by what it does, also when the portal has just started', async () => {
+  const page = await as('Leila Haddad')
+  // A round each minute. The first one may have come before the catalogue was full.
+  for (const [words, app] of [['refunds', 'refunds'], ['money', 'refunds']]) {
+    let found = ''
+    for (let tries = 0; tries < 8 && !found.includes(app); tries++) {
+      if (tries) await new Promise(done => setTimeout(done, 10_000))
+      await page.open(`${site}/search?query=${words}`)
+      found = inOneLine(await page.run(`new Promise(done => setTimeout(() => done((document.querySelector('article') ?? document.body).innerText), 2500))`))
+    }
+    has(found, app)
+  }
 })
 
 test('An address that leads nowhere says so, and leads on', async () => {

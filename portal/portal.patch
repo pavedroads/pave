@@ -61,7 +61,7 @@ index 913bca8..86f18b2 100644
  
  backend:
    # Used for enabling authentication, secret is shared by all backend plugins
-@@ -459,6 +502,12 @@ events:
+@@ -459,6 +502,14 @@ events:
        - openriti
  
  # see https://backstage.io/docs/permissions/getting-started for more on the permission framework
@@ -70,6 +70,8 @@ index 913bca8..86f18b2 100644
 +  collators:
 +    catalog:
 +      filter: { kind: [System, Component, Resource, Endpoint, Environment] }
++      # The first round comes before the catalogue is full, and the next one ten minutes later: until then the search found nothing. We have few things, so a round each minute is cheap.
++      schedule: { frequency: { minutes: 1 }, timeout: { minutes: 3 }, initialDelay: { seconds: 15 } }
 +
  permission:
    # setting this to `false` will disable permissions

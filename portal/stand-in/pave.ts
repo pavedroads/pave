@@ -59,7 +59,7 @@ function overview(name: string, moment: Moment, asOf: string): App {
     partners: app.partners,
     links: {
       board: `https://github.com/orgs/pavedroads/projects?query=${app.team}`, wiki: `https://github.com/pavedroads/${app.team}/wiki`,
-      runbook: `https://github.com/pavedroads/${name}/blob/main/docs/runbook.md`, code: `https://github.com/pavedroads/${name}`,
+      runbook: `https://github.com/pavedroads/${name}/blob/main/docs/when-it-fails.md`, code: `https://github.com/pavedroads/${name}`,
     },
   }
   if (name === 'payouts') answer.runs = { places: [{ environment: 'production', version, healthy: true }, { environment: 'staging', version: 'v1.4.0', healthy: true }, { environment: 'development', version: 'v1.4.0', healthy: true }] }
