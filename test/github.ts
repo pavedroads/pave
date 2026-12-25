@@ -33,7 +33,10 @@ export class StandInGitHub {
   left = 5000                          // what the hour still has, and when it is over
   until = Date.now() + 3600_000
   /** 'off': nobody answers. 'broken': 502 to everything. 'limit': asked too often. */
-  mood: 'well' | 'off' | 'broken' | 'limit' = 'well'
+  /** `hangs`: it takes every question and never answers, as a line does that is cut somewhere in between. */
+  mood: 'well' | 'off' | 'hangs' | 'broken' | 'limit' = 'well'
+  /** Questions that got no answer at all. */
+  unheard = 0
   /** Does the work and then loses the answer, once: the worst moment for whoever asks. */
   loses: { method: string; path: RegExp } | undefined
   /** Says no to these calls, as GitHub does when somebody took a right away. */
@@ -120,7 +123,7 @@ export class StandInGitHub {
       let text = ''
       for await (const piece of ask) text += piece
       const url = new URL(ask.url!, 'http://x'), path = decodeURIComponent(url.pathname)
-      if (this.mood === 'off') return ask.socket.destroy()
+      if (this.mood === 'off' || this.mood === 'hangs') { this.unheard++; if (this.mood === 'off') ask.socket.destroy(); return }
       const said = this.refuses?.method === ask.method && this.refuses?.path.test(path) ? { status: 403, body: { message: 'Resource not accessible by integration' } } : this.mood === 'broken' ? { status: 502, body: { message: 'Bad gateway' } } : this.mood === 'limit' ? { status: 403, body: { message: 'API rate limit exceeded' }, head: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 60) } } : this.answer(ask, path, url.searchParams, text ? JSON.parse(text) : {})
       const { status, body, head = {} } = said as { status: number; body?: unknown; head?: Record<string, string> }
       this.asked.push({ method: ask.method!, path: ask.url!, status, app: this.tokens.get(bearer(ask))?.app.slug })

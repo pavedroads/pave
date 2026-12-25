@@ -40,7 +40,7 @@ import { whoAsks, type Settings as SignIn } from './who-asks.ts'
 import { agentRoutes, agentSteps, wakeAgents } from './agents-join.ts'
 
 export type Parts = {
-  settings: Settings; database: string; github: { app: number; url?: string; sign: Sign }; maps: Maps; registry: Registry; proofs: Checker; signIn: SignIn; port: number
+  settings: Settings; database: string; github: { app: number; url?: string; sign: Sign; patience?: { long: number; short: number } }; maps: Maps; registry: Registry; proofs: Checker; signIn: SignIn; port: number
   outside?: Store; figures?: string; lines?: Lines; fresh?: number; log?: (line: object) => void; pace?: number          // pace: how fast the loops turn, for tests
 }
 export type Program = { pave: Pave; news: News; server: Server; port: number; stop: () => Promise<void> }
