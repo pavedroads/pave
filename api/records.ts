@@ -85,6 +85,7 @@ export class Records {
       const changed = await sql`update records set state = ${state}, ended_at = ${new Date(Date.now())} where record = ${record} and state = 'open'`
       if (changed.count === 0) return false
       await sql`update steps set state = 'failed' where record = ${record} and state in ('waiting', 'running')`
+      await sql`update letters set sealed = null where record = ${record}`                       // no sealed text of an ask that ended
       await this.add(sql, record, who, state, data)
       return true
     }) as Promise<boolean>

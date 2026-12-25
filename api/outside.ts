@@ -57,17 +57,18 @@ export async function sendOutside(pave: Pave, bucket: Bucket): Promise<number> {
   return rows.length
 }
 
-/** Compares every line outside with ours. Names what is missing or was changed, in one sentence each. */
+/** Compares every line outside with ours, both worked out afresh: a digest that stands next to a changed line proves nothing. One sentence for each record that is wrong. */
 export async function compare(pave: Pave, bucket: Bucket): Promise<string[]> {
-  const wrong: string[] = [], theirs = new Map<string, number>()
+  const { sql } = pave.records, wrong: string[] = [], theirs = new Map<string, number>()
   for await (const name of bucket.names()) { const [, record, n] = /^([A-Z]+-\d+)\/(\d{6})\.json$/.exec(name) ?? []; if (record) theirs.set(record, Math.max(theirs.get(record) ?? 0, Number(n))) }
-  const ours = new Map((await pave.records.sql<{ record: string; digest: string; n: number }[]>`select record, digest, n from entries`).map(row => [`${row.record} ${row.n}`, row.digest]))
+  for (const { record, mark } of await sql<{ record: string; mark: string }[]>`select substr(source, 9) as record, mark from seen where source like 'outside:%'`) if ((theirs.get(record) ?? 0) < Number(mark)) wrong.push(`${record}, line ${(theirs.get(record) ?? 0) + 1}: the copy outside does not have it any more`)
   for (const [record, last] of theirs) {
-    if (!ours.has(`${record} 1`)) { wrong.push(`${record} is missing. The copy outside still has it`); continue }
+    const ours = (await sql<(Omit<Entry, 'at'> & { at: Date; record: string })[]>`select * from entries where record = ${record} order by n`).map(({ record: _, ...row }) => ({ ...row, at: row.at.toISOString() }))
+    if (ours.length === 0) { wrong.push(`${record} is missing. The copy outside still has it`); continue }
     for (let n = 1; n <= last; n++) {
-      const text = await bucket.read(nameOf(record, n)), entry = text === undefined ? undefined : JSON.parse(text), digest = ours.get(`${record} ${n}`)
-      const { record: _, digest: said, ...rest } = entry ?? {}
-      if (!entry || said !== digest || digestOf(rest) !== said) { wrong.push(`${record}, line ${n}: ours and the copy outside differ`); break }
+      const text = await bucket.read(nameOf(record, n)), { digest: mine, ...own } = ours.find(entry => entry.n === n) ?? { digest: '' }
+      const { record: _, digest: said, ...copy } = text === undefined ? { record, digest: undefined } : JSON.parse(text)
+      if (mine !== said || digestOf(own) !== mine || digestOf(copy) !== said) { wrong.push(`${record}, line ${n}: ours and the copy outside differ`); break }
     }
   }
   return wrong

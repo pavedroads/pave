@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import postgres from 'postgres'
+import { TIMED, lastDue, turnClock, working } from '../clock.ts'
+import { nightly } from '../program.ts'
+import { Bucket, compare, sendOutside } from '../outside.ts'
+import { standInStore } from './store.ts'
+import { world } from './world.ts'
+
+const at = (text: string) => Date.parse(text)
+async function scene(t: TestContext, now: string) {
+  const w = await world(t)
+  w.github.addRepo('agents'); w.github.addRepo('clusters')
+  t.mock.timers.enable({ apis: ['Date'], now: at(now) })
+  const { pave } = w.pave(), hourly = TIMED.filter(one => one.repository === 'org'), events = (repository: string) => w.github.repo(repository).events.map(event => event.type)
+  return { w, pave, hourly, events, go: (time: string) => t.mock.timers.setTime(at(time)) }
+}
+
+test('The hourly check in org runs before 14:01, and its run says that Pave started it', async t => {
+  const { w, pave, hourly, events, go } = await scene(t, '2026-12-28T13:59:30Z')
+  await turnClock(pave, [], hourly)
+  go('2026-12-28T14:00:20Z')
+  assert.deepEqual(await turnClock(pave, [], hourly), ['people', 'settings'])
+  assert.deepEqual(await turnClock(pave, [], hourly), [], 'once, not each minute')
+  assert.deepEqual(events('org'), ['people', 'settings', 'people', 'settings'])
+  assert.deepEqual(w.github.repo('org').events.at(-1)!.payload, { startedBy: 'pave', due: '2026-12-28T14:00:00.000Z' })
+})
+
+test('A night without Pave: each missed run once', async t => {
+  const { pave, events, go } = await scene(t, '2026-12-27T21:59:00Z')
+  await turnClock(pave)
+  const before = events('org').length
+  go('2026-12-28T06:00:10Z')
+  assert.deepEqual((await turnClock(pave)).sort(), ['people', 'porthos', 'settings', 'tests of agents'])
+  assert.equal(events('org').length, before + 2)
+})
+
+test("Pave was down at 14:00, and GitHub's timer began at 14:37: Pave starts the next one at 15:00", async t => {
+  const { w, pave, hourly, events, go } = await scene(t, '2026-12-28T13:00:10Z')
+  await turnClock(pave, [], hourly)
+  go('2026-12-28T14:37:00Z')
+  for (const file of ['people', 'settings']) w.github.run('org', { path: `.github/workflows/${file}.yml`, event: 'schedule' })
+  go('2026-12-28T14:50:00Z')
+  assert.deepEqual(await turnClock(pave, [], hourly), [])
+  go('2026-12-28T15:00:05Z')
+  assert.deepEqual(await turnClock(pave, [], hourly), ['people', 'settings'])
+  assert.equal(events('org').length, 4)
+})
+
+test('Porthos hangs: at nine there is one message with a link, not one for each hour', async t => {
+  const { w, pave, go } = await scene(t, '2026-12-28T05:00:10Z'), look = TIMED.filter(one => one.name === 'porthos'), said = () => w.github.repo('clusters').issues
+  await turnClock(pave, [], look)
+  w.github.run('porthos', { path: '.github/workflows/look.yml', event: 'repository_dispatch', status: 'in_progress', conclusion: null })
+  for (const time of ['06:30', '07:30', '08:00', '08:30']) { go(`2026-12-28T${time}:00Z`); await turnClock(pave, [], look); await Promise.all(pave.steps.busy.values()) }
+  assert.equal(said().length, 0, 'nobody is woken')
+  for (const time of ['09:06', '10:06', '11:06']) { go(`2026-12-28T${time}:00Z`); await turnClock(pave, [], look); await pave.steps.look(); await Promise.all(pave.steps.busy.values()) }
+  assert.equal(said().length, 1)
+  assert.match(said()[0]!.body, /actions\/runs\/\d+[^]*Run record: INC-1/)
+  said()[0]!.state = 'closed'
+  go('2026-12-28T11:12:00Z')
+  await pave.steps.look(); await Promise.all(pave.steps.busy.values())
+  assert.equal((await pave.records.row('INC-1'))!.state, 'done')
+})
+
+test('London time, in winter and in summer', () => {
+  const daily = { ...TIMED[2]! }, iso = (time: string) => new Date(lastDue(daily, at(time))).toISOString()
+  assert.deepEqual([iso('2026-12-28T04:59:00Z'), iso('2026-12-28T05:00:00Z'), iso('2026-07-01T03:59:00Z'), iso('2026-07-01T04:00:00Z')], ['2026-12-27T05:00:00.000Z', '2026-12-28T05:00:00.000Z', '2026-06-30T04:00:00.000Z', '2026-07-01T04:00:00.000Z'])
+  assert.equal(new Date(lastDue(TIMED[3]!, at('2026-12-30T12:00:00Z'))).toISOString(), '2026-12-28T04:00:00.000Z', 'the last Monday')
+  assert.deepEqual([working(at('2026-12-28T09:00:00Z')), working(at('2026-12-26T10:00:00Z')), working(at('2026-07-01T08:30:00Z'))], [true, false, true])
+})
+
+test('Somebody deletes a record, or changes a line: that night Security hears, and the copy still has it', async t => {
+  const { w, pave } = await scene(t, '2026-12-28T02:00:10Z'), store = await standInStore(t), bucket = new Bucket(store.settings), ask = (key: string) => pave.records.begin({ ask: 'practice', person: 'leila-haddad', what: { key }, caller: 'test', key, steps: [] })
+  const [one, two, three] = [(await ask('one')).record, (await ask('two')).record, (await ask('three')).record]
+  await pave.records.say(one, 'sofia-marques', 'agreed', { note: 'rehearsal' })
+  assert.equal(await sendOutside(pave, bucket), 4)
+  assert.equal(await sendOutside(pave, bucket), 0, 'only what is new')
+  assert.deepEqual([...store.objects.keys()].sort(), [`${one}/000001.json`, `${one}/000002.json`, `${two}/000001.json`, `${three}/000001.json`])
+  assert.deepEqual(await compare(pave, bucket), [])
+  await assert.rejects(new Bucket({ ...store.settings, secret: 'another' }).add('x', '{}'), /says 403/)
+  await bucket.add(`${one}/000001.json`, '{"changed": true}')
+  assert.doesNotMatch(store.objects.get(`${one}/000001.json`)!, /changed/, 'the copy takes additions only')
+
+  const admin = postgres(w.parts.database.replace('app@', 'postgres@'), { max: 1 })                 // somebody with every right on the database
+  await admin`alter table entries disable trigger all`
+  await admin`delete from entries where record = ${two}`
+  await admin`update entries set who = 'daniel-okafor' where record = ${one} and n = 2`
+  await admin.end()
+  assert.deepEqual((await compare(pave, bucket)).sort(), [`${one}, line 2: ours and the copy outside differ`, `${two} is missing. The copy outside still has it`])
+  await nightly(pave, bucket)
+  await Promise.all(pave.steps.busy.values())
+  assert.match(w.github.repo('clusters').issues[0]!.body, new RegExp(`Security has to look[^]*${two} is missing`))
+  store.objects.delete(`${three}/000001.json`)
+  assert.ok((await compare(pave, bucket)).includes(`${three}, line 1: the copy outside does not have it any more`), 'and the other way round')
+})

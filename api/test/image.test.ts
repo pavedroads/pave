@@ -20,7 +20,7 @@ test('Ready before anybody asks: development, staging, and then Porthos looks', 
   assert.deepEqual([image(w, 'development'), image(w, 'staging'), image(w, 'production')], [built.image, built.image, undefined])
   assert.deepEqual(w.github.repo('deployments').pulls.map(pull => [pull.title, pull.by]), [['Release refunds v1.0.0 to development', 'pavedroads-pave[bot]'], ['Release refunds v1.0.0 to staging', 'pavedroads-pave[bot]']])
   assert.equal(w.doors.asked.includes('refunds.development.pavedroads.localhost:7080/health'), true, 'Pave called the app itself')
-  assert.deepEqual(w.github.repo('porthos').events.map(event => [event.type, event.payload.app, event.payload.image]), [['look', 'refunds', built.image]])
+  assert.deepEqual(w.github.repo('porthos').events.filter(event => event.payload.app).map(event => [event.type, event.payload.app, event.payload.image]), [['look', 'refunds', built.image]])
 })
 
 test('The build of refunds is started again: no second run record', async t => {

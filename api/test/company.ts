@@ -1,5 +1,5 @@
 // The example company in short, as it stands in our own repositories.
-const team = (name: string, purpose: string, budget: string, members: string, more = '') => `apiVersion: pavedroads.dev/v1\nkind: Team\nname: ${name}\npurpose: ${purpose}\nlead: ${/[a-z-]+/.exec(members)![0]}\nbudget: ${budget} a month\ninvented: true\n${more}members: {${members}}\n`
+const team = (name: string, purpose: string, budget: string, members: string, more = '') => `apiVersion: pavedroads.dev/v1\nkind: Team\nname: ${name}\npurpose: ${purpose}\nlead: ${/[a-z-]+/.exec(members)![0]}\nbuddy: ${name === 'checkout' ? 'settlement' : 'checkout'}\nbudget: ${budget} a month\ninvented: true\n${more}members: {${members}}\n`
 
 export const ORG: Record<string, string> = {
   'accounts.yaml': 'a-real-account: 12345678\n',

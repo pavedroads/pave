@@ -1,0 +1,103 @@
+// Everything timed starts here, because GitHub's own timer can come hours late. Each run once, also after a night without Pave, and never when the timer began it already.
+import type { Pave } from './pave.ts'
+import { called } from './rights.ts'
+import type { Handler } from './steps.ts'
+
+export type Timed = {
+  name: string
+  every: 'hour' | 'day' | 'week'
+  at?: string                                   // London time, 05:00
+  on?: number                                   // the day of a week, 1 is Monday
+  repository: string; event: string             // the workflow of `repository` that starts on this event
+  workflow: string                              // its file, to find a run that GitHub's timer began
+  payload?: Record<string, unknown>
+}
+export const TIMED: Timed[] = [
+  { name: 'people', every: 'hour', repository: 'org', event: 'people', workflow: 'people.yml' },
+  { name: 'settings', every: 'hour', repository: 'org', event: 'settings', workflow: 'settings.yml' },
+  { name: 'porthos', every: 'day', at: '05:00', repository: 'porthos', event: 'look', workflow: 'look.yml', payload: { all: true } },
+  { name: 'tests of agents', every: 'week', on: 1, at: '04:00', repository: 'agents', event: 'tests', workflow: 'tests.yml' },
+]
+const HOUR = 3600_000
+
+/** The hour and the day in London, whatever the clock of this machine says. */
+function london(at: number): { day: string; time: string; weekday: number } {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(at).map(part => [part.type, part.value]))
+  return { day: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}`, weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts.weekday!) }
+}
+
+/** The last moment at which this run was due, at `now` or before. */
+export function lastDue({ every, at = '00:00', on }: Timed, now: number): number {
+  if (every === 'hour') return Math.floor(now / HOUR) * HOUR
+  for (let back = 0; back < 9; back++) {
+    const { day } = london(now - back * 24 * HOUR)
+    for (const summer of [0, HOUR]) {
+      const then = Date.parse(`${day}T${at}:00Z`) - summer, here = london(then)
+      if (then <= now && here.day === day && here.time === at && (every === 'day' || here.weekday === on)) return then
+    }
+  }
+  throw new Error(`nobody knows when ${every} at ${at} is`)
+}
+
+/** Starts what is due, looks how the last runs ended, and does our own nightly work. */
+export async function turnClock(pave: Pave, own: { name: string; at: string; work: () => Promise<unknown> }[] = [], list = TIMED): Promise<string[]> {
+  const { sql } = pave.records, started: string[] = [], now = Date.now()
+  const last = async (name: string): Promise<{ due: number; at: number } | undefined> => { const [row] = await sql<{ mark: string; at: Date }[]>`select mark, at from seen where source = ${`clock:${name}`}`; return row && { due: Number(row.mark), at: row.at.getTime() } }
+  const mark = (name: string, due: number) => sql`insert into seen (source, mark, at) values (${`clock:${name}`}, ${String(due)}, ${new Date(now)}) on conflict (source) do update set mark = excluded.mark, at = excluded.at`
+
+  for (const one of list) {
+    const due = lastDue(one, now), had = await last(one.name)
+    try {
+      if (had && had.due >= due) { await ended(pave, one, now); continue }
+      const repo = pave.github.with(one.repository, { contents: 'write', actions: 'read' }), { data } = await repo.news(`/actions/workflows/${one.workflow}/runs?per_page=20`)
+      const already = ((data?.workflow_runs ?? []) as any[]).some(run => run.event === 'schedule' && Date.parse(run.created_at) >= due)
+      if (!already) {
+        await repo.post('/dispatches', { event_type: one.event, client_payload: { ...one.payload, startedBy: 'pave', due: new Date(due).toISOString() } })
+        started.push(one.name)
+      }
+      await mark(one.name, due)
+    } catch (error: any) { if (error.status !== 422 && error.status !== 404) pave.log({ level: 'warn', timed: one.name, text: error.message }) }
+  }
+  for (const { name, at, work } of own) {
+    const due = lastDue({ name, every: 'day', at, repository: '', event: '', workflow: '' }, now), had = await last(name)
+    if (had && had.due >= due) continue
+    await work(); await mark(name, due); started.push(name)
+  }
+  return started
+}
+
+/** Two hours after its time there has to be a good end. Platform hears of it once, not every hour. */
+async function ended(pave: Pave, one: Timed, now: number): Promise<void> {
+  const { data } = await pave.github.with(one.repository, { actions: 'read' }).news(`/actions/workflows/${one.workflow}/runs?per_page=20`), runs = (data?.workflow_runs ?? []) as any[]
+  const good = runs.find(run => run.conclusion === 'success'), first = runs.at(-1), since = Date.parse(good?.updated_at ?? first?.created_at ?? new Date(now).toISOString())
+  const most = (good ? { hour: HOUR, day: 24 * HOUR, week: 7 * 24 * HOUR }[one.every] : 0) + 2 * HOUR
+  if (now - since > most) await alarm(pave, `The run ${one.name} of ${one.repository} has no good end`, 'platform', { page: runs[0]?.html_url })
+}
+
+/** One alarm for one trouble: the same one joins while it is open. Closing the issue ends it. */
+export async function alarm(pave: Pave, text: string, team: string, data: { page?: string; soon?: boolean; lines?: string[] } = {}): Promise<string> {
+  const { record, joined } = await pave.records.begin({ prefix: 'INC', ask: 'alarm', team, person: 'pave', what: { text }, caller: 'pave', key: `${text} ${new Date(Date.now()).toISOString()}`, steps: [{ name: 'alarm', input: { text, team, ...data } }, { name: 'alarm-over' }] })
+  if (!joined) void pave.steps.go(record)
+  return record
+}
+
+/** Nine to five in London, Monday to Friday. What can wait until then does. */
+export const working = (at: number): boolean => { const { time, weekday } = london(at); return time >= '09:00' && time < '17:00' && weekday >= 1 && weekday <= 5 }
+
+export function alarmSteps(pave: Pave): Record<string, Handler> {
+  const issues = () => pave.github.with('clusters', { issues: 'write' })
+  return {
+    alarm: async job => {
+      const { text, page, soon, lines = [], team } = job.input
+      if (!soon && !working(Date.now())) return { wait: 300, for: 'nine in the morning' }
+      const last = `Run record: ${job.record}`, had = (await issues().get('/issues?labels=alarm&state=all&per_page=100') as any[] ?? []).find(one => one.body?.includes(last))
+      const made = had ?? await issues().post('/issues', { title: text, labels: ['alarm'], body: [`${text}. ${called(team)} has to look.`, ...lines.map((line: string) => `- ${line}`), ...(page ? ['', page] : []), '', last].join('\n') })
+      await job.say('pave', 'told', { issue: made.number })
+      return { done: { issue: made.number } }
+    },
+    'alarm-over': async job => {
+      const issue = await issues().get(`/issues/${job.results.alarm.issue}`)
+      return issue?.state === 'open' ? { wait: 300, for: 'somebody to close the alarm' } : { done: {} }
+    },
+  }
+}
