@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { askedBy, clock, count, date, day, duration, ending, goal, list, moment, noNewer, percent, person, plain, pounds, sentence, shortMoment, since, takenBack, title, waits } from '../plugin/src/words.ts'
+
+test('A promise that was not kept is never rounded up to one that was', () => {
+  assert.equal(percent(99.982), '99.98%')
+  assert.equal(percent(99.996), '99.99%')
+  assert.equal(percent(100), '100%')
+  assert.equal(goal({ what: 'answered', goal: 99.9, is: 99.8999 }).kept, false)
+})
+
+test('Money and numbers', () => {
+  assert.equal(pounds(38), '£38')
+  assert.equal(pounds(6.4), '£6.40')
+  assert.equal(pounds(1500), '£1,500')
+  assert.equal(count(57_600), '57,600')
+})
+
+test('Times are London time, in summer and in winter', () => {
+  assert.equal(clock('2027-09-15T02:12:00Z'), '03:12')
+  assert.equal(clock('2027-03-04T09:08:00Z'), '09:08')
+})
+
+test('Today and yesterday are counted from the day of the answer', () => {
+  assert.equal(day('2027-09-13T23:30:00Z', '2027-09-14T08:00:00Z'), 'today')
+  assert.equal(day('2027-09-13T13:10:00Z', '2027-09-14T08:00:00Z'), 'yesterday')
+  assert.equal(moment('2027-09-06T13:40:00Z', '2027-09-14T08:00:00Z'), '14:40 on 6 September 2027')
+  assert.equal(shortMoment('2027-09-15T02:12:00Z', '2027-09-15T08:00:00Z'), '03:12')
+})
+
+test('How long', () => {
+  assert.equal(duration(310), '310 ms')
+  assert.equal(duration(2_500), '2.5 s')
+  assert.equal(duration(300_000), '5 minutes')
+  assert.equal(duration(4_800_000), '1 hour 20 minutes')
+})
+
+test('A goal says what is left of it', () => {
+  const calls = goal({ what: 'answered', goal: 99.9, is: 99.982, used: 311, allowed: 1728 })
+  assert.deepEqual([calls.is, calls.goal, calls.left, calls.kept], ['99.98%', 'goal 99.9%', '311 of 1,728 allowed failures used', true])
+  const slow = goal({ what: 'slowest', goal: 500, is: 620 })
+  assert.deepEqual([slow.kept, slow.left], [false, '120 ms too slow'])
+  assert.equal(goal({ what: 'slowest', goal: 500 }).is, undefined, 'no figure yet is not a figure')
+})
+
+test('The words of the spec', () => {
+  const back = { at: '2027-09-15T02:12:00Z', by: 'Chloe Dubois', incident: 'INC-209', record: 'R-1093' }
+  assert.equal(takenBack(back, '2027-09-15T08:00:00Z'), 'taken back at 03:12 by Chloe Dubois, INC-209, R-1093')
+  assert.equal(noNewer('2027-09-20T13:05:00Z', '2027-09-20T13:20:00Z', { turn: 'Platform', incident: 'INC-214' }), 'at 14:05. No newer figures. Platform knows: INC-214')
+})
+
+test('An end counts to the last day of its month', () => {
+  assert.equal(ending('2027-09', '2027-08-16T08:00:00Z'), '30 September 2027, in 45 days')
+  assert.equal(ending('2027-09', '2027-09-30T08:00:00Z'), '30 September 2027, today')
+  assert.equal(ending('2027-09', '2027-10-01T08:00:00Z'), '30 September 2027, over')
+  assert.equal(ending('2028-08', '2027-09-14T08:00:00Z'), 'August 2028')
+})
+
+test('What Pave does not know breaks no page', () => {
+  const asOf = '2027-09-14T08:00:00Z'
+  for (const at of [undefined, '']) assert.deepEqual([moment(at, asOf), day(at, asOf), date(at), clock(at)], ['not known', 'not known', 'not known', 'not known'])
+  assert.deepEqual([since('', asOf), count(undefined), pounds(undefined), askedBy({ asked: '' })], ['not known', 'not known', 'not known', ''])
+})
+
+test('What something waits for, and what is a sentence already', () => {
+  assert.equal(waits('the database'), 'Waits for the database')
+  assert.equal(waits('v1.1.0 gets 10 of 100 calls'), 'v1.1.0 gets 10 of 100 calls')
+  assert.deepEqual([sentence('Runs in staging'), sentence('Runs in staging.')], ['Runs in staging.', 'Runs in staging.'])
+})
+
+test('Names', () => {
+  assert.equal(plain('partner/card-processor'), 'card processor')
+  assert.equal(title('checkout'), 'Checkout')
+  assert.equal(person('leila-haddad'), 'Leila Haddad')
+  assert.equal(list(['a', 'b', 'c']), 'a, b and c')
+  assert.equal(list(['a', 'b'], 'or'), 'a or b')
+})

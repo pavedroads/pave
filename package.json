@@ -8,10 +8,10 @@
     "node": ">=26"
   },
   "scripts": {
-    "test": "node --test \"{api,cells,command,releases,tables,test}/**/*.test.ts\"",
+    "test": "node --test \"{api,cells,command,releases,tables,test}/**/*.test.ts\" portal/test/build.test.ts portal/test/stand-in.test.ts portal/test/words.test.ts",
     "types": "tsc --noEmit",
     "check": "npm run types && npm test",
-    "build": "node build.ts"
+    "build": "node build.ts && node portal/build.ts"
   },
   "dependencies": {
     "@pavedroads/specs": "github:pavedroads/specs#192f00ed08c7cc38a86ffc13a42a1c165bad554b",

@@ -1,0 +1,130 @@
+// Figures and times in the words of the pages. No imports, so that Node can test this file as it is.
+
+const london = 'Europe/London'
+/** Pave does not know everything on the first day. A figure or a time that is missing must never break a page. */
+const unknown = 'not known'
+export const isTime = (at?: string): at is string => !Number.isNaN(Date.parse(at ?? ''))
+const part = (at: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: london, ...options }).format(new Date(at))
+const dayNumber = (at: string) => {
+  const [day, month, year] = part(at, { day: '2-digit', month: '2-digit', year: 'numeric' }).split('/').map(Number)
+  return Date.UTC(year, month - 1, day) / 86_400_000
+}
+
+export const count = (n?: number) => (n === undefined ? unknown : new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }).format(n))
+
+/** £38, £1,500, and £6.40 when the pence matter. */
+export const pounds = (n?: number) =>
+  n === undefined ? unknown : `£${new Intl.NumberFormat('en-GB', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n)}`
+
+/** Never rounds up to a promise that was not kept: 99.996 is 99.99, not 100. */
+export const percent = (n: number) => `${Math.floor(n * 100 + 1e-6) / 100}%`
+
+/** 310 ms, 2.5 s, 5 minutes, 1 hour 20 minutes. */
+export function duration(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`
+  if (ms < 60_000) return `${Math.round(ms / 100) / 10} s`
+  const minutes = Math.round(ms / 60_000)
+  if (minutes < 60) return some(minutes, 'minute')
+  const rest = minutes % 60
+  return rest ? `${some(Math.floor(minutes / 60), 'hour')} ${some(rest, 'minute')}` : some(minutes / 60, 'hour')
+}
+
+export const some = (n: number, thing: string) => `${count(n)} ${thing}${n === 1 ? '' : 's'}`
+
+export const clock = (at?: string) => (isTime(at) ? part(at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : unknown)
+
+/** 4 March 2027 */
+export const date = (at?: string) => (isTime(at) ? part(at, { day: 'numeric', month: 'long', year: 'numeric' }) : unknown)
+
+/** "today", "yesterday" or the date, seen from the day on which Pave answered. */
+export function day(at: string | undefined, asOf: string): string {
+  if (!isTime(at)) return unknown
+  const days = dayNumber(asOf) - dayNumber(at)
+  return days === 0 ? 'today' : days === 1 ? 'yesterday' : date(at)
+}
+
+/** "06:00 today", "03:12 yesterday", "16:30 on 6 September 2027". */
+export function moment(at: string | undefined, asOf: string): string {
+  if (!isTime(at)) return unknown
+  const when = day(at, asOf)
+  return `${clock(at)} ${when === 'today' || when === 'yesterday' ? when : `on ${when}`}`
+}
+
+/** The time alone when it was today, else with its day. */
+export const shortMoment = (at: string, asOf: string) => (day(at, asOf) === 'today' ? clock(at) : moment(at, asOf))
+
+/** A month counts to its last day: "30 September 2027, in 16 days", and far away only "August 2028". */
+export function ending(month: string, asOf: string): string {
+  const [year, number] = month.split('-').map(Number)
+  const last = new Date(Date.UTC(year, number, 0, 12)).toISOString()
+  const days = dayNumber(last) - dayNumber(asOf)
+  if (days > 90) return part(last, { month: 'long', year: 'numeric' })
+  return `${date(last)}, ${days < 0 ? 'over' : days === 0 ? 'today' : `in ${some(days, 'day')}`}`
+}
+
+/** "8 minutes", for something that is still going on. */
+export const since = (at: string, asOf: string) => (isTime(at) ? duration(Math.max(60_000, Date.parse(asOf) - Date.parse(at))) : unknown)
+
+/** checkout is Checkout. */
+export const title = (name: string) => name.charAt(0).toUpperCase() + name.slice(1).replace(/-/g, ' ')
+
+/** leila-haddad is Leila Haddad. */
+export const person = (account: string) => account.split('-').map(large).join(' ')
+
+/** Some lines in a record are written by a program of ours, and not by a person. */
+export const program = (who: string) =>
+  who.startsWith('letterbox-') ? `The letterbox of ${who.slice(10)}` : ({ 'org-admin': 'The program of org', porthos: 'Porthos', pave: 'Pave' } as Record<string, string>)[who]
+
+/** "partner/card-processor" is "card processor". */
+export const plain = (name: string) => (name.startsWith('partner/') ? name.slice(8).replace(/-/g, ' ') : name)
+
+/** "a", "a and b", "a, b and c". */
+export const list = (names: string[], word = 'and') =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${word} ${names[names.length - 1]}`
+
+export const large = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** Ends with one full stop, whether Pave sent one or not. */
+export const sentence = (text: string) => (/[.?!]$/.test(text) ? text : `${text}.`)
+
+/** "Waits for the database". What begins with a version is a sentence already: "v1.1.0 gets 10 of 100 calls". */
+export const waits = (what: string) => (/^v\d/.test(what) ? what : `Waits for ${what}`)
+
+/** What one goal is about, how far it is, and what is left. `part` is how much of the limit is used, from 0 to 1. */
+export function goal(g: { what: string; goal: number; is?: number; allowed?: number; used?: number }) {
+  const inTime = g.what !== 'answered'
+  const says = {
+    answered: 'Answers without an error',
+    slowest: 'Slowest 1 in 100',
+    oldest: 'Oldest message waits',
+    finished: 'Finished after',
+  }[g.what] ?? g.what
+  const figure = (n: number) => (inTime ? duration(n) : percent(n))
+  if (g.is === undefined) return { says, goal: `goal ${figure(g.goal)}`, kept: true }
+  const kept = inTime ? g.is <= g.goal : g.is >= g.goal
+  const used = g.used ?? 0
+  const allowed = g.allowed ?? 0
+  return {
+    says,
+    is: figure(g.is),
+    goal: `goal ${figure(g.goal)}`,
+    kept,
+    part: inTime ? g.is / g.goal : allowed ? used / allowed : kept ? 0 : 1,
+    left: inTime
+      ? kept ? `${duration(g.goal - g.is)} to spare` : `${duration(g.is - g.goal)} too slow`
+      : allowed ? `${count(used)} of ${count(allowed)} allowed failures used` : '',
+  }
+}
+
+/** "taken back at 03:12 by Chloe Dubois, INC-209, R-1093" */
+export const takenBack = (back: { at: string; by: string; incident?: string; record: string }, asOf: string) =>
+  `taken back at ${shortMoment(back.at, asOf)} by ${back.by}, ${[back.incident, back.record].filter(Boolean).join(', ')}`
+
+/** "41 calls a minute at 14:05. No newer figures. Platform knows: INC-214" */
+export const noNewer = (at: string, asOf: string, silent: { turn: string; incident?: string }) =>
+  `at ${shortMoment(at, asOf)}. No newer figures. ${silent.turn} knows${silent.incident ? `: ${silent.incident}` : '.'}`
+
+/** "asked by Owen Price, approved by Sofia Marques", with "no second person" or "rehearsal" where it is so. */
+export const askedBy = (yes: { asked: string; agreed?: string; note?: string }) =>
+  [yes.asked && `asked by ${yes.asked}`, yes.agreed && `approved by ${yes.agreed}`, yes.note].filter(Boolean).join(', ')
