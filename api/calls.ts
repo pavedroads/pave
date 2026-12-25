@@ -10,7 +10,7 @@ import { hurry } from './hurry.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
 import { versions } from './image.ts'
 import { isPractice } from './pave.ts'
-import { carry } from './papers.ts'
+import { carry, went } from './papers.ts'
 import type { Pave } from './pave.ts'
 import { OtherAsk, sorted, type NewAsk, type Plan } from './records.ts'
 import { candidate, planOf } from './release.ts'
@@ -103,7 +103,7 @@ const orderCall = (what: 'pause' | 'resume' | 'start' | 'stop') => async (call: 
     const waits = somebodyElse(org, team, who.name), input = { do: 'run', environment, part, waits, kind: 'run' }
     return begin(call, { ask: 'start', app, team, reason, what: { part, environment }, steps: steps(...(extra ? ['yes'] : []), 'order', 'heard')(input), usually: '3 minutes', yes: extra, would: [`one run of ${thing} in ${environment}`, ...(extra ? [`needs ${waits}`] : [])] })
   }
-  if (!stops) await mayStart(pave, app, cell, part, who.security)
+  if (!stops) await mayStart(pave, app, environment, cell, part, who.security)
   const already = stand.state?.paused.includes(part ?? '*')
   if (stops && already) throw new No(409, `${thing} is stopped already`, '/no/already-under-way/')
   if (!stops && !stand.state?.paused.length && !stand.wish.paused.length) throw new No(409, `${thing} is not stopped`, '/no/already-under-way/')
@@ -130,15 +130,19 @@ async function promote(call: Call): Promise<Answer> {
   const { pave, org, who } = call, app = String(call.body.app ?? ''), team = teamOf(org, app)
   mine(call, team, app)
   if (isTool(app)) return begin(call, { reason: why(call.body), ...await newVersion(pave, org, app, who.name) })
-  const [open] = await pave.records.sql<{ record: string; person: string }[]>`select record, person from records where ask = 'release' and app = ${app} and state = 'open'`
+  const [open] = await pave.records.sql<{ record: string; person: string }[]>`select record, person from records where ask = 'release' and app = ${app} and state = 'open'`, state = (await pave.maps.read(app, 'production'))?.state
+  let never: string | undefined
   if (open) {
     const [newest] = await versions(pave, app), had = await pave.records.known({ record: open.record })
     if (had?.answer?.more?.version === newest?.version && !call.plan) return answered(pave, open.record, had!.answer!, true)
-    throw new No(409, `${open.record} is on its way already. The next release waits for it`, '/no/already-under-way/', { owner: called(open.person) })
+    // A first version that never came up had no customer. The next one takes its place.
+    if (state?.step !== 'closed' || !state.ill || !newest || had?.answer?.more?.version === newest.version) throw new No(409, `${open.record} is on its way already. The next release waits for it`, '/no/already-under-way/', { owner: called(open.person) })
+    never = had?.answer?.more?.version
   }
   const one = await candidate(pave, org, app), waits = isPractice(app) ? 'the check of pave-approval' : whoSaysYes(org, team, who.name), plan = planOf(org, app, team, who.name, one)
+  if (never && !call.plan) await pave.records.end(open!.record, 'taken-back', who.name, { text: `${never} never came up in production, and no customer had it. ${one.version} takes its place` })
   return begin(call, {
-    ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: one.live ? '53 minutes after the yes' : '15 minutes after the yes', would: plan,
+    ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: one.live && state?.step !== 'closed' ? '53 minutes after the yes' : '15 minutes after the yes', would: plan,
     steps: steps('look-once-more', 'freeze', 'production', 'publish', 'calls', 'latest', 'tell')({ again: one.again, image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
     more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : [])], asked: approversOf(org, team).filter(name => name !== who.name).map(firstName) },
   })
@@ -254,7 +258,7 @@ async function approvalAnswers({ pave, body }: Call): Promise<Answer> {
   void pave.steps.go(row.record, true)
   return { body: { record: row.record, state: row.state } }
 }
-/** A signed paper for the sign-in. Pave carries it and can't read more into it than what stands there. */
+/** A signed paper for the sign-in. Pave carries it and can't read more into it than what stands there. The same paper once more is no second order: whoever sends it hears how it went. */
 async function orders(call: Call): Promise<Answer> {
   const { pave, body } = call
   if (typeof body.paper !== 'string' || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(body.paper)) throw wrong('A paper is one signed line')
@@ -262,8 +266,11 @@ async function orders(call: Call): Promise<Answer> {
   if (ours) return ours
   const id = createHash('sha256').update(body.paper).digest('hex').slice(0, 32)
   await pave.records.sql`insert into seen (source, mark, at) values (${`paper:${id}`}, ${body.paper}, ${new Date(Date.now())}) on conflict (source) do nothing`
-  await carry(pave).catch(() => {})                                                              // the loop tries again
-  return { status: 202, body: { paper: id } }
+  // Most are done within a second, by us or by the loop. When the sign-in is away or slow, nobody waits here for it: the loop goes on.
+  let away = false, how = await went(pave, id)
+  void carry(pave).catch(() => { away = true })
+  for (const end = Date.now() + 3_000; how.state === 'waits' && !away && Date.now() < end; how = await went(pave, id)) await new Promise(done => setTimeout(done, 100))
+  return { status: 202, body: { paper: id, ...how } }
 }
 
 async function yes(call: Call): Promise<Answer> {

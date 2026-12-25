@@ -54,7 +54,9 @@ function did(state: State, facts: Facts): Pick<State, 'was' | 'wasSlow'> {
 }
 
 /** Somebody goes back after a release had ended. Then the version in the second line is the good one, and it keeps every call. */
-const returns = (state: State) => !!state.next && state.healthy[0]?.id === state.next.id
+export const returns = (state: State): boolean => !!state.next && state.healthy[0]?.id === state.next.id
+/** A release is on its way, and one person can end it: every call goes back to the old version. Pave asks this too, before it takes the wish down. */
+export const canEnd = (state: State): boolean => !!state.next && !returns(state) && [...UNDER_WAY, 'settling', 'moving'].includes(state.step)
 
 /** One look at a release in production, every few seconds. When nothing is to be done, the state comes back as it was. */
 export function production(state: State, wish: Release, facts: Facts): Turn {
@@ -171,10 +173,10 @@ function resting(state: State, facts: Facts): State {
   return !facts.engine || facts.mainReady === (state.ill === '') ? state : { ...state, ill: facts.mainReady ? '' : facts.now.toISOString() }
 }
 
-/** Every call goes to the old version at once, and this release does not start again by itself. */
+/** Every call goes to the old version at once, and this release does not start again by itself. From there nobody goes back further: the tables are those of the new version already, and only the version right before it has to work with them. */
 function back(state: State, facts: Facts, why: string): Turn {
   const next = state.next!
-  return go(state, facts, 'back', { share: 0, mainHasNext: false, workers: 'old', refused: [...state.refused, next.id].slice(-20), held: true },
+  return go(state, facts, 'back', { share: 0, mainHasNext: false, workers: 'old', refused: [...state.refused, next.id].slice(-20), held: true, healthy: [state.main!] },
     `every call goes back to ${state.main!.version}, because ${why} (${next.version})`)
 }
 
@@ -247,7 +249,7 @@ export function ask(state: State, what: Ask, facts: Facts): Turn {
   if (what.do === 'go-on') return done({ goOn: true }, 'the release goes on with few calls')
   if (what.do === 'retire') return done({ step: 'retired', paused: ['*'], open: false }, 'the app is closed and stopped, and its data is kept')
   // Also while the first line takes the new version over: the old one is still there, or comes back within a minute.
-  if (state.next && !returns(state) && [...UNDER_WAY, 'settling', 'moving'].includes(state.step)) {
+  if (canEnd(state)) {
     const turn = back(state, facts, 'a person asked for it')
     return { ...turn, state: { ...turn.state, asked: what.id } }
   }

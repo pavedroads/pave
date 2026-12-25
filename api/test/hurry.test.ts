@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import { parse } from 'yaml'
 import { appFile } from './company.ts'
 import { AGENTS } from './our-agents.ts'
 import { world } from './world.ts'
@@ -51,6 +52,35 @@ test('Security puts somebody out: their lines, their number, and the people they
   assert.equal(await ended(body.record), 'done')
   assert.doesNotMatch(w.github.file('org', 'teams/checkout.yaml')! + w.github.file('org', 'accounts.yaml')!, /somebody-real/)
   assert.match(w.github.file('org', 'teams/checkout.yaml')!, /owen-price: engineer/)
+})
+
+test('Two people let somebody in again: every line that went comes back as it stood, into the files of now, and one of Security reads it', async t => {
+  const { w, program, order, ended } = await scene(t), file = (path: string) => parse(w.github.file('org', path)!), teams = () => [file('teams/checkout.yaml').members, file('accounts.yaml')]
+  w.github.commit('org', { 'accounts.yaml': `${w.github.file('org', 'accounts.yaml')}Somebody-Real: {number: 4242, person: somebody-real}\n`, 'teams/checkout.yaml': w.github.file('org', 'teams/checkout.yaml')!.replace('owen-price: engineer', 'Somebody-Real: {role: engineer, away: 2099-01-01}, owen-price: {role: engineer, playedBy: Somebody-Real}, ben-other: {role: engineer, playedBy: somebody-real}') })
+  const before = teams(), said = { about: 'somebody-real', by: 'amara-nwosu', reason: 'The laptop was stolen', n: 20 }, out = await order({ ...said, order: 'out' })
+  assert.equal(await ended(out.body.record), 'done')
+  assert.doesNotMatch(JSON.stringify(teams()), /somebody-real/i)
+  // While they are out, others go on: somebody new comes in, and somebody else plays Ben.
+  w.github.commit('org', { 'accounts.yaml': `${w.github.file('org', 'accounts.yaml')}somebody-new: 4343\n`, 'teams/checkout.yaml': w.github.file('org', 'teams/checkout.yaml')!.replace('ben-other: engineer', 'ben-other: {role: engineer, playedBy: somebody-new}') })
+  const back = await order({ ...said, order: 'out again', record: out.body.record, people: ['amara-nwosu', 'daniel-okafor'] }), again = await order({ ...said, order: 'out again', record: out.body.record, people: ['amara-nwosu', 'daniel-okafor'] })
+  assert.deepEqual([back.status, again.body.record], [202, back.body.record])
+  await w.until('Pave asks for the lines', () => w.github.repo('org').pulls.at(-1)?.title === 'Somebody Real comes back')
+  assert.match(w.github.repo('org').pulls.at(-1)!.body, /^Decided on the approval page, by two people\. Who and why stands in the run record\. Each line is as it stood before\./)
+  assert.doesNotMatch(w.github.repo('org').pulls.at(-1)!.body, /amara|laptop/i)
+  assert.equal((await program.pave.records.row(back.body.record))!.state, 'open', 'it waits for its yes')
+  assert.equal(await ended(back.body.record), 'done')
+  const [members, accounts] = teams()
+  assert.deepEqual(accounts, { ...before[1], 'somebody-new': 4343 })
+  assert.deepEqual(members, { ...before[0], 'ben-other': { role: 'engineer', playedBy: 'somebody-new' } })
+})
+
+test('Let in again before their line went: the change that takes it out is closed, and nothing else happens', async t => {
+  const { w, program, order, ended } = await scene(t), before = w.github.file('org', 'teams/checkout.yaml'), said = { about: 'owen-price', by: 'amara-nwosu', reason: 'It was another Owen', n: 21 }, out = await order({ ...said, order: 'out' })
+  await w.until('the request', () => w.github.repo('org').pulls.length === 1)
+  const back = await order({ ...said, order: 'out again', record: out.body.record, people: ['amara-nwosu', 'daniel-okafor'] })
+  assert.deepEqual([await ended(out.body.record, () => {}), await ended(back.body.record, () => {})], ['taken-back', 'done'])
+  assert.deepEqual([w.github.repo('org').pulls.map(pull => pull.state), w.github.file('org', 'teams/checkout.yaml')], [['closed'], before])
+  assert.match((await program.pave.records.entries(back.body.record)).map(entry => entry.data.says).join(), /the line of Owen Price never left org, so nothing has to come back/)
 })
 
 test('A rehearsal gets its run record, and changes no line of ours', async t => {

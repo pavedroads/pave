@@ -76,7 +76,7 @@ export const askPorthos = (pave: Pave, job: Job) => pave.github.with('porthos', 
 export function imageSteps(pave: Pave): Record<string, Handler> {
   /** Another image of this app came after this one. Pave never puts an older one over a newer one. */
   const older = async (job: Job): Promise<void> => {
-    const [newer] = await pave.records.sql<{ record: string }[]>`select record from records where ask = 'image' and app = ${job.row.app} and asked_at > ${job.row.asked_at} and record <> ${job.record} order by asked_at limit 1`
+    const [newer] = await pave.records.sql<{ record: string }[]>`select r.record from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'image' and r.app = ${job.row.app} and (e.data->>'run')::bigint > ${(await pave.records.entries(job.record))[0]!.data.run} order by (e.data->>'run')::bigint desc limit 1`
     if (!newer) return
     await close(pave.github, job.record, 'deployments', `a newer build came, and ${newer.record} goes on`)
     throw new End('taken-back', `A newer build came: ${newer.record}`, { newer: newer.record })

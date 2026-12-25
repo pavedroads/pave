@@ -2,13 +2,13 @@
 import { parse } from 'yaml'
 import { former } from '../cells/cells.ts'
 import type { Cell } from '../cells/cells.ts'
-import type { Ask } from '../releases/releases.ts'
+import { canEnd, returns, type Ask } from '../releases/releases.ts'
 import { bring } from './changes.ts'
 import { cellText } from './cell.ts'
 import { dueBetween } from './clock.ts'
 import { late, versions } from './image.ts'
 import type { Stand } from './maps.ts'
-import { limit, notThere, notYou, wrong } from './no.ts'
+import { limit, No, notThere, notYou, wrong } from './no.ts'
 import { cellPath, type Pave } from './pave.ts'
 import { goBack, wentBack } from './release.ts'
 import { called } from './rights.ts'
@@ -25,9 +25,17 @@ export async function target(pave: Pave, app: string, environment: string, part?
   return { stand, cell }
 }
 
+/** The record of the way back that this app took last, when nothing newer has come out since. */
+async function wentLast(pave: Pave, app: string): Promise<string | undefined> {
+  const [last] = await pave.records.sql<{ record: string; ask: string; state: string }[]>`select record, ask, state from records where app = ${app} and ((ask = 'rollback' and state in ('open', 'done')) or (ask = 'release' and state in ('open', 'done', 'gone-back'))) order by asked_at desc limit 1`
+  return last && !(last.ask === 'release' && last.state === 'done') ? last.record : undefined
+}
 /** Which version going back leads to. */
 export async function whereBack(pave: Pave, app: string, stand: Stand, wanted?: string): Promise<{ from: string; to: { version: string; image: string; record: string } }> {
-  const { state } = stand, under = state?.next && ['starting', 'ten', 'fifty', 'all', 'silent'].includes(state.step), to = under ? state!.main : state && former(state), from = under ? state!.next!.version : state?.main?.version
+  const { state } = stand, ends = !!state && canEnd(state), to = ends ? state!.main : state && former(state), from = ends ? state!.next!.version : state?.main?.version
+  // Whoever is called and types the way back may be the second one, or Pave went back by itself. They read what is true, and nobody is told to stop an app that is just being saved.
+  const back = state && !ends && (state.step === 'back' ? state.main : returns(state) ? state.next : !to ? state.main : undefined), did = back && await wentLast(pave, app)
+  if (back && (did || state!.step !== 'latest')) throw new No(409, `${app} ${state!.step === 'latest' ? 'is back at' : 'goes back to'} ${back.version} already${did ? `: ${did}` : ''}. Is ${back.version} ill too? There is no older version to go to, so stop the app then`, '/no/already-under-way/', { ...(did ? { record: did } : {}), fix: `pave app pause ${app}` })
   if (!to || !from) throw limit(`${app} has no earlier healthy version to go back to`, '/no/too-old-to-go-back-to/', { fix: `pave app pause ${app}` })
   if (wanted && wanted !== to.version) throw limit(`Only the last two healthy versions can come back at once. That is ${to.version}`, '/no/too-old-to-go-back-to/', { fix: `pave release rollback ${app}` })
   const known = await pave.guardrails().catch(error => { if (error.status === 503) return undefined; throw error })
@@ -43,8 +51,16 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
     if (stand?.state?.asked !== id && stand?.ask?.id !== id && there <= Number(job.record.slice(2))) await pave.maps.order(app, environment, { id, do: what, by: job.row.person, ...(part ? { part } : {}) })
     job.say('pave', 'ordered', { do: what, environment, ...(part ? { part } : {}) })
   }
-  /** The order, at once. */
-  const order: Handler = async job => { await give(job, job.input.do); return { done: { id: orderId(job) } } }
+  /** At once. The ConfigMap holds one order, and the release controller looks every five seconds. So an order waits until the one before it was read: over it, and nobody would do that one. */
+  const order: Handler = async job => {
+    const { environment } = job.input, app = job.row.app!, { looks = 0 } = job.kept ?? {}, stand = await pave.maps.read(app, environment), there = stand?.ask?.id
+    const [before] = await pave.records.sql`
+      select 1 from records r join lateral (select name, input from steps where record = r.record and state in ('waiting', 'running') order by n limit 1) s on true
+      where r.app = ${app} and r.state = 'open' and s.name = 'order' and s.input->>'environment' = ${environment} and (r.asked_at, r.record) < (${job.row.asked_at}, ${job.record})`
+    if (looks < 20 && (before || (there && there !== orderId(job) && there !== stand.state?.asked))) return { wait: 1, for: 'the release controller, which does another order first', keep: { looks: looks + 1 } }
+    await give(job, job.input.do)
+    return { done: { id: orderId(job) } }
+  }
 
   /** The line `paused: R-1101` in the cell file: it keeps a new version from starting what somebody stopped. */
   const line: Handler = async job => {
@@ -109,11 +125,13 @@ export async function missed(pave: Pave, app: string, environment: string, part:
   return due !== undefined && dueBetween(schedule!, again, now) === undefined
 }
 
-/** What Security stopped, only Security starts again. */
-export async function mayStart(pave: Pave, app: string, cell: Cell | undefined, part: string | undefined, security: boolean): Promise<void> {
+/** What Security stopped, only Security starts again. The line in Git comes a minute later, or as late as GitHub answers, so our own records count from the first second. */
+export async function mayStart(pave: Pave, app: string, environment: string, cell: Cell | undefined, part: string | undefined, security: boolean): Promise<void> {
   const lines = [cell?.paused, ...(part ? [cell?.components[part]?.paused] : Object.values(cell?.components ?? {}).map(one => one.paused))].filter((line): line is string => !!line)
-  for (const record of new Set(lines)) {
-    const [first] = await pave.records.entries(record)
-    if (first?.data.security && !security) throw notYou(`Security stopped ${part ? `${app}/${part}` : app}, and only Security starts it again`, { ask: 'security' })
-  }
+  const theirs = await Promise.all([...new Set(lines)].map(async record => !!(await pave.records.entries(record))[0]?.data.security)), stops = new Map<string, boolean>()
+  const rows = await pave.records.sql<{ ask: string; data: { part?: string; environment?: string; security?: boolean } }[]>`
+    select r.ask, e.data from records r join entries e on e.record = r.record and e.n = 1 where r.app = ${app} and r.ask in ('pause', 'resume') and r.state in ('open', 'done', 'failed') and e.data->>'environment' = ${environment} order by r.asked_at, r.record`
+  for (const { ask, data } of rows) if (ask === 'pause') stops.set(data.part ?? '*', !!data.security); else if (data.part) stops.delete(data.part); else stops.clear()
+  const now = [...stops].filter(([name]) => !part || name === '*' || name === part).map(([, security]) => security)
+  if (!security && [...theirs, ...now].some(Boolean)) throw notYou(`Security stopped ${part ? `${app}/${part}` : app}, and only Security starts it again`, { ask: 'security' })
 }
