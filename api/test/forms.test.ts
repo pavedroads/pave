@@ -58,6 +58,9 @@ test('A bigger right waits for Security alone, and nobody else reads that it wai
   const said = await w.call(program, 'leila-haddad', 'POST', '/v1/teams/checkout/people', { person: 'owen-price', role: 'approver' })
   assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Security'], JSON.stringify(said.body))
   assert.deepEqual([await waits('sofia-marques'), await waits('amara-nwosu')], [[], ['R-1001']])
+  const partner = await w.call(program, 'leila-haddad', 'POST', '/v1/partners', { partner: 'card-processor', app: 'payments', reason: 'Give the money back', sends: ['amount'] })
+  assert.deepEqual([partner.status, partner.body.waitsFor], [202, 'a yes from Security'], JSON.stringify(partner.body))
+  assert.deepEqual([await waits('sofia-marques'), await waits('amara-nwosu')], [[], ['R-1001', partner.body.record]], 'an approver of the team can say nothing to a partner, so nothing sends one there')
 })
 
 test('A new team, somebody who joins, is away, changes the role, and leaves', async t => {
