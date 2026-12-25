@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import { appFile } from './company.ts'
+import { world } from './world.ts'
+
+const paper = (said: object): string => `a.${Buffer.from(JSON.stringify({ aud: 'pave', at: '2026-12-25T04:00:00.000Z', ...said })).toString('base64url')}.c`
+async function scene(t: TestContext) {
+  const w = await world(t)
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
+  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('clusters', {})
+  const program = await w.start(), order = (said: object) => w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper: paper(said) })
+  const ended = (record: string, turn: () => void = () => w.approve()) => w.until(`${record} ends`, async () => { const { state } = (await program.pave.records.row(record))!; return state !== 'open' && state }, turn)
+  return { w, program, order, ended }
+}
+
+test('One person from Security blocks an image, and two take the block away: one line in guardrails, there and gone', async t => {
+  const { w, program, order, ended } = await scene(t), about = `sha256:${'b'.repeat(64)}`, said = { order: 'block', about, by: 'amara-nwosu', reason: 'It sends card numbers away', n: 1, app: 'refunds' }
+  const one = await order(said), again = await order(said)
+  assert.deepEqual([one.status, again.body.record], [202, one.body.record], 'the same order twice is one record')
+  assert.equal(await ended(one.body.record), 'done')
+  assert.match(w.github.file('guardrails', 'blocked.yaml')!, new RegExp(`- ${about} # ${one.body.record}`))
+  const pull = w.github.repo('guardrails').pulls.at(-1)!
+  assert.doesNotMatch(`${pull.title} ${pull.body}`, /amara|card numbers/i, 'the public text names nobody and gives no reason')
+  const row = (await program.pave.records.row(one.body.record))!
+  assert.deepEqual([row.ask, row.person, row.reason, row.app], ['block', 'amara-nwosu', 'It sends card numbers away', 'refunds'])
+  const back = await order({ ...said, order: 'block again' })
+  assert.notEqual(back.body.record, one.body.record)
+  assert.equal(await ended(back.body.record), 'done')
+  assert.doesNotMatch(w.github.file('guardrails', 'blocked.yaml')!, /bbbb/)
+})
+
+test('Security puts somebody out: their lines, their number, and the people they play leave org with one request', async t => {
+  const { w, order, ended } = await scene(t), team = w.github.file('org', 'teams/checkout.yaml')!
+  w.github.commit('org', { 'accounts.yaml': `${w.github.file('org', 'accounts.yaml') ?? ''}somebody-real: 4242\n`, 'teams/checkout.yaml': team.replace('owen-price: engineer', 'somebody-real: engineer, owen-price: {role: engineer, playedBy: somebody-real}') })
+  assert.match(w.github.file('org', 'teams/checkout.yaml')!, /playedBy: somebody-real/)
+  const { body } = await order({ order: 'out', about: 'somebody-real', by: 'amara-nwosu', reason: 'The laptop was stolen', n: 2 })
+  assert.equal(await ended(body.record), 'done')
+  assert.doesNotMatch(w.github.file('org', 'teams/checkout.yaml')! + w.github.file('org', 'accounts.yaml')!, /somebody-real/)
+  assert.match(w.github.file('org', 'teams/checkout.yaml')!, /owen-price: engineer/)
+})
+
+test('A rehearsal gets its run record, and changes no line of ours', async t => {
+  const { w, order, ended } = await scene(t), before = [w.github.file('guardrails', 'blocked.yaml'), w.github.file('org', 'teams/checkout.yaml')]
+  for (const said of [{ order: 'block', about: `sha256:${'c'.repeat(64)}`, n: 3 }, { order: 'out', about: 'owen-price', n: 4 }, { order: 'out again', about: 'owen-price', n: 4 }, { order: 'agent', about: 'upkeep', n: 5 }, { order: 'not-me', about: 'leila-haddad', n: 6 }]) {
+    const { status, body } = await order({ ...said, by: 'amara-nwosu', reason: 'A rehearsal', rehearsal: true })
+    assert.deepEqual([status, await ended(body.record, () => {})], [202, 'done'], JSON.stringify(body))
+  }
+  assert.deepEqual([w.github.file('guardrails', 'blocked.yaml'), w.github.file('org', 'teams/checkout.yaml')], before)
+  assert.equal(w.github.repo('guardrails').pulls.length + w.github.repo('org').pulls.length, 0)
+})
+
+test('"That was not me" from the approval page does what the command does, and calls Security once', async t => {
+  const { w, program, order } = await scene(t), image = w.build('refunds')
+  await w.until('it is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(); w.deploy(); w.porthos() })
+  w.kube.healthy('refunds', 'staging', 31)
+  const asked = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' }), { record } = asked.body
+  assert.equal(asked.status, 202, JSON.stringify(asked.body))
+  await w.until('the request', () => /to production/.test(w.github.repo('deployments').pulls.at(-1)!.title))
+  const said = await order({ order: 'not-me', about: 'leila-haddad', by: 'leila-haddad', record, n: 7 })
+  assert.deepEqual([said.status, said.body.record], [202, record], JSON.stringify(said.body))
+  await w.until('the image is blocked', () => w.github.file('guardrails', 'blocked.yaml')!.includes(image.image), () => w.approve())
+  await w.until('it is refused', async () => (await program.pave.records.row(record))!.state === 'refused')
+  assert.equal(w.github.repo('clusters').issues.length, 0, 'pave-approval has called Security already')
+})
+
+test('An order that nobody knows, or without a name, is refused, and only pave-approval gives one', async t => {
+  const { w, program, order } = await scene(t)
+  assert.deepEqual([(await order({ order: 'everything', about: 'x', by: 'amara-nwosu', n: 8 })).status, (await order({ order: 'block', about: 'latest', by: 'amara-nwosu', n: 9 })).status, (await order({ order: 'out', by: 'amara-nwosu', n: 10 })).status], [400, 400, 400])
+  assert.equal((await w.call(program, 'amara-nwosu', 'POST', '/v1/approval/orders', { paper: paper({ order: 'out', about: 'owen-price', by: 'amara-nwosu', n: 11 }) })).status, 403)
+})
