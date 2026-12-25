@@ -37,6 +37,13 @@ test('A terminal that marks nothing: a key of many lines is refused whole, and n
   for (const line of pem.split('\n').slice(1)) assert.ok(!screen.includes(line), 'the rest came out behind the command')
 })
 
+test('The same on a slow line, where the second line of the key comes late', { skip: !terminal && 'needs a terminal from `script`', timeout: 20_000 }, async t => {
+  const { atTerminal, sent } = await letterbox(t), [first, ...rest] = pasted(`${pem}\n`)
+  const { exit, screen } = await atTerminal('secret set refunds/BANK_KEY --env staging', [[asks, `${first!.split('\r')[0]}\r`, ...Array(60).fill(''), first!.slice(first!.indexOf('\r') + 1), ...rest]], { behind: 'timeout --foreground 1 cat' })
+  assert.deepEqual([exit, sent()], [3, []], screen)
+  for (const line of pem.split('\n').slice(1)) assert.ok(!screen.includes(line), 'the rest came out behind the command')
+})
+
 test('An arrow key is no part of the value, and what was typed wrong can be taken back', { skip: !terminal && 'needs a terminal from `script`', timeout: 20_000 }, async t => {
   const { atTerminal, sent } = await letterbox(t)
   const { screen } = await atTerminal('secret set refunds/BANK_KEY --env staging', [[asks, 'wrong\x15', 'abcdeg\x7ff\x1b[D', '\r']])
@@ -59,6 +66,9 @@ test('Wherever the terminal cuts what it sends, the value stays the same', () =>
     unseen.take(all.slice(0, cut)); unseen.take(all.slice(cut))
     assert.deepEqual([unseen.value, unseen.behind], ['ax\ny\tzb', ''], `cut after ${cut}`)
   }
+  // A slow line sends the second line of a key late. Whoever takes the first one for all of it lets the rest fall into the shell.
+  const goesOn = (typed: string) => { const one = new Unseen(); one.take(typed); return one.goesOn }
+  assert.deepEqual([`${pem.split('\n')[0]}\r`, '{\r', 'abc\rdef', 'abcdef\r', '{"a":1}\r'].map(goesOn), [true, true, true, false, false])
   const alone = new Unseen()
   for (const key of ['\x1b', 'a', 'b', '\r']) alone.take(key)
   assert.equal(alone.value, 'ab', 'the key Esc takes no letter with it')

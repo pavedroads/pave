@@ -91,6 +91,8 @@ export class Unseen {
     else if (key >= ' ' || key === '\t') this.letters.push(key)
   }
   get value(): string { return this.letters.join('').replace(/\r\n?/g, '\n').replace(/\n+$/, '') }
+  /** Enter was pressed, and more has come, or more has to come: the first line of a key or of a list is never all of it. */
+  get goesOn(): boolean { return !!this.behind || /^(-----BEGIN |[{[]\s*$)/.test(this.value) }
 }
 
 /** A value that nobody may see: unseen from the keyboard, or from standard input for a script. `file` says how to give one with several lines. */
@@ -112,9 +114,9 @@ export async function hidden(question: string, file: string): Promise<string> {
       stdin.on('data', (piece: string) => {
         try { unseen.take(piece) } catch (error) { return failed(error) }
         if (unseen.behind === undefined) return
-        // An old terminal marks nothing, and sends the next line right behind. All of it ends here, not in the shell. On a busy computer the rest is slow, so this waits a second for it.
+        // An old terminal marks nothing, and sends the next line right behind. All of it ends here, not in the shell. On a busy computer or a slow line the rest comes late, so this waits a second for it.
         clearTimeout(quiet)
-        quiet = setTimeout(() => unseen.behind ? failed(yours('This value has several lines, and only the first one fits here. Nothing was changed.', `Give it from its file: ${file}`)) : done(unseen.value), unseen.behind ? 1000 : 60)
+        quiet = setTimeout(() => unseen.behind ? failed(yours('This value has several lines, and only the first one fits here. Nothing was changed.', `Give it from its file: ${file}`)) : done(unseen.value), unseen.goesOn ? 1000 : 60)
       })
     })
   } finally {
