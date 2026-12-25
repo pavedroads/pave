@@ -177,3 +177,8 @@ test('No door for staff before their entrance asks for a sign-in', () => {
 test('The same input gives the same objects, letter for letter', () => {
   equal(JSON.stringify(objects(refunds(), running(refunds()))), JSON.stringify(objects(refunds(), running(refunds()))))
 })
+
+test('What a release holds does not change by accident', () => {
+  // When this mark changes, every app gets a new release, all at the same time. Change it only when you want that, and say so in your pull request.
+  equal(frozen(refunds()).id, '59b92800ed')
+})
