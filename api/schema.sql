@@ -1,5 +1,9 @@
 -- pave-db. It runs once, as the administrator of the database, when that is made (`clusters/programs/pave-db.yaml`).
 -- The program comes in as `app`, which owns nothing here. So it can add an entry and read it, and never change one.
+-- The database itself belongs to `app`, and whoever owns the schema may throw any table away. So the schema gets another owner first.
+alter schema public owner to postgres;
+grant usage on schema public to app;
+
 create sequence seq_r start 1001;
 create sequence seq_p;
 create sequence seq_e;
