@@ -73,7 +73,7 @@ export function runsNow({ environment, state, wish, says }: Stand, copies?: Map<
 /** What the next step brings, and when: ten good minutes with 10 of 100 calls, ten with 50, and half an hour with all. Its last two steps take only as long as its programs need. While it is not up nobody knows when, and a moment that is over is not named: then the version waits for something else. */
 export function whatComes(state: State): string | undefined {
   const { step, since, ill } = state, after = (minutes: number): string | undefined => { const at = Date.parse(since) + minutes * MINUTE; return !ill && at > Date.now() ? clock(at) : undefined }
-  if (step === 'all') { const end = after(30); return end && `It is Latest soon after ${end}` }
+  if (step === 'all') { const end = after(30); return end && `Latest from ${end} on` }
   const at = ['ten', 'fifty'].includes(step) ? after(10) : undefined
   return at && `${step === 'ten' && changing(state).length > 0 ? '50 of 100' : 'Every call'} from ${at} on`
 }

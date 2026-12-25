@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { Records, openDatabase } from '../records.ts'
-import { End, Steps, onlyOne, type Handler } from '../steps.ts'
+import { End, Steps, onlyOne, type Handler, whoIsSilent } from '../steps.ts'
 import { database } from './database.ts'
 
 async function scene(t: TestContext, handlers: Record<string, Handler>, steps = Object.keys(handlers)) {
@@ -43,7 +43,7 @@ test('somebody is silent: again after 5 s, 30 s, 2 min and 5 min, and then the r
   }
   assert.deepEqual(waits, [5, 30, 120, 300, 300, 300])
   assert.equal(tries, 6)
-  assert.deepEqual((await s.records.entries(s.record)).filter(e => e.what === 'waits').map(e => e.data.for), ['GitHub does not answer'])
+  assert.deepEqual((await s.records.entries(s.record)).filter(e => e.what === 'waits').map(e => e.data.for), ['GitHub, which does not answer'])
   assert.equal((await s.row())!.state, 'open')
 })
 
@@ -75,4 +75,12 @@ test('a restart in the middle: a new program goes on where the old one stopped, 
   assert.deepEqual(did, ['one', 'two', 'two again', 'three'])
   assert.equal((await s.row())!.state, 'done')
   await second.release()
+})
+
+test('After "Waits for" stands a thing, and no sentence', () => {
+  for (const [says, thing] of [
+    ['GitHub does not answer', 'GitHub, which does not answer'], ['GitHub asks us to wait until 06:39', 'GitHub, which answers us again at 06:39'], ['GitHub answers 502', 'GitHub, which answers 502'],
+    ['The platform cluster says 500', 'the platform cluster, which says 500'], ['Our key service gives no signature (500)', 'our key service, which gives no signature (500)'], ["GitHub's store for images does not answer", "GitHub's store for images, which does not answer"],
+    ['refunds has no main yet', 'refunds, which has no main yet'], ['Something of ours does not work. It is not you', 'something of ours, which does not work. It is not you'], ['a yes from Sofia', 'a yes from Sofia'],
+  ]) assert.equal(whoIsSilent(says!), thing)
 })

@@ -34,11 +34,17 @@ test('GitHub is silent: the alarms of an app come from our own records, and each
 })
 
 test('GitHub wants to be left alone for a while: whoever reads it knows until when, in London time', async t => {
-  const { w, get } = await scene(t)
+  const { w, program, get } = await scene(t), asked = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name: 'fees', type: 'api', purpose: 'Works out our fees', team: 'checkout', data: 'internal', tier: 'standard' })
+  assert.equal(asked.status, 202, JSON.stringify(asked.body))
   w.github.mood = 'limit'
   const { status, message } = await get('/v1/apps/refunds/releases'), [, hour, minute] = /^GitHub asks us to wait until (\d\d):(\d\d)\. It is not you\.$/.exec(message) ?? []
   assert.equal(status, 503); assert.ok(hour && minute, message)
   assert.equal((await get('/v1/apps/refunds/releases')).message, message, 'and nobody asks GitHub again before that')
+  // What was asked for before goes on by itself then. Until that minute no page says how long it usually takes.
+  const waits = `GitHub, which answers us again at ${hour}:${minute}`, record = async () => get(`/v1/records/${asked.body.record}`)
+  await w.until('it waits for GitHub', async () => (await record()).waitsFor === waits)
+  assert.equal((await record()).usually, undefined)
+  assert.deepEqual((await get('/v1/apps/fees')).open.map((one: any) => [one.record, one.waitsFor, one.usually]), [[asked.body.record, waits, '']])
 })
 
 test('A new app has its line in org, and its repository comes a minute later: Images and the morning of the team stay', async t => {

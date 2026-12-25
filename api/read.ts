@@ -91,9 +91,9 @@ const placesOf = (stands: Map<string, Stand>, does?: Does, cell?: Cell): object[
 /** The open asks of an app: "Accepted 1 min 20 s ago, not ready. Waiting for: the database." */
 async function openAsks(pave: Pave, app: string): Promise<object[]> {
   const rows = await pave.records.sql<Row[]>`select * from records where app = ${app} and state = 'open' and ask <> 'alarm' order by asked_at desc limit 20`
-  return Promise.all(rows.map(async row => { const waits = await pave.steps.waitsFor(row.record); return { record: row.record, ask: row.ask, waitsFor: waits?.for ?? '', since: waits?.since ?? row.asked_at.toISOString(), usually: await usually(pave, row, waits?.for), page: pave.page(row.record) } }))
+  return Promise.all(rows.map(async row => { const waits = await pave.steps.waitsFor(row.record); return { record: row.record, ask: row.ask, waitsFor: waits?.for ?? '', since: waits?.since ?? row.asked_at.toISOString(), usually: waits?.failing ? '' : await usually(pave, row, waits?.for), page: pave.page(row.record) } }))
 }
-/** What the person was told when they asked. The first version of an app goes live faster than a later one, and an open look waits for no yes any more. */
+/** What the person was told when they asked. While something is silent nobody knows how long it takes, so no usual time stands there. The first version of an app goes live faster than a later one, and an open look waits for no yes any more. */
 const usually = async (pave: Pave, row: Row, waits = ''): Promise<string> =>
   /^the end of the look/.test(waits) ? '5 to 60 minutes' : (await pave.records.known({ record: row.record }))?.answer?.usually ?? USUALLY[row.ask] ?? ''
 const USUALLY: Record<string, string> = { create: '10 minutes', image: '10 minutes', release: '53 minutes after the yes', rollback: 'under 5 minutes', pause: '1 minute', resume: '1 minute', partner: '1 working day', exception: '1 working day', secret: '1 minute', access: 'as long as the yes takes', alarm: 'as long as the trouble lasts', 'agent-task': 'as long as its card says, and then as long as the reading takes', 'agent-pause': '1 minute', 'agent-resume': 'as long as the yes takes', version: '10 minutes, and then as long as the yes takes' }
@@ -163,9 +163,9 @@ async function asksForYes(pave: Pave, record: string, entries: Entry[]): Promise
   return /a yes/.test(waits) && entries.filter(entry => entry.what === 'agreed').length < (/ and one of /.test(waits) ? 2 : 1)
 }
 /** What the release controller says is a sentence already. Everything else is a thing to wait for. */
-const sentence = (waits?: { step: string; for: string }): string => (waits?.step === 'calls' && waits.for !== 'OpenRiti' ? waits.for : `Waits for ${waits?.for || 'Pave'}`)
+const sentence = (waits?: { step: string; for: string; failing?: true }): string => (waits?.step === 'calls' && !waits.failing && waits.for !== 'OpenRiti' ? waits.for : `Waits for ${waits?.for || 'Pave'}`)
 
-/** "v1.1.0 gets 10 of 100 calls since 05:53. It failed 0 of 46 calls, and v1.0.0 0 of 404. 50 of 100 from 06:03 on, if it stays like this". Both are counted by the question with which the release controller judges them. */
+/** "v1.1.0 gets 10 of 100 calls since 05:53. It failed 0 of 46 calls, and v1.0.0 0 of 404. 50 of 100 from 06:03 on at the earliest, if it does no worse than v1.0.0". Both are counted by the question with which the release controller judges them. */
 async function howItGoes(pave: Pave, { state, wish }: Stand, said: string): Promise<string> {
   if (!state?.main || !state.next || !['ten', 'fifty', 'all'].includes(state.step)) return said
   const { figures } = pave, at = Date.now(), calls = figures && await unlessSilent(callsOfBoth(state, wish, new Date(at), async query => (await figures.ask(query, at)).map(({ labels, points }) => ({ labels, value: points.at(-1)![1] }))))
@@ -175,7 +175,7 @@ async function howItGoes(pave: Pave, { state, wish }: Stand, said: string): Prom
   }
   // With every call at the new version, only a few late ones are left for the old one. They say nothing.
   const fresh = told('fresh'), old = state.step === 'all' ? undefined : told('old'), comes = whatComes(state)
-  return [`${said}${/ calls?$/.test(said) ? ` since ${clock(Date.parse(state.since))}` : ''}`, ...(fresh ? [`It failed ${fresh} calls${old ? `, and ${state.main.version} ${old}` : ''}`] : []), ...(comes ? [`${comes}, if it stays like this`] : [])].join('. ')
+  return [`${said}${/ calls?$/.test(said) ? ` since ${clock(Date.parse(state.since))}` : ''}`, ...(fresh ? [`It failed ${fresh} calls${old ? `, and ${state.main.version} ${old}` : ''}`] : []), ...(comes ? [`${comes} at the earliest, if it does no worse than ${state.main.version}`] : [])].join('. ')
 }
 
 /** One of our own tools has no cell and no customers: its newest version is the one that others install, and the next one waits for a person who asks for it. */
@@ -204,7 +204,7 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
     return tried ? `${tried.entries.at(-1)!.data.text ?? tried.row.state} (${tried.row.record})` : 'Nobody has asked for it yet'
   }
   return { body: { asOf: now(), versions: out.map(show), ...(version ? { next: {
-    version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, commit), says: !asked ? waits() : stand && step?.step === 'calls' && stand.state?.next?.version === version ? await howItGoes(pave, stand, sentence(step)) : sentence(step),
+    version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, commit), says: !asked ? waits() : stand && step?.step === 'calls' && !step.failing && stand.state?.next?.version === version ? await howItGoes(pave, stand, sentence(step)) : sentence(step),
     ...(asked ? { record: asked.row.record, ...(await asksForYes(pave, asked.row.record, asked.entries) ? { yes: pave.yesPage(asked.row.record) } : {}) } : {}), team,
   } } : {}) } }
 }
@@ -296,7 +296,7 @@ async function record({ pave, org, who, params }: Call): Promise<Answer> {
   if (!row || !read) throw notThere(`There is no record ${params[0]}`)
   if (!mayRead(org, who, row, read.entries) && !await usesAgent(pave, who, row.ask, read.entries[0].data.agent)) throw notYou(`${row.record} is for ${called(row.team ?? 'security')}, for Security, and for whoever stands in it`)
   const waits = row.state === 'open' ? await pave.steps.waitsFor(row.record) : undefined, address = read.entries.findLast((entry: Entry) => entry.data.address)?.data.address
-  return { body: { ...read, page: pave.page(row.record), says: sentenceOf({ ...row, input: read.entries[0].data }), ...(waits ? { waitsFor: waits.for, since: waits.since ?? row.asked_at.toISOString(), usually: await usually(pave, row, waits.for), ...(await asksForYes(pave, row.record, read.entries) ? { yes: pave.yesPage(row.record) } : {}) } : {}), ...(address ? { address } : {}) } }
+  return { body: { ...read, page: pave.page(row.record), says: sentenceOf({ ...row, input: read.entries[0].data }), ...(waits ? { waitsFor: waits.for, since: waits.since ?? row.asked_at.toISOString(), ...(waits.failing ? {} : { usually: await usually(pave, row, waits.for) }), ...(await asksForYes(pave, row.record, read.entries) ? { yes: pave.yesPage(row.record) } : {}) } : {}), ...(address ? { address } : {}) } }
 }
 
 export const reading: Route[] = [
