@@ -1,6 +1,7 @@
 // Every ask gets a number and a record before anything happens. An entry in it is never changed: each one carries the digest of the one before.
 import { createHash } from 'node:crypto'
 import postgres from 'postgres'
+import { called } from './rights.ts'
 import { saysOf } from './says.ts'
 
 export type Prefix = 'R' | 'P' | 'E' | 'INC'
@@ -39,6 +40,8 @@ export const digestOf = (value: unknown): string => `sha256:${createHash('sha256
 
 export class Records {
   readonly sql: Sql
+  /** What an entry calls whoever did it. Only `org` knows which names are real accounts, so Pave sets this. */
+  named: (who: string) => string = called
   constructor(sql: Sql) { this.sql = sql }
 
   /** Writes an ask down with its number and its steps, or gives back the record of the same ask. `joined`: it was there already. */
@@ -72,7 +75,7 @@ export class Records {
   }
 
   private async add(sql: Inside, record: string, who: string, what: string, given: Record<string, any> = {}): Promise<Entry> {
-    const says = saysOf(what, given, who), data = says === undefined ? given : { ...given, says }
+    const says = saysOf(what, given, who, this.named), data = says === undefined ? given : { ...given, says }
     await sql`select 1 from records where record = ${record} for update`
     const [last] = await sql<{ n: number; digest: string }[]>`select n, digest from entries where record = ${record} order by n desc limit 1`
     const entry = { n: (last?.n ?? 0) + 1, at: new Date(Date.now()).toISOString(), who, what, data: JSON.parse(JSON.stringify(data)), before: last?.digest ?? null }
@@ -139,7 +142,7 @@ export class Records {
     const row = await this.row(record)
     if (!row) return undefined
     const entries = await this.entries(record), named = (what: string) => entries.filter(e => e.what === what).map(e => ({ person: e.who, at: e.at, ...(e.data.note ? { note: e.data.note } : {}) }))
-    const people = (key: 'wrote' | 'read') => [...new Set(entries.flatMap(e => (Array.isArray(e.data[key]) ? e.data[key] as string[] : [])))].map(person => ({ person }))
+    const people = (key: 'wrote' | 'read') => [...new Map(entries.flatMap(e => (Array.isArray(e.data[key]) ? e.data[key] as (string | { person: string })[] : [])).map(one => (typeof one === 'string' ? { person: one } : one)).map(one => [one.person, one])).values()]
     return {
       apiVersion: 'pavedroads.dev/v1', kind: 'RunRecord', record, ask: row.ask, ...(row.app ? { app: row.app } : {}), ...(row.team ? { team: row.team } : {}), state: row.state,
       asked: { person: row.person, at: row.asked_at.toISOString() }, wrote: people('wrote'), read: people('read'), agreed: named('agreed'), ...(row.reason ? { reason: row.reason } : {}),

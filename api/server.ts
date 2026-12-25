@@ -11,7 +11,8 @@ import type { Caller } from './who-asks.ts'
 
 export type Call = { pave: Pave; org: Org; who: Somebody; signedInAt: number; body: any; plan: boolean; key: string; request: string; query: URLSearchParams; params: string[] }
 export type Answer = { status?: number; body: unknown }
-export type Route = [method: string, path: RegExp, who: 'person' | 'guest' | 'approval' | 'letterbox' | 'program', handle: (call: Call, caller: Caller) => Promise<Answer>]
+/** `helps`: a better word for an ask that does not fit, when this call knows what somebody meant by it. */
+export type Route = [method: string, path: RegExp, who: 'person' | 'guest' | 'approval' | 'letterbox' | 'program', handle: (call: Call, caller: Caller) => Promise<Answer>, helps?: (call: Call) => Promise<No | undefined>]
 type WhoAsks = (authorization: string | undefined, call: { method: string; path: string; body: Uint8Array | string }) => Promise<Caller>
 
 const MOST = 200_000
@@ -61,7 +62,7 @@ async function one(pave: Pave, routes: Route[], ask: IncomingMessage, url: URL, 
   byOwnName(url, body)
   const here = routes.filter(([, form]) => form.test(url.pathname)), route = here.find(([method]) => method === ask.method)
   if (!route) throw new No(here.length ? 400 : 404, here.length ? `${url.pathname} does not take ${ask.method}` : 'There is no such address', '/no/not-found/')
-  const [method, form, kind, handle] = route, params = form.exec(url.pathname)!.slice(1)
+  const [method, form, kind, handle, helps] = route, params = form.exec(url.pathname)!.slice(1)
   const key = String(ask.headers['idempotency-key'] ?? ''), plan = url.searchParams.get('plan') === 'yes'
   if (method === 'POST' && kind === 'person' && !plan && !/^[\w.:-]{8,100}$/.test(key)) throw new No(400, 'Each ask needs a key of its own in the header Idempotency-Key', '/no/not-a-word/')
   const org = await pave.org(), call = { pave, org, signedInAt: 0, body, plan, key, request: digestOf({ method, path: url.pathname, body }), query: url.searchParams, params }
@@ -78,8 +79,9 @@ async function one(pave: Pave, routes: Route[], ask: IncomingMessage, url: URL, 
   if (who.guest && kind !== 'guest') throw new No(403, 'A guest reads run records, and nothing else', '/no/not-your-role/', { ask: 'security' })
   // The contract says what an ask looks like, in the same sentences that the command and the portal use.
   const asked = method === 'POST' ? callFor(method, url.pathname) : undefined, wrongs = asked ? wrongWithAsk(asked.call, text ? body : undefined, { plan }) : [], looks = wrongs.find(one => one.startsWith('This looks like'))
-  if (wrongs.length) throw new No(400, looks ?? wrongs.slice(0, 2).join(' '), looks ? '/no/something-private/' : '/no/not-a-word/')
-  return handle({ ...call, who, signedInAt: caller.signedInAt * 1000 }, caller)
+  const mine = { ...call, who, signedInAt: caller.signedInAt * 1000 }
+  if (wrongs.length) throw (looks ? undefined : await helps?.(mine)) ?? new No(400, looks ?? wrongs.slice(0, 2).join(' '), looks ? '/no/something-private/' : '/no/not-a-word/')
+  return handle(mine, caller)
 }
 export const day = (date: string): string => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' })
 

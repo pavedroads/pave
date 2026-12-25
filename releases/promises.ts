@@ -20,7 +20,7 @@ export function promisesOf(wishes: Wish[]): string {
 }
 
 /** Prometheus fetches them here. Nobody else has to, and nothing else is answered. */
-export const showPromises = (port: number, wishes: () => Wish[]): Server => createServer((request, reply) => {
+export const showPromises = (port: number, wishes: () => Wish[], host?: string): Server => createServer((request, reply) => {
   if (request.url !== '/metrics') return reply.writeHead(404).end()
   reply.writeHead(200, { 'content-type': 'text/plain; version=0.0.4' }).end(promisesOf(wishes()))
-}).listen(port)
+}).listen(port, host)

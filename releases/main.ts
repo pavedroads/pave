@@ -126,7 +126,7 @@ async function patiently<T>(about: string, question: () => Promise<T>): Promise<
 }
 
 endWhenTold()
-if (process.env.FIGURES_PORT) showPromises(Number(process.env.FIGURES_PORT), () => wishes)
+if (process.env.FIGURES_PORT) showPromises(Number(process.env.FIGURES_PORT), () => wishes, process.env.LISTEN_ON)
 while (true) {
   try { await round() } catch (error) { console.error(`round: ${why(error)}`) }
   await new Promise(done => setTimeout(done, Number(process.env.EVERY_SECONDS ?? 5) * 1000))

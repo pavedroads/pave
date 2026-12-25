@@ -131,6 +131,15 @@ const orderCall = (what: 'pause' | 'resume' | 'start' | 'stop') => async (call: 
   })
 }
 
+/** Somebody stopped the whole app, and now somebody types start, because that sounds like the way back. */
+async function meantResume({ pave, body, params: [app = ''] }: Call): Promise<No | undefined> {
+  const { environment = 'production', component } = body ?? {}
+  if (component !== undefined || !['development', 'staging', 'production'].includes(environment)) return undefined
+  const stand = await pave.maps.read(app, environment).catch(() => undefined)
+  if (![...stand?.wish.paused ?? [], ...stand?.state?.paused ?? []].includes('*')) return undefined
+  return wrong(`${app} is stopped, and the word that lets it go on is resume. With start one job runs by hand`, '/no/not-a-word/', { fix: `pave app resume ${app}${environment === 'production' ? '' : ` --env ${environment}`}` })
+}
+
 async function rollback(call: Call): Promise<Answer> {
   const { pave, org, body } = call, [app = ''] = call.params, team = teamOf(org, app)
   mine(call, team, app, { onCall: true })
@@ -161,7 +170,7 @@ async function promote(call: Call): Promise<Answer> {
   const one = await candidate(pave, org, app, call.plan), waits = isPractice(app) ? 'the check of pave-approval' : toGoLive(org, team), plan = planOf(org, app, team, who.name, one), left = await budgetLeft(pave, app, one.live)
   if (never && !call.plan) await pave.records.end(open!.record, 'taken-back', who.name, { text: `${never} never came up in production, and no customer had it. ${one.version} takes its place` })
   return begin(call, {
-    ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: one.live && state?.step !== 'closed' ? '53 minutes after the yes' : '15 minutes after the yes', would: [...plan, ...(left ? [left] : [])],
+    ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people, read: one.read }, yes: true, usually: one.live && state?.step !== 'closed' ? '53 minutes after the yes' : '15 minutes after the yes', would: [...plan, ...(left ? [left] : [])],
     steps: steps('look-once-more', 'freeze', 'production', 'publish', 'calls', 'latest', 'tell')({ again: one.again, image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
     more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : []), ...(left ? [left] : [])], asked: whoIsAsked(org, team, who.name) },
   })
@@ -357,7 +366,7 @@ const box = (caller: any): string => {
 export const routes: Route[] = [
   ['POST', path('/v1/apps'), 'person', once(createApp)],
   ['POST', path('/v1/apps/{app}/pause'), 'person', once(orderCall('pause'))], ['POST', path('/v1/apps/{app}/resume'), 'person', once(orderCall('resume'))],
-  ['POST', path('/v1/apps/{app}/start'), 'person', once(orderCall('start'))], ['POST', path('/v1/apps/{app}/stop'), 'person', once(orderCall('stop'))],
+  ['POST', path('/v1/apps/{app}/start'), 'person', once(orderCall('start')), meantResume], ['POST', path('/v1/apps/{app}/stop'), 'person', once(orderCall('stop'))],
   ['POST', path('/v1/apps/{app}/rollback'), 'person', once(rollback)], ['POST', path('/v1/releases'), 'person', once(promote)],
   ['POST', path('/v1/apps/{app}/go-on'), 'person', once(goOn)], ['POST', path('/v1/apps/{app}/retire'), 'person', once(retire)], ['POST', path('/v1/apps/{app}/move'), 'person', once(move)],
   ['POST', path('/v1/partners'), 'person', once(partner)], ['POST', path('/v1/exceptions'), 'person', once(exception)], ['POST', path('/v1/teams'), 'person', once(team)], ['POST', path('/v1/teams/{team}/people'), 'person', once(people)], ['POST', path('/v1/teams/{team}/retire'), 'person', once(endTeam)],

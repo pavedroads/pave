@@ -30,7 +30,7 @@ export async function lookInside(input: Input, ask: { app: string, environment: 
   // A no, or a door that refused: its record says why, and how the command ends.
   if (!now.until) return follow(said as Accepted, input.say).then(over => ({ body: now, lines: [now.says ?? over.state] }))
   const { agreed = [], page } = await get<RunRecord>(`/v1/records/${record}`)
-  input.say(`${agreed.length ? `${person(agreed.at(-1)!.person)} agreed. ` : ''}Open until ${clock(now.until)}. It ends by itself.`)
+  input.say(`${agreed.length ? `${person(agreed.at(-1)!)} agreed. ` : ''}Open until ${clock(now.until)}. It ends by itself.`)
   input.say(`Type a word: ${Object.keys(words).join(', ')}. Each one goes into the record.`)
   input.say('The tool shows no password and has no way into the database, so its password stays as it is.')
   if (now.state === 'open') now = await inside(input, now, look)

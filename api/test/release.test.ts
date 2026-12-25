@@ -26,6 +26,8 @@ const say = (w: World, program: Program, answer: 'yes' | 'no', record: string, b
 const sofia = async (w: World, program: Program, record: string) => { w.approve(); await say(w, program, 'yes', record, 'sofia-marques', { note: 'rehearsal' }) }
 const production = (w: World) => parse(w.github.file('deployments', 'apps/refunds/production.yaml') ?? 'null')
 const page = (w: World, version: string) => w.github.repo('refunds').releases.find(one => one.tag_name === version)!
+/** The record as people read it, line by line. */
+const lines = async (program: Program, record: string): Promise<string[]> => (await program.pave.records.entries(record)).map(({ data }) => data.says ?? data.text)
 
 /** Puts v1.0.0 live, then builds v1.1.0 with another setting and brings it to staging. */
 async function second(t: TestContext, patience?: Patience) {
@@ -80,7 +82,7 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
   assert.deepEqual([page(w, 'v1.1.0').prerelease, page(w, 'v1.1.0').make_latest], [false, 'true'])
   const read = (await w.call(program, 'yuki-tanaka', 'GET', `/v1/records/${record}`)).body
   assert.equal(read.entries.find((entry: any) => entry.what === 'latest').data.says, `v1.1.0 is Latest. ${NOBODY}`)
-  assert.deepEqual([read.state, read.asked.person, read.agreed.map((one: any) => [one.person, one.note]), read.wrote], ['done', 'leila-haddad', [['sofia-marques', 'rehearsal']], [{ person: 'a-real-account' }]])
+  assert.deepEqual([read.state, read.asked.person, read.agreed.map((one: any) => [one.person, one.note]), read.wrote], ['done', 'leila-haddad', [['sofia-marques', 'rehearsal']], [{ person: 'a-real-account', number: '12345678' }]])
 })
 
 test('Pave was away while a version got half of the calls: the record says since when it has them, and not only when Pave read it', async t => {
@@ -239,6 +241,22 @@ test('Sofia says no: the request is closed, the number comes out of the draft, a
   assert.equal((await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).status, 202)
 })
 
+test('A real account wrote it and said yes: no record, no page and no text on GitHub makes a name for a person out of it', async t => {
+  const { w, program } = await second(t), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
+  await w.until('the request', () => /v1.1.0 to production/.test(w.github.repo('deployments').pulls.at(-1)!.title))
+  w.approve(); await say(w, program, 'yes', record, 'a-real-account')
+  await w.until('Git names it', () => production(w).version === 'v1.1.0')
+  w.deploy(); w.kube.healthy('refunds', 'production')
+  await w.until('Latest', async () => (await program.pave.records.row(record))!.state === 'done')
+  const read = await Promise.all([`/v1/records/${record}`, '/v1/apps/refunds/releases', '/v1/apps/refunds', '/v1/apps/refunds/why'].map(async path => (await w.call(program, 'leila-haddad', 'GET', path)).body)), account = { person: 'a-real-account', number: '12345678' }
+  const { pulls, commits } = w.github.repo('deployments')
+  assert.doesNotMatch(JSON.stringify([read, pulls, [...commits.values()].map(one => one.message)]), /A Real Account/)
+  assert.match(w.github.main('deployments').message, /Asked by Leila Haddad\. Read and approved by a-real-account\./)
+  assert.equal((await w.call(program, 'a-real-account', 'GET', '/v1/me')).body.name, 'a-real-account')
+  assert.deepEqual([read[0].wrote, read[0].agreed.map(({ at, ...who }: any) => who), read[0].asked.person, read[0].asked.number], [[account], [account], 'leila-haddad', undefined], 'the number says which of them is an account')
+  assert.ok((await lines(program, record)).includes('a-real-account said yes'))
+})
+
 test('Somebody writes a yes into Pave: GitHub does not merge it without the check of pave-approval', async t => {
   const { w, program } = await ready(t), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
   await w.until('the request', () => w.github.repo('deployments').pulls.at(-1)?.title === 'Release refunds v1.0.0 to production')
@@ -259,6 +277,7 @@ test('Worse than the old one: Git names the old version again, and the record sa
   await w.until('it ends', async () => (await program.pave.records.row(record))!.state === 'gone-back', () => w.approve())
   assert.deepEqual([production(w).version, production(w).image, production(w).components.api.copies, production(w).components.api.settings.REFUND_WINDOW_DAYS], ['v1.0.0', first.image, 3, 90], 'copies stay, settings go back')
   assert.match((await program.pave.records.entries(record)).at(-1)!.data.text, /6 of 150/)
+  assert.deepEqual((await lines(program, record)).filter(line => /goes back|goes to/.test(line)), ['no call goes to v1.1.0 any more', 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)'], 'once, and with the reason')
   assert.equal(page(w, 'v1.1.0').prerelease, true)
   assert.match(page(w, 'v1.1.0').body, new RegExp(`\\nWent back: \\d\\d:\\d\\d, ${record}$`), 'the notes of the next version begin with it')
 })
@@ -299,7 +318,8 @@ test('03:12: Chloe, on call, goes back alone, while GitHub and the approval mach
   w.github.mood = 'well'
   await w.until('it ends', async () => (await program.pave.records.row(back.body.record))!.state === 'done', () => w.approve())
   assert.deepEqual([production(w).version, production(w).image], ['v1.0.0', first.image])
-  // Hours after the release had ended the tab still says what was taken back, when, and by whom.
+  // Hours after the release had ended the tab still says what was taken back, when, and by whom. So does the record of that release, below its end.
+  assert.deepEqual([(await program.pave.records.row(record))!.state, ...(await lines(program, record)).slice(-1)], ['done', `Chloe Dubois took it back to v1.0.0. Why stands in ${back.body.record}`])
   const [taken, good] = (await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refunds/releases')).body.versions
   assert.deepEqual([taken.version, taken.share, taken.back.by, taken.back.record, taken.back.incident], ['v1.1.0', 0, 'Chloe Dubois', back.body.record, 'INC-209'])
   assert.deepEqual([good.version, good.word, good.share, good.back], ['v1.0.0', 'Latest', 100, undefined])
@@ -349,6 +369,7 @@ test('The emergency key took an app back while Pave was off: Pave puts Git right
   await w.until('both end', async () => (await rows())[0]!.state === 'done' && (await program.pave.records.row(record))!.state === 'gone-back', () => w.approve())
   const [back] = await rows()
   assert.deepEqual([back!.person, back!.reason, production(w).image], ['chloe-dubois', 'The emergency key was used', first.image])
+  assert.equal((await lines(program, record)).at(-1), `Chloe Dubois took it back to v1.0.0. Why stands in ${back!.record}`)
   assert.match(page(w, 'v1.1.0').body, new RegExp(`\\nWent back: \\d\\d:\\d\\d, ${back!.record}$`))
   await new Promise(done => setTimeout(done, 300))
   assert.equal((await rows()).length, 1, 'one record for one use')
@@ -364,6 +385,14 @@ async function atTen(t: TestContext) {
   await w.until('Pave knows it', async () => (await program.pave.records.entries(record)).some(entry => entry.what === 'calls' && entry.data.step === 'ten'))
   return { ...s, record: record as string, state: async () => (await program.pave.records.row(record))!.state }
 }
+
+test('Chloe takes v1.1.0 back in the middle of its release: the record of that release says who did it, and where the reason stands', async t => {
+  const { w, program, record, state } = await atTen(t), back = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/refunds/rollback', { reason: 'INC-209' })
+  assert.equal(back.status, 202, JSON.stringify(back.body))
+  w.kube.state('refunds', 'production', { step: 'back', share: 0, held: true, asked: w.kube.order('refunds', 'production').id }, 'every call goes back to v1.0.0, because a person asked for it (v1.1.0)')
+  await w.until('both end', async () => await state() === 'gone-back' && (await program.pave.records.row(back.body.record))!.state === 'done', () => w.approve())
+  assert.deepEqual((await lines(program, record)).slice(-2), ['no call goes to v1.1.0 any more', `Chloe Dubois took it back to v1.0.0. Why stands in ${back.body.record}`])
+})
 
 test('GitHub falls silent in the moment when it names the old version again: the record of the release still ends, and the next version can go out', async t => {
   const { w, program, record, state } = await atTen(t)

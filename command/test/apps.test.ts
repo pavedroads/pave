@@ -212,6 +212,15 @@ Or wait here: pave app status refunds --wait`])
   assert.equal((await pave('why R-1077')).out.split('\n')[0], 'Release R-1077, refunds: v1.1.0 gets every call')
 })
 
+test('A run record shows a real account as it is, and an invented person by name', async t => {
+  const { it, pave } = await platform(t), at = new Date().toISOString()
+  await pave('login')
+  it.says['GET /v1/records/R-1173'] = () => ({ status: 200, body: { record: 'R-1173', ask: 'release', app: 'refunds', state: 'done', asked: { person: 'a-real-account', number: '12345678', at }, agreed: [{ person: 'sofia-marques', at, note: 'rehearsal' }], entries: [] } })
+  const { out } = await pave('why R-1173')
+  assert.match(out, /^Asked +a-real-account, today /m)
+  assert.match(out, /^Agreed +Sofia Marques, today .+, rehearsal$/m)
+})
+
 test('A place says what happens there, in the words of the release', async t => {
   const { it, pave } = await platform(t)
   await pave('login')

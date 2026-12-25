@@ -8,6 +8,8 @@ Type it in the folder of your app. It builds the app and starts each component t
 
 Nothing you do there reaches anybody else. Your laptop never sees a database or a key of ours.
 
+`pave` tells each component to listen on `127.0.0.1` only, so nobody else in your network reaches it. The address stands in `LISTEN_ON`, and our starter code reads it there. A program that you wrote without our starter code has to read it too.
+
 ## What it keeps
 
 A database, a topic or files from `app.yaml` run in small containers, so you need [Docker](https://docs.docker.com/get-started/get-docker/). Only your own laptop reaches them. What you put in is still there the next time. `pave app run --fresh` begins with nothing. While the app still runs in another terminal, it says so and leaves the data alone.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { connect } from 'node:net'
+import { connect, type AddressInfo } from 'node:net'
 import { test, type TestContext } from 'node:test'
 import { broken } from '../records.ts'
 import { appFile } from './company.ts'
@@ -28,6 +28,7 @@ test('A guest reads a run record, is refused everything else, and finds every do
 
 test('Nobody comes in without a pass, with an old one, or with the pass of a program', async t => {
   const w = await world(t), program = await w.start(), ask = async (authorization?: string, path = '/v1/me') => { const answer = await fetch(`http://127.0.0.1:${program.port}${path}`, { headers: authorization ? { authorization } : {} }); return [answer.status, (await answer.json() as any).message] }
+  assert.equal((program.server.address() as AddressInfo).address, '127.0.0.1', 'and a test opens no door to the network')
   assert.deepEqual(await ask(), [401, 'Sign in first. Type: pave login.'])
   assert.equal((await ask('Bearer a.b.c'))[0], 401)
   const pass = w.signIn.person('leila-haddad')

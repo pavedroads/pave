@@ -41,6 +41,7 @@ import { agentRoutes, agentSteps, wakeAgents } from './agents-join.ts'
 
 export type Parts = {
   settings: Settings; database: string; github: { app: number; url?: string; sign: Sign; patience?: { long: number; short: number } }; maps: Maps; registry: Registry; proofs: Checker; signIn: SignIn; port: number
+  host?: string                                                                 // the one address that answers. Without it every one does, as a cluster needs it
   outside?: Store; figures?: string; lines?: Lines; fresh?: number; log?: (line: object) => void; pace?: number          // pace: how fast the loops turn, for tests
 }
 export type Program = { pave: Pave; news: News; server: Server; port: number; stop: () => Promise<void> }
@@ -71,7 +72,7 @@ export async function start(parts: Parts): Promise<Program> {
   const { pave, news } = putTogether(parts), { pace = 1 } = parts, server = door(pave, whoAsks(parts.signIn), [...routes, ...reading, ...agentRoutes])
   // Before the first ask gets a number. A silent copy holds nobody up.
   if (parts.outside) await Promise.race([pastTheCopy(pave, new Bucket(parts.outside)), new Promise<void>((_, late) => setTimeout(() => late(new Error('The copy of the records takes too long')), 15_000).unref())]).catch(error => pave.log({ level: 'warn', text: error.message }))
-  await new Promise<void>(done => server.listen(parts.port, done))
+  await new Promise<void>(done => server.listen(parts.port, parts.host, done))
   let stopped = false
   const waiting = new Set<() => void>(), wait = (seconds: number) => new Promise<void>(done => {
     const end = () => { clearTimeout(timer); waiting.delete(end); done() }, timer = setTimeout(end, stopped ? 0 : seconds * 1000 * pace)

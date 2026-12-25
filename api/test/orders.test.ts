@@ -35,6 +35,22 @@ test('The bank asks to wait: Chloe stops one job at once, and it stays stopped i
   assert.equal(file(w).components['payout-file'].paused, undefined)
 })
 
+test('The bank asked to wait, and now Chloe types start for the whole app: they read that the word is resume, and it works', async t => {
+  const { w, program, ended } = await scene(t), start = async (body: object = {}) => { const { status, body: { message, fix } } = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/payouts/start', body); return [status, message, fix] }
+  const running = await start()
+  assert.deepEqual([running[0], running[2]], [400, undefined])
+  assert.match(running[1], /^component is missing/, 'nobody stopped it, so start is about a job')
+  await ended((await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/payouts/pause', { reason: 'The bank asks us to wait' })).body.record)
+  assert.deepEqual(await start(), [400, 'payouts is stopped, and the word that lets it go on is resume. With start one job runs by hand.', 'pave app resume payouts'])
+  assert.match((await start({ environment: 'staging' }))[1], /^component is missing/, 'it was stopped in production, and not there')
+  assert.match((await start({ reason: 'password: hunter2hunter2' }))[1], /^This looks like a password/, 'what must not be written down comes first')
+  assert.deepEqual(await start(null as any), await start(), 'null is JSON as well')
+  const on = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/payouts/resume', {})
+  assert.equal(on.status, 202, JSON.stringify(on.body))
+  await ended(on.body.record)
+  assert.equal(file(w).paused, undefined)
+})
+
 test('Stopped, and let go on before the line came into Git: the last word counts, and nothing stops it once more', async t => {
   const { w, program, hear, ended } = await scene(t), paused = () => file(w).components['payout-file'].paused, ask = async (who: string, what: 'pause' | 'resume', more = {}) => {
     const { status, body } = await w.call(program, who, 'POST', `/v1/apps/payouts/${what}`, { component: 'payout-file', ...more })

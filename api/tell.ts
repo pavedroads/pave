@@ -5,7 +5,8 @@ import { pullsOf } from './changes.ts'
 import { teamCost } from './costs.ts'
 import { versions } from './image.ts'
 import type { Pave } from './pave.ts'
-import { approversOf, called, list, type Org } from './rights.ts'
+import type { Row } from './records.ts'
+import { approversOf, called, full, list, type Org } from './rights.ts'
 import type { End, Handler, Job } from './steps.ts'
 
 export type Word = {
@@ -23,8 +24,10 @@ export type Word = {
 const london = (about: Intl.DateTimeFormatOptions) => (at: string | number = Date.now()): string => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hourCycle: 'h23', ...about }).format(new Date(at))
 const time = london({ hour: '2-digit', minute: '2-digit' }), day = london({ day: 'numeric', month: 'long', year: 'numeric' })
 const REASON = 'the reason stands in the run record, not here'
-/** A real account by its name, an invented person by theirs. Never with an at sign: that stands in the last line only. */
-const full = (org: Org, name: string): string => (org.accounts.has(name) ? name : called(name))
+/** Who did it. When nobody knows whose key it was, Pave wrote the record in its own name. Never with an at sign: that stands in the last line only. */
+const whoOf = (org: Org, person: string): string => (person === 'pave' ? 'Somebody' : full(org, person))
+/** What the record of a release says once a person took its version back. Why they did stands in their own record. */
+export const tookBack = (org: Org, { person, record }: Pick<Row, 'person' | 'record'>, to: string): string => `${whoOf(org, person)} took it back to ${to}. Why stands in ${record}`
 
 /** Leila Haddad, or "Sofia Marques (played by @a-real-account)", or a real account by its name, with an at sign only when it has a place in this team. Each account gets one at sign: a second one would call the same person again. */
 export function people(org: Org, team: string | undefined, names: string[]): string {
@@ -77,8 +80,8 @@ const wentBackLine = (to: string): string => `Every customer has ${to} again. Wh
 const mend = (from: string): string => `look at what ${from} changed, mend it, and merge. The data stays as it is`
 
 /** A release did worse than the version before, and every call went back by itself. */
-export const tellBack = (pave: Pave, job: Job, version: string, to: string, says = ''): Promise<void> => tell(pave, job, async () => ({
-  title: `${job.row.app} went back to ${to}, by itself`, what: `every call goes to ${to} again, since ${time()}. ${version} gets none`,
+export const tellBack = (pave: Pave, job: Job, version: string, to: string, since: string, says = ''): Promise<void> => tell(pave, job, async () => ({
+  title: `${job.row.app} went back to ${to}, by itself`, what: `every call goes to ${to} again, since ${time(since)}. ${version} gets none`,
   why: /because (.+?)(?: \(v[\d.]+\))?$/.exec(says)?.[1] ?? `${version} did worse than ${to}`, now: `${to} in production`, todo: mend(version),
   pull: { record: job.record, title: toProduction }, page: { version, line: wentBackLine(to) }, data: { version, runs: to },
 }))
@@ -105,19 +108,23 @@ export const refused = (pave: Pave, job: Job, end: End, change: { repository: st
 export function tellSteps(pave: Pave): Record<string, Handler> {
   const live = async (job: Job): Promise<Word> => {
     const app = job.row.app!, { version, money } = job.input, org = await pave.org(), team = org.teams.get(job.row.team ?? '')
-    const yes = (await pave.records.entries(job.record)).find(entry => entry.what === 'agreed'), state = (await pave.maps.read(app, 'production'))?.state
+    const { wrote, read, agreed: [yes] } = (await pave.records.read(job.record))!, state = (await pave.maps.read(app, 'production'))?.state, { person } = job.row
+    const by = (all: { person: string; note?: string }[]): string => list(all.map(one => `${full(org, one.person)}${one.note ? ` (${one.note})` : ''}`)), agreed = yes && `said yes${yes.note ? ` (${yes.note})` : ''}`
+    // One person may ask and say yes. Then only the second sentence shows that somebody else has looked.
+    const why = [`${full(org, person)} asked for it${!yes ? '' : yes.person === person ? ` and ${agreed}` : `, and ${full(org, yes.person)} ${agreed}`}`, ...(read.length ? [`${wrote.length ? `Written by ${by(wrote)}, read` : 'Read'} by ${by(read)}`] : [])].join('. ')
+    const since = state?.step === 'latest' && state.main?.version === version ? state.since : undefined          // as the cluster says it. Pave may hear of it later
     const over = team && / more$/.test(money ?? '') ? (await teamCost(pave, org, team.name)).total - team.budget : 0
     return {
-      title: `${app} ${version} is live`, what: `every call goes to it, since ${time()}`, why: `${full(org, job.row.person)} asked for it${yes ? `, and ${full(org, yes.who)} said yes${yes.data.note ? ` (${yes.data.note})` : ''}` : ''}`, now: `${version} in production`,
+      title: `${app} ${version} is live`, what: `every call goes to it, since ${time(since)}`, why, now: `${version} in production`,
       todo: state && former(state) ? `nothing. If something is wrong, each of you can go back alone: \`pave release rollback ${app}\`` : `nothing. If something is wrong, each of you can stop it alone: \`pave app pause ${app}\``,
       ...(over > 0 ? { more: [`Money: ${called(team!.name)} is £${over} over its budget of £${team!.budget} a month.${team!.lead ? ` ${called(team!.lead)} leads the team, and can ask for more in \`org/teams/${team!.name}.yaml\`` : ''}`], also: team!.lead ? [team!.lead] : [] } : {}),
-      pull: { record: job.record, title: toProduction }, page: { version, line: `Every customer has it since ${day()}, ${time()}. Who asked and who agreed` }, data: { version, ...(over > 0 ? { over, budget: team!.budget, lead: team!.lead } : {}) },
+      pull: { record: job.record, title: toProduction }, page: { version, line: `Every customer has it since ${day(since)}, ${time(since)}. Who asked and who agreed` }, data: { version, ...(over > 0 ? { over, budget: team!.budget, lead: team!.lead } : {}) },
     }
   }
   /** Who did it and when. With the emergency key Pave only hears of it afterwards. */
   const doer = async (job: Job): Promise<{ who: string; at: string | undefined; security: boolean }> => {
     const [first] = await pave.records.entries(job.record), { key, security } = first?.data ?? {}, { person } = job.row
-    return { who: `${person === 'pave' ? 'Somebody' : full(await pave.org(), person)}${key ? ', with the emergency key,' : ''}`, at: key, security: security === true }
+    return { who: `${whoOf(await pave.org(), person)}${key ? ', with the emergency key,' : ''}`, at: key, security: security === true }
   }
   const byHand = async (job: Job): Promise<Word> => {
     const { who, at } = await doer(job), { from, to } = job.input, app = job.row.app!, [brought] = await pave.records.sql<{ record: string }[]>`select r.record from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'release' and r.app = ${app} and e.data->>'version' = ${from} order by r.asked_at desc limit 1`
@@ -135,6 +142,13 @@ export function tellSteps(pave: Pave): Record<string, Handler> {
       pull: { record: runs?.record ?? job.record, title: new RegExp(` to ${environment}$`) }, ...(runs && environment === 'production' ? { page: { version: runs.version, line: `${thing} ${stops ? 'is stopped' : 'goes on'} since ${day(at)}, ${time(at)}. Why, and who did it` } } : {}),
     }
   }
+  /** The release had ended when somebody took its version back, so its record gets one line more. One that is still open ends with this line (`release.ts`). */
+  const later = async (job: Job): Promise<void> => {
+    const { from, to } = job.input, [brought] = await pave.records.sql<{ record: string }[]>`
+      select r.record from records r join entries e on e.record = r.record and e.n = 1 join steps s on s.record = r.record and s.name = 'calls' and s.state = 'done'
+      where r.ask = 'release' and r.app = ${job.row.app} and e.data->>'version' = ${from} order by r.asked_at desc limit 1`
+    if (brought) await pave.records.once(brought.record, 'pave', 'went-back-later', { says: tookBack(await pave.org(), job.row, to.version), record: job.record, to: to.version })
+  }
   const words: Record<string, (job: Job) => Promise<Word>> = { release: live, rollback: byHand, pause: stopped, resume: stopped }
-  return { tell: async job => { await tell(pave, job, () => words[job.row.ask]!(job)); return { done: {} } } }
+  return { tell: async job => { if (job.row.ask === 'rollback') await later(job); await tell(pave, job, () => words[job.row.ask]!(job)); return { done: {} } } }
 }

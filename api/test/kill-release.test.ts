@@ -40,6 +40,7 @@ test('A release and the way back, killed after each change: one request, one tag
   w.kube.state('refunds', 'production', state => ({ main: state.healthy[1]!, next: null, step: 'returned', held: true, asked: `${back}-1`, healthy: [...state.healthy].reverse() }))
   await w.until('it ends', async () => (await records.row(back))!.state === 'done', () => w.approve(), 25)
   assert.deepEqual(await what(records, back), ['asked', 'ordered', 'calls-went-back', 'told', 'git-names-it', 'latest', 'done'])
+  assert.deepEqual((await what(records, two.record)).slice(-2), ['done', 'went-back-later'], 'the record of the release says it once')
   assert.deepEqual([production().version, production().image, production().record], ['v1.0.0', one.image, one.record])
   assert.deepEqual(titles(w, 'deployments').filter(title => /production/.test(title)), ['Release refunds v1.0.0 to production', 'Release refunds v1.1.0 to production', 'Go back to refunds v1.0.0 in production'])
   assert.deepEqual([...repo.refs.keys()].filter(ref => ref.startsWith('tags/')), ['tags/v1.0.0', 'tags/v1.1.0'])
