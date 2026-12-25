@@ -76,12 +76,12 @@ export type Ready = { until: string; exceptions: string[] }
 const until = (bundle: any): string => { try { return (bundle.predicate ?? JSON.parse(Buffer.from(bundle.dsseEnvelope.payload, 'base64').toString()).predicate).until ?? '' } catch { return '' } }
 /** The yes from Porthos that lasts longest, also when it has ended. It looks at an image again and again, and only a yes with its own signature counts. */
 export async function lastReady(pave: Pave, app: string, image: string): Promise<Ready | undefined> {
-  const said = await pave.github.with('security-porthos', { attestations: 'read' }).get(`/attestations/${image}?per_page=100&predicate_type=${encodeURIComponent(READY)}`), bundles = (said?.attestations ?? []).map((one: any) => one.bundle).filter(Boolean)
+  const said = await pave.github.with('security-scanning', { attestations: 'read' }).get(`/attestations/${image}?per_page=100&predicate_type=${encodeURIComponent(READY)}`), bundles = (said?.attestations ?? []).map((one: any) => one.bundle).filter(Boolean)
   if (bundles.length === 0) return undefined
   const what = await whereItLies(pave, app, repository => pave.registry.document(repository, image), 10)
   for (const bundle of bundles.sort((a: any, b: any) => (until(a) < until(b) ? 1 : -1))) {
     try {
-      const { predicate } = await pave.proofs(what, [bundle], { type: READY, signers: [workflow('security-porthos', 'look.yml', 'main')], repository: 'security-porthos', branch: 'main' })
+      const { predicate } = await pave.proofs(what, [bundle], { type: READY, signers: [workflow('security-scanning', 'look.yml', 'main')], repository: 'security-scanning', branch: 'main' })
       return { until: predicate.until, exceptions: predicate.exceptions ?? [] }
     } catch (error: any) { if (error.status !== 422) throw error }
   }
@@ -91,7 +91,7 @@ export const readyOf = async (pave: Pave, app: string, image: string): Promise<R
 /** Does it count now, and for some hours more? */
 export const lasts = (end: string | undefined, hours = 0): boolean => end !== undefined && Date.parse(end) > Date.now() + hours * 60 * MINUTE
 /** Porthos looks at this image. Asked twice it looks twice, and that changes nothing. */
-export const askPorthos = (pave: Pave, job: Job) => pave.github.with('security-porthos', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: job.row.app, image: job.input.image, record: job.record } })
+export const askPorthos = (pave: Pave, job: Job) => pave.github.with('security-scanning', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: job.row.app, image: job.input.image, record: job.record } })
 
 export function imageSteps(pave: Pave): Record<string, Handler> {
   /** Another image of this app came after this one. Pave never puts an older one over a newer one. */

@@ -19,7 +19,7 @@ async function scene(t: TestContext, environment: 'development' | 'production', 
   w.parts.figures = store.url
   const cell: Cell = cellOf({ app: readApp(file), environment, version: 'v1.2.0', image: IMAGE, record: 'R-1', versions: VERSIONS })
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {}); w.github.addRepo('security-porthos-results', {})
+  w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {}); w.github.addRepo('security-scanning-results', {})
   w.github.commit('platform-deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) })
   w.kube.wish(cell); w.kube.healthy('refunds', environment)
   const program = await w.start(), get = async (path: string, who = 'owen-price') => { const { status, body } = await w.call(program, who, 'GET', path); assert.equal(status, 200, JSON.stringify(body)); return body }

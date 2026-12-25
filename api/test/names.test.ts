@@ -118,7 +118,7 @@ test('loyalty starts: org, GitHub and the laptop say product-api-loyalty, everyt
   const entries = (await call('GET', `/v1/records/${said.body.record}`)).body.entries
   assert.deepEqual(entries.slice(1, -1).map((entry: any) => entry.data.says), ['the name is yours', 'repository ready: https://github.com/pavedroads/product-api-loyalty', 'first files are in it, and the first build begins', 'v1.0.0 runs in development'])
   assert.deepEqual([...w.github.main('platform-deployments').tree.keys()].filter(path => path.startsWith('apps/')), ['apps/loyalty/development.yaml', 'apps/loyalty/staging.yaml'])
-  assert.deepEqual(w.github.repo('security-porthos').events.filter(event => event.payload.app).map(event => event.payload.app), ['loyalty'])
+  assert.deepEqual(w.github.repo('security-scanning').events.filter(event => event.payload.app).map(event => event.payload.app), ['loyalty'])
 
   w.kube.healthy('loyalty', 'staging', 31)
   const release = (await call('POST', '/v1/releases', { app: 'loyalty' })).body.record

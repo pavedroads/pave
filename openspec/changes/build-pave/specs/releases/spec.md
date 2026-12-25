@@ -13,7 +13,7 @@ Pave SHALL start each image built from `main` in development and, once it is hea
 - **THEN** the status says "v1.1.0 can go to production"
 
 ### Requirement: A promote checks, freezes and asks
-`pave release promote` SHALL take the draft of the image in staging, and refuse (exit 6) without 30 healthy minutes there and `ready`, unless two people signed (`security-porthos/ready`), or when it calls an app or partner not open to it in production. Pave writes the ask's number into that draft, which freezes version, image and values, and asks for a yes with a request (`platform-deployments/change-by-request`). After a no the number comes out, and the draft goes on. The next release waits.
+`pave release promote` SHALL take the draft of the image in staging, and refuse (exit 6) without 30 healthy minutes there and `ready`, unless two people signed (`security-scanning/ready`), or when it calls an app or partner not open to it in production. Pave writes the ask's number into that draft, which freezes version, image and values, and asks for a yes with a request (`platform-deployments/change-by-request`). After a no the number comes out, and the draft goes on. The next release waits.
 
 #### Scenario: Leila asks
 - **WHEN** Leila types `pave release promote refunds`

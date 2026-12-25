@@ -1,4 +1,4 @@
-// What Porthos wrote down in `security-porthos-results` beside its signed yes: a no, a look that was not possible, and what is open in an app.
+// What Porthos wrote down in `security-scanning-results` beside its signed yes: a no, a look that was not possible, and what is open in an app.
 import { isApp, namesOf, ownName } from './apps.ts'
 import type { Pave } from './pave.ts'
 import { list } from './rights.ts'
@@ -30,7 +30,7 @@ function block(text: string): any {
 }
 /** Issues that only the App of Porthos can have written. */
 const written = (all: any[]): any[] => all.filter(one => one.user?.login === PORTHOS && !one.pull_request)
-const results = (pave: Pave) => pave.github.with('security-porthos-results', { issues: 'read' })
+const results = (pave: Pave) => pave.github.with('security-scanning-results', { issues: 'read' })
 
 /** An image has the name under which it lies at GitHub, and that is the name its repository had when it was built. So one app can stand there under more than one. */
 const namesIn = async (pave: Pave, app: string): Promise<string[]> => [...new Set([...namesOf(await pave.owned(), app), app])]

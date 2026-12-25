@@ -143,7 +143,7 @@ export function formSteps(pave: Pave): Record<string, Handler> {
   /** An exception to SEC-04 counts for one finding. Porthos writes it down there, and looks at the image once more. */
   const lookAgain: Handler = async job => {
     const app = job.row.app!, staging = await pave.cell(app, 'staging', true), here = (await findingsOf(pave, app)).filter(one => one.kind === 'flaw' && !one.attacked && one.holds.includes(staging?.image ?? ''))
-    if (here.length === 1) await pave.github.with('security-porthos', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app, image: staging!.image, exception: { record: job.record, finding: here[0]!.number } } })
+    if (here.length === 1) await pave.github.with('security-scanning', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app, image: staging!.image, exception: { record: job.record, finding: here[0]!.number } } })
     job.say('pave', here.length === 1 ? 'asked-porthos' : 'waits', here.length === 1 ? { exception: job.record } : { for: here.length ? `Security, to say which of ${here.length} findings may wait. An exception counts for one` : 'a finding that it fits' })
     return { done: {} }
   }

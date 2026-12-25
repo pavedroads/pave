@@ -52,7 +52,7 @@ test("Pave was down at 14:00, and GitHub's timer began at 14:37: Pave starts the
 test('Porthos hangs: at nine there is one message with a link, not one for each hour', async t => {
   const { w, pave, go } = await scene(t, '2026-12-28T05:00:10Z'), look = TIMED.filter(one => one.name === 'porthos'), said = () => w.github.repo('platform-clusters').issues
   await turnClock(pave, [], look)
-  w.github.run('security-porthos', { path: '.github/workflows/look.yml', event: 'repository_dispatch', status: 'in_progress', conclusion: null })
+  w.github.run('security-scanning', { path: '.github/workflows/look.yml', event: 'repository_dispatch', status: 'in_progress', conclusion: null })
   for (const time of ['06:30', '07:30', '08:00', '08:30']) { go(`2026-12-28T${time}:00Z`); await turnClock(pave, [], look); await Promise.all(pave.steps.busy.values()) }
   assert.equal(said().length, 0, 'nobody is woken')
   for (const time of ['09:06', '10:06', '11:06']) { go(`2026-12-28T${time}:00Z`); await turnClock(pave, [], look); await pave.steps.look(); await Promise.all(pave.steps.busy.values()) }

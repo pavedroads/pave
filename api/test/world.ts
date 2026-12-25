@@ -31,7 +31,7 @@ export async function world(t: TestContext) {
   t.after(async () => { for (const end of ends.reverse()) await end() })                 // before the database goes, so it comes first here
   const [github, kube, registry, signIn, { url: database_ }] = await Promise.all([new StandInGitHub().listen(), new StandInKube().listen(), fakeRegistry(), standInSignIn(), database(t)])
   const app = github.addApp(APPROVAL.app - 4, 'pavedroads-pave', { ...RIGHTS }), keys = await standInKeyService(app), programs: Program[] = [], made: Pave[] = []
-  github.addRepo('org', ORG); github.addRepo('platform-deployments', { 'README.md': 'What runs where' }); github.addRepo('security-guardrails', GUARDRAILS); github.addRepo('platform-golden-paths', GOLDEN); github.addRepo('security-porthos', {}); github.addRepo('security-porthos-results', {})
+  github.addRepo('org', ORG); github.addRepo('platform-deployments', { 'README.md': 'What runs where' }); github.addRepo('security-guardrails', GUARDRAILS); github.addRepo('platform-golden-paths', GOLDEN); github.addRepo('security-scanning', {}); github.addRepo('security-scanning-results', {})
   github.rule = { check: APPROVAL.check, app: APPROVAL.app }
   // Seen at GitHub: for a package that nobody ever pushed, its store gives no pass (403). It does not say that there is none.
   const packages = new Set<string>(), put = registry.manifest, document = registry.registry.document.bind(registry.registry)
@@ -104,8 +104,8 @@ export async function world(t: TestContext) {
     sign: (app: string, image: string, statement: object) => attach(at(app), image, statement),
     /** Porthos looked at every image that Pave asked about. */
     porthos: (until = new Date(Date.now() + 48 * 3600_000).toISOString()) => {
-      const repo = github.repo('security-porthos')
-      for (const { type, payload } of repo.events) if (type === 'look' && !repo.proofs.has(payload.image)) repo.proofs.set(payload.image, [{ type: READY, signer: workflow('security-porthos', 'look.yml', 'main'), repository: 'security-porthos', branch: 'main', commit: '', predicate: { image: payload.image, until, exceptions: [] } }])
+      const repo = github.repo('security-scanning')
+      for (const { type, payload } of repo.events) if (type === 'look' && !repo.proofs.has(payload.image)) repo.proofs.set(payload.image, [{ type: READY, signer: workflow('security-scanning', 'look.yml', 'main'), repository: 'security-scanning', branch: 'main', commit: '', predicate: { image: payload.image, until, exceptions: [] } }])
     },
     /** Turns the world until `ready` says so. */
     until: async (what: string, ready: () => unknown | Promise<unknown>, turn: () => void | Promise<void> = () => {}, seconds = 15) => {

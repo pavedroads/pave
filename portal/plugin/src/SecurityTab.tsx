@@ -52,7 +52,7 @@ export function SecurityTab() {
                       <Quiet>{r.answer === 'exception' ? 'has an exception' : r.answer === 'open' ? 'to mend' : 'passed'}</Quiet>
                     </Line>
                   ))}</div>
-                  <Note>Porthos looks at all that runs, every day at 06:00. Only a person of Security can agree to an exception.</Note>
+                  <Note>Porthos, our scanner, looks at all that runs, every day at 06:00. Only a person of Security can agree to an exception.</Note>
                 </>
               )}
             </Figures>

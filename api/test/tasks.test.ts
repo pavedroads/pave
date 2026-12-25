@@ -92,7 +92,7 @@ test('A minute in which nothing happened: a red request that is known already co
 test('A flaw with a fix that Porthos found makes one task, unless Dependabot moves it already', async t => {
   const { w, dependabot } = await scene(t), { pave } = w.pave()
   w.github.commit(APP, { 'package-lock.json': JSON.stringify({ packages: { '': { dependencies: { 'quick-pay': '4.0.0' } }, 'node_modules/quick-pay': { version: '4.0.0' }, 'node_modules/below': { version: '1.0.0' } } }) })
-  const finding = (id: string, name: string, fix: string | null) => w.github.issue('security-porthos-results', { title: id, by: 'pavedroads-porthos[bot]', labels: ['finding'], body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify({ kind: 'flaw', id, package: name, fix, holds: [], images: { [`${APP}@123456789012`]: { version: 'v1.0.0', holds: false } } })}\n\`\`\`` })
+  const finding = (id: string, name: string, fix: string | null) => w.github.issue('security-scanning-results', { title: id, by: 'pavedroads-porthos[bot]', labels: ['finding'], body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify({ kind: 'flaw', id, package: name, fix, holds: [], images: { [`${APP}@123456789012`]: { version: 'v1.0.0', holds: false } } })}\n\`\`\`` })
   finding('CVE-2026-1', 'quick-pay', '4.0.1'); finding('CVE-2026-2', 'below', null); finding('CVE-2026-3', 'openssl', '3.5.6')
   const made = await wakeAgents(pave), work = (await pave.records.entries(made[0]!))[0]!.data
   assert.equal(made.length, 1)

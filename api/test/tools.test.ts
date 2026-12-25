@@ -223,7 +223,7 @@ test('Porthos looks at each image of a tool, and platform-clusters gets one pull
   w.github.commit('platform-clusters', { 'programs/letterbox-nonprod.yaml': `image: store.pavedroads.internal/pavedroads/letterbox@${old}\nimage: store.pavedroads.internal/pavedroads/letterbox@${old}\n`, 'programs/outward.yaml': `# outward\nimage: ghcr.io/pavedroads/outward:0.0.3@${old} # ours\n`, 'programs/other.yaml': `image: quay.io/else/letterbox@${old}\n`, 'docs/outward.md': `ghcr.io/pavedroads/outward@${old}` })
   it.merge('Take less memory')
   const { record } = await toTheYes(), [page] = await asks(w, program), digest = (name: string) => page.images.find((one: any) => one.name === name).digest
-  assert.deepEqual(w.github.repo('security-porthos').events.filter(event => event.payload.record).map(event => [event.payload.app, event.payload.image, event.payload.record]), page.images.map((one: any) => [one.name, one.digest, record]))
+  assert.deepEqual(w.github.repo('security-scanning').events.filter(event => event.payload.record).map(event => [event.payload.app, event.payload.image, event.payload.record]), page.images.map((one: any) => [one.name, one.digest, record]))
   assert.equal(page.uses[0], 'Our clusters run letterbox, outward. Pave opens a pull request in platform-clusters with the new digest')
   await says(w, program, record, 'yes')
   await ends(record)
@@ -236,8 +236,8 @@ test('Porthos looks at each image of a tool, and platform-clusters gets one pull
 
 test('Porthos holds an image of a tool up: nobody is asked for a yes', async t => {
   const { w, it, program, ask } = await begun(t, 'platform-agents', { images: ['agents'] }), { record } = (await ask()).body
-  const event = await w.until('Pave asks Porthos', () => w.github.repo('security-porthos').events.find(one => one.payload.record), () => it.turn()), image = event.payload.image as string
-  w.github.issue('security-porthos-results', { title: 'Answers', by: 'pavedroads-porthos[bot]', labels: ['answers'], body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify({ [`agents@${image.slice(7, 19)}`]: { image, answer: 'holds', why: null, looked: new Date().toISOString() } })}\n\`\`\`` })
+  const event = await w.until('Pave asks Porthos', () => w.github.repo('security-scanning').events.find(one => one.payload.record), () => it.turn()), image = event.payload.image as string
+  w.github.issue('security-scanning-results', { title: 'Answers', by: 'pavedroads-porthos[bot]', labels: ['answers'], body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify({ [`agents@${image.slice(7, 19)}`]: { image, answer: 'holds', why: null, looked: new Date().toISOString() } })}\n\`\`\`` })
   await w.until('it ends', async () => (await program.pave.records.row(record))!.state !== 'open')
   assert.deepEqual(await state(program, record), ['refused', 'Porthos holds the image agents up. Security can read why'])
 })

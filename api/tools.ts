@@ -188,7 +188,7 @@ export function toolSteps(pave: Pave): Record<string, Handler> {
     }
     if (open.length === 0) { if (images.length > 0 && job.name === 'looked-at') job.say('porthos', 'ready', { images: images.map(one => one.name) }); return { done: {} } }
     if (!asked) { job.say('pave', 'asked-porthos', {}); return { wait: 0, for: 'Porthos', keep: { asked: Date.now() } } }
-    if (!sent) for (const { name, digest } of open) await pave.github.with('security-porthos', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: name, image: digest, record: job.record } })
+    if (!sent) for (const { name, digest } of open) await pave.github.with('security-scanning', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app: name, image: digest, record: job.record } })
     const turn = late(job, 40, 'Porthos', no('Porthos gave no answer within 40 minutes. Ask again later'), 15)
     return 'wait' in turn ? { ...turn, keep: { ...turn.keep, sent: true } } : turn
   }

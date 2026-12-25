@@ -48,5 +48,5 @@ export async function once(w: World, records: Records, { record, image }: Begun)
   assert.deepEqual(all.map(row => row.ask), ['create', 'image'])
   assert.deepEqual(await what(records, all[1]!.record), ['asked', 'proofs-count', 'asked-for-development', 'healthy', 'asked-for-staging', 'healthy', 'asked-porthos', 'ready', 'done'])
   // The one thing that may go out twice is the wish to Porthos to look. It looks at the image, and says the same again.
-  assert.ok(w.github.repo('security-porthos').events.filter(event => event.payload.image === image).length <= 2)
+  assert.ok(w.github.repo('security-scanning').events.filter(event => event.payload.image === image).length <= 2)
 }

@@ -12,11 +12,11 @@ test('The page of images names each app and team on java-25, who looks after it 
   const w = await world(t), file = appFile('payments', 'checkout', 'resources:\n  db: {type: database, purpose: What was paid}\n')
   w.github.addRepo('platform-images', { 'java-25.yaml': card('java-25', 'Runs a program written in Java 25', 'base', '2027-09', '# The month is a guess, because its maker names none.\n'), 'node-26.yaml': card('node-26', 'Runs a program written for Node 26', 'base', '2029-04'), 'postgres-18.yaml': card('postgres-18', 'The database behind the word database', 'as-is', '2027-06'), 'package.json': '{}', 'other.yaml': 'kind: Something\n', 'LIST.md': LIST })
   w.github.commit('platform-golden-paths', { 'types/database-1.6.2.yaml': 'imageName: store.pavedroads.internal/pavedroads/images/postgres-18:18.7@sha256:ab\n' })
-  w.github.addRepo('payments', docker('java-25')); w.github.addRepo('payouts', docker('java-25')); w.github.addRepo('security-porthos-results', {})
+  w.github.addRepo('payments', docker('java-25')); w.github.addRepo('payouts', docker('java-25')); w.github.addRepo('security-scanning-results', {})
   const image = `ghcr.io/pavedroads/payments@sha256:${'a'.repeat(64)}`, cell = cellOf({ app: readApp(file), environment: 'staging', version: 'v1.0.0', image, record: 'R-1', versions: { api: '3.1.0', database: '1.6.2' } })
   w.github.commit('platform-deployments', { 'apps/payments/staging.yaml': cellText(cell) })
   const finding = { kind: 'flaw', what: null, id: 'CVE-2026-9538', package: 'openssl', serious: true, attacked: false, fix: null, lastDay: '2027-01-08', holds: [], images: { [`images/java-25@${'c'.repeat(12)}`]: { version: null, holds: false, exception: null } } }
-  w.github.issue('security-porthos-results', { title: 'A flaw', labels: ['finding'], by: 'pavedroads-porthos[bot]', body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify(finding)}\n\`\`\`` })
+  w.github.issue('security-scanning-results', { title: 'A flaw', labels: ['finding'], by: 'pavedroads-porthos[bot]', body: `<!-- for programs -->\n\`\`\`json\n${JSON.stringify(finding)}\n\`\`\`` })
   const program = await w.start(), get = async (who: string) => { const { status, body } = await w.call(program, who, 'GET', '/v1/images'); assert.equal(status, 200, JSON.stringify(body)); return body }
 
   const { images, turnedDown, wish } = await get('leila-haddad')

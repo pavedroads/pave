@@ -11,7 +11,7 @@ const OUTSIDE = 'pavedroads-pave-approval[bot]', PORTHOS = 'pavedroads-porthos[b
 async function scene(t: TestContext) {
   const w = await world(t)
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\nplatform-clusters: platform\n`, 'accounts.yaml': 'a-real-account: 12345678\nowen-price: 23456789\n' })
-  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {}); if (!w.github.repos.has('security-porthos-results')) w.github.addRepo('security-porthos-results', {})
+  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {}); if (!w.github.repos.has('security-scanning-results')) w.github.addRepo('security-scanning-results', {})
   w.newName('refunds')
   const get = async (program: { port: number }, path: string, who = 'yuki-tanaka') => { const { status, body } = await w.call(program, who, 'GET', path); assert.equal(status, 200, JSON.stringify(body)); return body }
   const rings = (repository: string, what: string) => w.github.issue(repository, { title: `Alarm: ${what}`, labels: ['alarm'], by: OUTSIDE, body: `${what}.\n\nOn call: Chloe Dubois.\n\n<!-- pave-outside no-copy-ready production refunds -->` })
@@ -39,7 +39,7 @@ test("An alarm's issue that was opened while Pave was off gets its number and it
 test("Marta's morning: what rings, what has a last day, which update waits and which merged by itself, and only her team sees it", async t => {
   const { w, get, rings } = await scene(t), program = await w.start(), alarm = rings('refunds', 'refunds-api: slower than promised')
   const finding = { kind: 'flaw', what: null, id: 'CVE-2026-1234', package: 'openssl', serious: true, attacked: false, fix: '3.5.2', lastDay: '2027-01-08', holds: [], images: { [`refunds@${'a'.repeat(12)}`]: { version: 'v1.0.0', holds: false, exception: null } } }
-  for (const one of [finding, { ...finding, id: 'CVE-2026-9', package: 'glibc', fix: null, lastDay: null }]) w.github.issue('security-porthos-results', { title: 'A flaw', labels: ['finding'], by: PORTHOS, body: `A flaw\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify(one)}\n\`\`\`` })      // the second has no fix yet, so no last day
+  for (const one of [finding, { ...finding, id: 'CVE-2026-9', package: 'glibc', fix: null, lastDay: null }]) w.github.issue('security-scanning-results', { title: 'A flaw', labels: ['finding'], by: PORTHOS, body: `A flaw\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify(one)}\n\`\`\`` })      // the second has no fix yet, so no last day
   for (const [head, title] of [['one', 'Bump postgres from 3.4.10 to 3.4.11'], ['two', 'Bump jose from 6.3.0 to 6.3.1']] as const) { w.github.commit('refunds', { [head]: 'x' }, title, { branch: head, by: 'dependabot[bot]' }); w.github.open('refunds', { title, head, by: 'dependabot[bot]' }) }
   const merged = w.github.repo('refunds').pulls[1]!
   Object.assign(merged, { state: 'closed', merged: w.github.main('refunds').sha, updated: new Date().toISOString() })
@@ -54,7 +54,7 @@ test("Marta's morning: what rings, what has a last day, which update waits and w
 })
 
 /** A finding as Porthos writes it down. `images`: each place that has it, with its own last day. */
-const finds = (w: World, key: string, kind: string, images: Record<string, string | null | object>, more: object = {}) => w.github.issue('security-porthos-results', { title: key, labels: ['finding'], by: PORTHOS, body: `For people.\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify({
+const finds = (w: World, key: string, kind: string, images: Record<string, string | null | object>, more: object = {}) => w.github.issue('security-scanning-results', { title: key, labels: ['finding'], by: PORTHOS, body: `For people.\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify({
   key, kind, what: null, id: null, package: null, serious: false, attacked: false, fix: null, lastDay: null, holds: [], exceptions: {}, ...more,
   images: Object.fromEntries(Object.entries(images).map(([name, one], i) => [name.startsWith('code/') ? name : `${name}@${String(i).repeat(12)}`, { version: '3.5.1', holds: false, exception: null, ...(typeof one === 'object' && one ? one : { fix: one && '3.5.2', lastDay: one }) }])),
 })}\n\`\`\`\n` })
@@ -72,10 +72,10 @@ test("Tom's and Amara's morning: what is open in our own images and programs, on
   finds(w, 'CVE-2026-6 openssl', 'flaw', { portal: '2027-01-03', 'pave-approval': '2027-01-03' }, flaw('CVE-2026-6')).by = 'a-stranger'      // only Porthos can say what it found
   const base = finds(w, 'blocked base node-26', 'blocked', { 'images/node-26': { holds: true } }, { what: 'base' }), moved = finds(w, 'moved pave 111111111111', 'moved', { pave: {} }, { what: 'sha256:22' }), blind = finds(w, 'blind code', 'blind', { 'code/platform-clusters': {}, 'code/ledger': {} })
 
-  const link = ({ number }: { number: number }) => `https://github.com/pavedroads/security-porthos-results/issues/${number}`, lines = async (team: string, who: string) => (await list(team, who)).list.map((one: any) => [one.app, one.what, one.link])
+  const link = ({ number }: { number: number }) => `https://github.com/pavedroads/security-scanning-results/issues/${number}`, lines = async (team: string, who: string) => (await list(team, who)).list.map((one: any) => [one.app, one.what, one.link])
   assert.deepEqual(await lines('platform', 'tom-fischer'), [
     [undefined, 'people: CVE-2026-2 in openssl, and attackers use it. Nothing new goes live with it', link(used)],
-    [undefined, '3 images that others made need a newer version, and attackers use a flaw in 1 of them. 2 could not be looked at', 'https://github.com/pavedroads/security-porthos-results/issues?q=is%3Aopen+label%3Aplatform'],
+    [undefined, '3 images that others made need a newer version, and attackers use a flaw in 1 of them. 2 could not be looked at', 'https://github.com/pavedroads/security-scanning-results/issues?q=is%3Aopen+label%3Aplatform'],
     [undefined, 'images/java-25 and images/node-26: CVE-2026-1 in openssl, a serious flaw. Last day 8 January', link(late)],
     [undefined, 'portal: CVE-2026-5 in openssl, a serious flaw. Last day 15 January', link(both)],
   ])

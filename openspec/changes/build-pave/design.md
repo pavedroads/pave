@@ -46,7 +46,7 @@ The whole command:
 | OpenRiti | the shares stay, by hand one goes back | kept, answer 9 |
 | GitHub | goes on, or back, as the figures say; Git follows | kept, answer 9 |
 | approval machine | goes on | nothing that needs a yes |
-| Porthos, staging | goes on | two named people sign (`security-porthos/ready`) |
+| Porthos, staging | goes on | two named people sign (`security-scanning/ready`) |
 | sign-in | goes on, by hand one goes back | nobody new comes in |
 | Pave | the shares stay, then goes on | waits. By hand one goes back or stops an app (`platform-clusters/delivery`), two owners go forward (`platform-deployments/cells`) |
 

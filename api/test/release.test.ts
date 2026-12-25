@@ -128,7 +128,7 @@ test('Pave refuses a promote and says what is missing: staging, 30 minutes, Port
   w.kube.state('refunds', 'staging', { ill: new Date().toISOString() })
   assert.deepEqual(await ask(), [422, 'v1.0.0 is not healthy in staging.'])
   w.kube.healthy('refunds', 'staging', 31)
-  const proofs = w.github.repo('security-porthos').proofs, looked = proofs.get(first.image)!
+  const proofs = w.github.repo('security-scanning').proofs, looked = proofs.get(first.image)!
   proofs.delete(first.image)
   assert.deepEqual(await ask(), [422, 'Porthos has not said ready for v1.0.0.'])
   proofs.set(first.image, looked)
@@ -207,7 +207,7 @@ test('Whom a version reaches: everybody, some of our apps, nobody, or nobody at 
 })
 
 test('A yes of Porthos that has ended: it looks once more, and the release goes on by itself', async t => {
-  const { w, program, first } = await ready(t), porthos = w.github.repo('security-porthos'), looks = () => porthos.events.filter(one => one.payload.image === first.image).length, old = porthos.proofs.get(first.image)!, hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
+  const { w, program, first } = await ready(t), porthos = w.github.repo('security-scanning'), looks = () => porthos.events.filter(one => one.payload.image === first.image).length, old = porthos.proofs.get(first.image)!, hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
   const until = (end: string) => ({ ...old[0] as any, predicate: { image: first.image, until: end, exceptions: [] } }), before = looks()
   porthos.proofs.set(first.image, [until(hours(-1))])
   const said = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
