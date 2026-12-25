@@ -10,8 +10,9 @@ import { home, writeAlone } from '../kept.ts'
 import { front, type Front } from '../run/front.ts'
 import { build, dockerfileOf, start, startCommand, type Running } from '../run/program.ts'
 import * as stores from '../run/stores.ts'
-import { callers, cluster, inside, play } from '../run/ways.ts'
+import { adding, callers, cluster, forOurPeople, personLine, play } from '../run/ways.ts'
 import { bold, dim, green, list, red } from '../say.ts'
+import { signedIn } from '../sign-in.ts'
 
 type Ends = (() => unknown)[]
 type Say = (line: string) => void
@@ -31,12 +32,20 @@ export async function run({ flags, say }: Input): Promise<Output> {
     const { keys, pass } = cluster()
     const running: Running[] = [], fronts: Front[] = []
     ends.push(async () => { await Promise.all(running.map(it => it.stop())); for (const it of fronts) it.close() })
-    for (const [name] of chosen) {
-      const { behind } = fronts[fronts.push(await front(8080 + fronts.length)) - 1]
-      if (!usedInside(app, name)) continue
-      const way = await inside(behind, pass(app.name, app.name))
-      ends.push(way.stop)
-      ways.set(name, way.url)
+    // Without a sign-in it is one of our invented people, so the page can be tried all the same.
+    const person = signedIn()?.account ?? 'leila-haddad'
+    for (const [name, component] of chosen) {
+      const it = fronts[fronts.push(await front(8080 + fronts.length)) - 1]
+      if (forOurPeople(component.openTo)) {
+        const door = await adding(it.behind, theirs => ({ ...theirs, [personLine]: person }))
+        ends.push(door.stop)
+        it.to = door.port
+      }
+      if (usedInside(app, name)) {
+        const way = await adding(it.behind, theirs => ({ authorization: `Bearer ${pass(app.name, app.name)}`, ...theirs }))
+        ends.push(way.stop)
+        ways.set(name, `http://127.0.0.1:${way.port}`)
+      }
     }
     let waiting = flags.component ? [] : kept
     for (const [name, component] of chosen) {
@@ -49,6 +58,7 @@ export async function run({ flags, say }: Input): Promise<Output> {
       if (component.type === 'job') continue
       if (!await well(behind, it, () => over)) break
       say(`${green('running')} ${name} ${answers(component) ? bold(`http://localhost:${port}`) : ''}`.trim())
+      if (forOurPeople(component.openTo)) say(`  you are ${person} there`)
       readyCalls(app, component, port, pass, say, ends)
       // Whoever uses a database has made its tables by now.
       const theirs = waiting.filter(store => component.uses?.includes(store.name))

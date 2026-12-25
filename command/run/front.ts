@@ -2,7 +2,8 @@
 // If the component took the address itself, another program could slip in between and answer in its place.
 import { connect, createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 
-export type Front = { port: number, behind: number, close: () => void }
+/** behind: the port for the component itself. to: where the calls go, which is there, or somebody who adds a line on the way. */
+export type Front = { port: number, behind: number, to: number, close: () => void }
 
 /** localhost is both of these, and which one comes first differs from laptop to laptop. */
 const hosts = ['127.0.0.1', '::1']
@@ -17,15 +18,15 @@ export async function front(port: number): Promise<Front> {
   const open = new Set<Socket>(), chosen = createServer(), behind = await listen(chosen, 0, '127.0.0.1')
   await new Promise(done => chosen.close(done))
   const through = (here: Socket) => {
-    const there = connect(behind, '127.0.0.1')
+    const there = connect(it.to, '127.0.0.1')
     for (const [one, other] of [[here, there], [there, here]]) {
       open.add(one)
       one.on('error', () => other.destroy()).on('close', () => { open.delete(one); other.end() }).pipe(other)
     }
   }
   const servers = hosts.map(() => createServer(through)), took = await Promise.all(servers.map((server, k) => listen(server, port, hosts[k])))
-  const close = () => { for (const server of servers) server.close(); for (const socket of open) socket.destroy() }
-  if (took.every(Boolean)) return { port, behind, close }
-  close()
+  const it: Front = { port, behind, to: behind, close: () => { for (const server of servers) server.close(); for (const socket of open) socket.destroy() } }
+  if (took.every(Boolean)) return it
+  it.close()
   return front(port + 1)
 }
