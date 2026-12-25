@@ -4,7 +4,7 @@ import { access, answerLook, look, looks, word } from './access.ts'
 import { alarm } from './clock.ts'
 import { costLine, mayCreate, newApp } from './create.ts'
 import { numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
-import { agreed, somebodyElse, whoSaysYes } from './halt.ts'
+import { agreed, somebodyElse, toGoLive, whoIsAsked, whoSaysYes } from './halt.ts'
 import { mayStart, missed, target, whereBack } from './orders.ts'
 import { hurry } from './hurry.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
@@ -117,6 +117,8 @@ const orderCall = (what: 'pause' | 'resume' | 'start' | 'stop') => async (call: 
 async function rollback(call: Call): Promise<Answer> {
   const { pave, org, body } = call, [app = ''] = call.params, team = teamOf(org, app)
   mine(call, team, app, { onCall: true })
+  // What others installed can't be taken away from them. They name the version before again, and Pave has nothing to do.
+  if (isTool(app)) throw limit(`What came out of ${app} stays, and Pave runs none of it`, '/no/too-old-to-go-back-to/', { fix: 'name the version before again where you use it. A newer version mends it', owner: team })
   const reason = sentence(body.reason, 'why, such as INC-209'), { stand } = await target(pave, app, 'production'), { from, to } = await whereBack(pave, app, stand, body.version)
   await again(call)
   const input = { do: 'rollback', environment: 'production', from, to: { version: to.version, image: to.image, record: to.record } }
@@ -139,12 +141,12 @@ async function promote(call: Call): Promise<Answer> {
     if (state?.step !== 'closed' || !state.ill || !newest || had?.answer?.more?.version === newest.version) throw new No(409, `${open.record} is on its way already. The next release waits for it`, '/no/already-under-way/', { owner: called(open.person) })
     never = had?.answer?.more?.version
   }
-  const one = await candidate(pave, org, app), waits = isPractice(app) ? 'the check of pave-approval' : whoSaysYes(org, team, who.name), plan = planOf(org, app, team, who.name, one)
+  const one = await candidate(pave, org, app), waits = isPractice(app) ? 'the check of pave-approval' : toGoLive(org, team), plan = planOf(org, app, team, who.name, one)
   if (never && !call.plan) await pave.records.end(open!.record, 'taken-back', who.name, { text: `${never} never came up in production, and no customer had it. ${one.version} takes its place` })
   return begin(call, {
     ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: one.live && state?.step !== 'closed' ? '53 minutes after the yes' : '15 minutes after the yes', would: plan,
     steps: steps('look-once-more', 'freeze', 'production', 'publish', 'calls', 'latest', 'tell')({ again: one.again, image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
-    more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : [])], asked: approversOf(org, team).filter(name => name !== who.name).map(firstName) },
+    more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : [])], asked: whoIsAsked(org, team, who.name) },
   })
 }
 
@@ -160,9 +162,10 @@ async function goOn(call: Call): Promise<Answer> {
 async function retire(call: Call): Promise<Answer> {
   const { pave, org, who } = call, [app = ''] = call.params, team = teamOf(org, app)
   mine(call, team, app)
+  // Two people, one of them an approver (`lost` in guardrails/approval/judge.ts): when an approver asks, anybody who works on the code may be the other one.
   const lost = await wouldBeLost(pave, app), callers = await stillCalled(pave, app), names = approversOf(org, team).filter(name => name !== who.name).map(firstName)
   if (callers.length) throw limit(`Not yet: ${list(callers)} still ${callers.length > 1 ? 'call' : 'calls'} it. Remove that line, then ask again. ${list(names, 'or')} has to agree. ${lost.filter(line => line.startsWith('the data')).map(line => line.replace(/^the data in \S+/, 'The data')).join('. ') || 'It keeps no data'}`, '/no/still-called/', { ask: list(callers) })
-  const practice = isPractice(app), waits = practice ? 'the check of pave-approval' : whoSaysYes(org, team, who.name)
+  const practice = isPractice(app), waits = practice ? 'the check of pave-approval' : approversOf(org, team).includes(who.name) ? somebodyElse(org, team, who.name) : whoSaysYes(org, team, who.name)
   return begin(call, { ask: 'retire', app, team, reason: why(call.body), what: {}, steps: steps(...(practice ? [] : ['yes']), 'close', 'cells-out', 'retired-line')({ waits, kind: 'retire', text: lost.join('. ') }), usually: '10 minutes after the yes', yes: !practice, would: [...lost, ...(practice ? [] : [`needs ${waits}`])], more: { lost } })
 }
 
@@ -293,7 +296,7 @@ async function takeBack(call: Call): Promise<Answer> {
   return { status: 202, body: { record, page: pave.page(record), waitsFor: 'nobody', usually: 'at once' } }
 }
 /** Steps in which nothing has happened yet, because somebody has to agree first. */
-const BEFORE_THE_YES = ['yes', 'look-once-more', 'freeze', 'production', 'partner', 'exception', 'team', 'person', 'end-team', 'move']
+const BEFORE_THE_YES = ['yes', 'look-once-more', 'freeze', 'production', 'partner', 'exception', 'team', 'person', 'end-team', 'move', 'hold-draft', 'signed-build', 'compare', 'looked-at', 'yes-to-version']
 /** "That was not me": what waits is refused at once, and a release of theirs goes back. */
 async function notMe(call: Call, { told = false, rehearsal = false } = {}): Promise<Answer> {
   const { pave, org, who } = call, record = call.params[0]!, row = await pave.records.row(record), entries = await pave.records.entries(record)

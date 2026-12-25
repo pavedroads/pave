@@ -32,7 +32,7 @@ const story = (p: Reason) => [
   p.why && ['Why', p.why],
   ['Asked', [p.asked.by, isTime(p.asked.at) && date(p.asked.at), p.asked.with && `with ${p.asked.with}`].filter(Boolean).join(', ')],
   p.agreed && ['Agreed', <>{p.agreed.by}{p.agreed.change && <>, {p.agreed.link ? <Link to={p.agreed.link}>{p.agreed.change}</Link> : p.agreed.change}</>}</>],
-  p.live && ['Live', [p.live.version, askedBy(p.live)].filter(Boolean).join(', ')],
+  ['Live', p.live ? [p.live.version, askedBy(p.live)].filter(Boolean).join(', ') : 'not yet'],
   p.rules && ['Rules', `${p.rules.passed} passed, ${some(p.rules.exceptions, 'exception')}`],
   p.cost !== undefined && ['Cost', `${pounds(p.cost)} a month`],
   p.backup && ['Backup', `every ${p.backup.every}, ${p.backup.tested ? `last restore test ${date(p.backup.tested)}` : 'no restore test yet'}`],

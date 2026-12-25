@@ -7,7 +7,7 @@ import { Aside } from './Aside'
 import { usePave } from './ask'
 import { appPage, teamPage } from './entity'
 import { Answered, Card, Cards, Code, Figures, Line, Marked, Note, Quiet, RecordLink, Rows, Used } from './look'
-import { clock, date, moment, plain, pounds, title, whoSays } from './words'
+import { clock, date, large, moment, plain, pounds, sentence, title, waits, whoSays } from './words'
 
 export const TeamPages = () => (
   <Routes>
@@ -67,9 +67,9 @@ function Overview({ answer }: { answer: Team }) {
       <Cards>
         <Card title="Waits for a yes" wide={7}>
           <Figures card={answer.waits} asOf={asOf}>
-            {waits => (waits.list.length === 0 ? <Quiet>Nothing waits.</Quiet> : (
+            {({ list }) => (list.length === 0 ? <Quiet>Nothing waits.</Quiet> : (
               <>
-                {waits.list.map(w => (
+                {list.map(w => (
                   <div key={w.record} style={{ marginBottom: 12 }}>
                     <Typography><b>{w.what}</b> waits for {whoSays(w.who)}, since {moment(w.since, asOf)}. Run record <RecordLink record={w.record} />.</Typography>
                     <Button color="primary" variant="outlined" size="small" href={w.yes} style={{ marginTop: 8 }}>Open the page for the yes</Button>
@@ -89,7 +89,14 @@ function Overview({ answer }: { answer: Team }) {
                 head={['App', 'In production', 'Its promise', '>A month']}
                 rows={answer.apps.map(a => [
                   <Link to={appPage(a.name)}><b>{a.name}</b></Link>,
-                  a.version ? <Marked healthy={a.healthy}><Code>{a.version}</Code></Marked> : <Quiet>waits for {a.waitsFor ?? 'its first release'}</Quiet>,
+                  a.version
+                    ? (
+                      <>
+                        <Marked healthy={a.healthy}><Code>{a.version}{a.share !== undefined && a.share < 100 && ` ${a.share}%`}</Code></Marked>
+                        {(a.says ?? a.waitsFor) && <Quiet>{sentence(large(a.says ?? waits(a.waitsFor!)))}</Quiet>}
+                      </>
+                    )
+                    : <Quiet>waits for {a.waitsFor ?? 'its first release'}</Quiet>,
                   a.keepsPromise === undefined ? <Quiet>{a.version ? 'no figures yet' : 'waits for the first call'}</Quiet> : a.keepsPromise ? 'kept' : 'goal missed',
                   a.cost === undefined ? '' : pounds(a.cost),
                 ])}

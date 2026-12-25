@@ -24,6 +24,23 @@ test('A quiet Sunday', async t => {
   assert.deepEqual([it.asked.at(-1)!.path, it.asked.at(-1)!.body], ['/v1/apps/refunds/go-on', { reason: 'A quiet Sunday' }])
 })
 
+test('How far is the next version of one of our own tools?', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  const out = { version: 'v1.0.1', word: 'Latest', what: 'Give Maven more time', wrote: 'Owen', asked: '', live: '2027-09-14T01:12:00Z', share: 100 }, answers = (body: object) => { it.says['GET /v1/apps/workflows/releases'] = () => ({ status: 200, body }) }
+  answers({ versions: [out], next: { version: 'v1.0.2', says: 'Nobody has asked for it yet' } })
+  assert.equal((await pave('release status workflows')).out, 'v1.0.1 is the newest version, since 14 September 2027\nv1.0.2: Nobody has asked for it yet\nAsk for it: pave release promote workflows')
+  assert.equal((await pave('release list workflows')).out, 'v1.0.1  Latest  14 September 2027  Give Maven more time  by hand')
+  answers({ versions: [out], next: { version: 'v1.0.2', says: 'Waits for a yes from Tom', record: 'R-1085', yes: 'http://approve.pavedroads.localhost:7080/requests/R-1085' } })
+  const waits = await pave('release status workflows')
+  assert.deepEqual([waits.exit, waits.out.split('\n').slice(1)], [10, ['v1.0.2: Waits for a yes from Tom', 'Run record R-1085, decide at http://approve.pavedroads.localhost:7080/requests/R-1085', 'Wait here: pave release status workflows --wait']])
+  answers({ versions: [], next: { version: 'v1.0.0', says: 'Nobody has asked for it yet' } })
+  assert.equal((await pave('release status workflows')).out, 'workflows has no version yet. A person makes the first one by hand.\nv1.0.0: Nobody has asked for it yet')
+  // What it brings may be long, so each change has a line of its own.
+  it.says['POST /v1/releases'] = () => ({ status: 202, body: { record: 'R-1085', page: 'http://approve.pavedroads.localhost:7080/requests/R-1085', waitsFor: 'a second look at the draft', usually: '10 minutes', version: 'v1.0.2', changes: ['Give Maven more time (#11)', 'Ask GitHub again (#14)'], asked: ['Tom'] } })
+  assert.match((await pave('release promote workflows')).out, /^Give Maven more time \(#11\)\nAsk GitHub again \(#14\)\nTom is asked\.\n/)
+})
+
 test('A rule says no', async t => {
   const { it, pave } = await platform(t)
   await pave('login')
@@ -47,6 +64,17 @@ test('03:12', async t => {
   assert.match(ran.out, /^v1\.2\.0 back to v1\.1\.0\n/)
   assert.match(ran.out, /Done in \d+ s\.\nNo approval needed: v1\.1\.0 ran healthy here before\.\nCheckout was told\.$/)
   assert.deepEqual(it.asked.find(a => a.method === 'POST')!.body, { version: 'v1.1.0', reason: 'INC-209' })
+})
+
+test('After going back, and while a release moves, the command names the versions that have the calls', async t => {
+  const { it, pave } = await platform(t), live = new Date().toISOString(), one = { what: 'A change', wrote: 'Owen Price', asked: 'Owen Price', live, record: 'R-1077' }
+  await pave('login')
+  const says = async (versions: object[]) => { it.says['GET /v1/apps/refunds/releases'] = () => ({ status: 200, body: { versions } }); return (await pave('release status refunds')).out }
+  assert.equal(await says([{ ...one, version: 'v1.2.0', word: 'Pre-release', share: 0, back: { at: live, by: 'Chloe Dubois' } }, { ...one, version: 'v1.1.0', word: 'Latest', share: 100 }]), 'v1.1.0 has every call, since today')
+  assert.equal(await says([{ ...one, version: 'v1.2.0', word: 'Pre-release', share: 10 }, { ...one, version: 'v1.1.0', word: 'Latest', share: 90 }]), 'v1.2.0 gets 10 of 100 calls\nv1.1.0 gets 90 of 100 calls')
+  assert.equal(await says([{ ...one, version: 'v1.2.0', word: 'Pre-release', share: 100 }, { ...one, version: 'v1.1.0', word: 'Latest', share: 0 }]), 'v1.2.0 has every call')
+  assert.equal(await says([{ ...one, version: 'v1.0.0', word: 'Pre-release', share: 0 }]), 'No customer has refunds yet.', 'a first version is closed for ten minutes')
+  assert.equal(await says([{ ...one, version: 'v1.2.0', word: 'Latest', share: 0 }, { ...one, version: 'v1.1.0', word: 'Older', share: 0 }]), 'No call gets to refunds right now. See why: pave app status refunds', 'somebody stopped it')
 })
 
 test('GitHub lets nobody comment at 03:12: the command does not claim that Checkout was told', async t => {
@@ -153,6 +181,48 @@ test('Sofia says no', async t => {
     assert.equal(ran.exit, exit, state)
     assert.equal(ran.err, `Release R-1077: ${says}.`)
   }
+})
+
+test('An approver who asks hears that their own yes counts, and where to give it', async t => {
+  const { it, pave } = await platform(t), page = 'http://approve.pavedroads.localhost:7080/requests/R-1068', asked = { person: 'Marta Nowak', at: new Date().toISOString() }
+  await pave('login')
+  it.says['POST /v1/releases'] = () => ({ status: 202, body: { record: 'R-1068', page, waitsFor: 'a yes from Marta or Ravi', usually: '15 minutes after the yes', version: 'v1.0.0', changes: ['It costs about £15 a month more'], asked: ['you', 'Ravi'] } })
+  const states = [{ state: 'open', waitsFor: 'a yes from Marta or Ravi', yes: page }, { state: 'open', waitsFor: 'v1.0.0 runs. It stays closed for ten minutes, until 05:10, and then it gets every call' }, { state: 'done', entries: [{ n: 1, at: asked.at, who: 'pave', what: 'latest', data: { version: 'v1.0.0', reach: 'payments can call v1.0.0 now. It has no public address, because app.yaml opens nothing to the public', says: 'v1.0.0 is Latest' } }] }]
+  it.says['GET /v1/records/R-1068'] = () => ({ status: 200, body: { record: 'R-1068', ask: 'release', app: 'refunds', asked, entries: [], ...states.shift()! } })
+  const ran = await pave('release promote refunds --wait')
+  assert.deepEqual([ran.exit, ran.out.split('\n').map(line => line.trim()).filter(Boolean)], [0, [
+    'It costs about £15 a month more', 'You and Ravi are asked.', 'waiting for: a yes from Marta or Ravi', `the yes is given here: ${page}`,
+    'waiting for: v1.0.0 runs. It stays closed for ten minutes, until 05:10, and then it gets every call', '00:00 v1.0.0 is Latest',
+    'refunds: payments can call v1.0.0 now. It has no public address, because app.yaml opens nothing to the public.',
+  ]], ran.err)
+})
+
+test('While a first version is closed, no customer has it, and only one sentence says how it is', async t => {
+  const { it, pave } = await platform(t), says = 'v1.0.0 runs. It stays closed for ten minutes, until 05:10, and then it gets every call'
+  await pave('login')
+  it.says['GET /v1/apps/refunds/releases'] = () => ({ status: 200, body: { next: { version: 'v1.0.0', says, record: 'R-1068' }, versions: [{ version: 'v1.0.0', word: 'Pre-release', what: 'The first version', wrote: '', asked: 'Marta Nowak', live: '2026-12-25T04:58:30Z', share: 0, record: 'R-1068' }] } })
+  assert.deepEqual((await pave('release status refunds')).out.split('\n').slice(0, 3), ['No customer has refunds yet.', `v1.0.0: ${says}`, 'Run record R-1068'])
+})
+
+test('Why an app is here: each part begins with its name, and what never went to customers says so', async t => {
+  const { it, pave } = await platform(t), asked = { by: 'Ines Carvalho', at: '2024-03-04T03:41:00Z' }, records = ['R-1012']
+  await pave('login')
+  it.says['GET /v1/records'] = () => ({ status: 200, body: { parts: [{ name: 'merchant-app', what: 'The app', why: 'Shows a business its money', asked, live: { version: 'v1.0.0', asked: 'Ines Carvalho' }, records }, { name: 'web', what: 'A component of the type web', why: 'Shows a business its money', asked, records }] } })
+  assert.equal((await pave('why merchant-app')).out, `merchant-app, the app
+
+Why    Shows a business its money
+Asked  Ines Carvalho, 4 March 2024
+Live   v1.0.0, asked by Ines Carvalho
+
+Run records R-1012
+
+web, a component of the type web
+
+Why    Shows a business its money
+Asked  Ines Carvalho, 4 March 2024
+Live   not yet
+
+Run records R-1012`)
 })
 
 test('02:12 on Tuesday', async t => {

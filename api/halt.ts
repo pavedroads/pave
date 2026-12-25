@@ -41,6 +41,13 @@ function others(org: Org, team: string, but: string): { own: string[]; buddy?: s
   const buddy = org.teams.get(team)?.buddy
   return { own: work(team), buddy, theirs: work(buddy) }
 }
+/** Who is asked to put something live. An approver may do that alone, also after asking for it, because somebody else read each change by then (`live` in guardrails/approval/judge.ts). */
+export function whoIsAsked(org: Org, team: string, me?: string): string[] {
+  const own = approversOf(org, team), names = own.length > 0 ? own : approversOf(org, org.teams.get(team)?.buddy ?? 'platform')
+  return [...(me && names.includes(me) ? ['you'] : []), ...names.filter(name => name !== me).map(firstName)]
+}
+/** "a yes from Marta or Ravi" in the record, and "a yes from you or Ravi" for Marta. */
+export const toGoLive = (org: Org, team: string, me?: string): string => `a yes from ${list(whoIsAsked(org, team, me), 'or') || `an approver of ${called(team)}`}`
 /** "a yes from Leila or Owen, or from somebody in Settlement". In a team of one: "a yes from Leila or Owen of Checkout". */
 export const somebodyElse = (org: Org, team: string, but: string): string => {
   const { own, buddy, theirs } = others(org, team, but), names = (some: string[]) => list(some.map(firstName), 'or')
@@ -48,7 +55,7 @@ export const somebodyElse = (org: Org, team: string, but: string): string => {
 }
 /** Who finds it under "Waits for you": the team itself, and the buddy team only when nobody else is there. */
 export const askedFor = (org: Org, team: string, but: string): string[] => { const { own, theirs } = others(org, team, but); return own.length ? own : theirs }
-/** "a yes from Sofia or Yuki". Whoever asks never counts. */
+/** "a yes from Sofia or Yuki". Here whoever asks never counts. */
 export function whoSaysYes(org: Org, team: string, but: string): string {
   const names = approversOf(org, team).filter(name => name !== but)
   return names.length > 0 ? `a yes from ${list(names.map(firstName), 'or')}` : `a yes from an approver of ${called(team)}`
