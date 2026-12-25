@@ -1,6 +1,6 @@
 # Pave
 
-The front door of Paved Roads. A team starts an app, changes it, brings it to every customer and goes back, without waiting for another team. Pave asks for a yes where one is needed, and can never give one itself.
+The front door of Paved Roads. A team starts an app, changes it, brings it to every customer and goes back, without waiting for another team. Pave asks for a yes where one is needed, and can never give one itself. What it promises, and how far it is: [the spec](openspec/changes/build-pave/proposal.md), and [what is done and what is not](openspec/changes/build-pave/tasks.md).
 
 Paved Roads is an invented payments firm on a real platform. Everything here is public.
 
@@ -51,6 +51,13 @@ To see what the cell maker makes of a cell file, give it a folder with `apps/`, 
 ```
 node cells/show.ts FOLDER refunds production
 ```
+
+## What it can't do yet
+
+- There is no version of the command to download. [Take it from the source](docs/install.md#from-the-source).
+- A message that was put aside can't be sent again from here.
+- An app that already has code, and one in Java, were never brought in for real. All five of today are in Node and began with our starter code.
+- Nobody has moved an app to another team, or ended one with a database.
 
 ## How a release moves
 
