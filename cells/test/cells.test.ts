@@ -1,6 +1,6 @@
 import { deepEqual, equal, notEqual, ok, throws } from 'node:assert/strict'
 import { test } from 'node:test'
-import { bind, check, firstState, freeze, placeOf, plates, wishOf } from '../cells.ts'
+import { bind, check, firstState, freeze, hostsOf, placeOf, plates, sharedOf, wishOf } from '../cells.ts'
 import type { Cell, State, Thing } from '../cells.ts'
 import { frozen, refunds, running, shared } from './world.ts'
 
@@ -99,9 +99,9 @@ test('The bank asks to wait: a line in the file stops one part, or all', () => {
   const job = refunds({ components: { ...cell.components, 'payout-file': { type: 'job 1.3.0', schedule: '30 2 * * *', objectives: { within: '45 minutes' }, paused: 'R-1101' } } })
   equal(one(objects(job, running(job)), 'ReleaseBinding', 'refunds-payout-file-production').state, 'Undeploy')                 // no file goes at 02:30
   deepEqual(wishOf(stop('sender'), frozen(cell), placeOf(cell)).paused, ['sender'])
-  deepEqual(wishOf({ ...cell, paused: 'none' }, frozen(cell), placeOf(cell)).paused, ['*'])
+  deepEqual(wishOf({ ...cell, paused: 'R-1101' }, frozen(cell), placeOf(cell)).paused, ['*'])
   check(stop('sender'), shared)
-  throws(() => check({ ...cell, paused: true as any }, shared), /name the run record that stopped it/)
+  for (const paused of [true as any, 'none', '']) throws(() => check({ ...cell, paused }, shared), /name the run record that stopped it/)
 })
 
 test('A word that nobody knows is refused, also inside a component or a resource', () => {
@@ -110,6 +110,22 @@ test('A word that nobody knows is refused, also inside a component or a resource
   throws(() => check(refunds({ components: { api, sender: { ...sender, pause: 'R-1101' } as any } }), shared), /sender: nobody knows the word "pause"/)
   throws(() => check(refunds({ resources: { ...cell.resources, db: { ...cell.resources!.db, public: true } as any } }), shared), /db: nobody knows the word "public"/)
   throws(() => check(refunds({ components: undefined }), shared), /it has no components/)
+  throws(() => check(refunds({ components: { api, sender: { ...sender, objectives: { witin: '1 minute' } as any } } }), shared), /sender\/objectives: nobody knows the word "witin"/)
+  for (const copies of [200, -1, 1.5, '3' as any]) throws(() => check(refunds({ components: { api: { ...api, copies }, sender } }), shared), /api: copies go from 0 to 20/)
+})
+
+test('Whoever calls shows a pass for that one app, and whoever is called has the keys to check it', () => {
+  const cell = refunds(), releases = freeze(cell, shared, placeOf(cell)).objects.map(o => o.spec)
+  const parameters = (name: string) => releases.find(r => r.owner.componentName === name).componentProfile.parameters
+  deepEqual([parameters('refunds-api').app, parameters('refunds-api').part, parameters('refunds-api').passes], ['refunds', 'api', ['payments']])
+  deepEqual(parameters('refunds-sender').passes, ['payments'])                                                                 // none for the partner
+  const keys = (file: Cell, name: string, where = file.environment) => one(bind(file, frozen(file), running(file), shared, placeOf(file, 41)), 'ReleaseBinding', `${name}-${where}`).componentTypeEnvironmentConfigs.keys
+  deepEqual([keys(cell, 'refunds-api'), keys(refunds({ environment: 'staging' }), 'refunds-api'), keys(cell, 'refunds-sender')], ['keys of production', 'keys of nonprod', undefined])
+  equal(keys(refunds({ components: { api: { ...cell.components.api, openTo: ['public'] } } }), 'refunds-api'), '')              // no other app may call it
+  const preview = refunds({ environment: 'preview' }), made = freeze(preview, shared, placeOf(preview, 41)).objects[0].spec.componentProfile.parameters
+  deepEqual([made.name, made.app, made.passes], ['refunds-pr-41-api', 'refunds', ['payments']])                                  // it calls as refunds
+  const text = JSON.stringify({ platform: { issuer: 'x', keys: [] }, production: { issuer: 'x', keys: [{ kid: 'a' }] } })
+  deepEqual(sharedOf([], [], 'r', '', text).keys, { platform: '{"keys":[]}', production: '{"keys":[{"kid":"a"}]}' })
 })
 
 test('Before production an app answers at its own address, also when its file opens nothing', () => {
@@ -119,6 +135,7 @@ test('Before production an app answers at its own address, also when its file op
   deepEqual(doors(only('development', { api })), [['refunds-api-public', 'paved-public', 'refunds']])
   deepEqual(doors(only('staging', { api, web })), [['refunds-web-public', 'paved-public', 'refunds']])
   deepEqual(doors(only('production', { api })), [])
+  deepEqual([hostsOf(only('development', { api }), placeOf(only('development', { api }))), hostsOf(only('production', { api }), placeOf(only('production', { api })))], [['refunds'], []])
   deepEqual(doors(only('development', { web: { ...web, openTo: ['staff'] } })), [['refunds-web-staff', 'paved-staff', 'refunds']])      // the sign-in stands before it
   deepEqual(doors(only('production', { api: { ...api, openTo: ['public'] }, web: { ...web, openTo: ['public'] } })), [['refunds-api-public', 'paved-public', 'api-refunds'], ['refunds-web-public', 'paved-public', 'refunds']])
 })

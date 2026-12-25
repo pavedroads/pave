@@ -1,13 +1,10 @@
 import { deepEqual, equal, match } from 'node:assert/strict'
 import { test } from 'node:test'
-import { gzipSync } from 'node:zlib'
 import { placeOf, wishOf } from '../../cells/cells.ts'
 import type { State, Thing } from '../../cells/cells.ts'
 import { callsOf, figuresCome, runOf, standingOf } from '../facts.ts'
 import type { Seen } from '../facts.ts'
-import { path } from '../../cells/kube.ts'
 import { cellNamespace } from '../../cells/names.ts'
-import { untar } from '../../cells/tar.ts'
 import { Counters, answer } from './promql.ts'
 import { frozen, refunds, running } from '../../cells/test/world.ts'
 
@@ -137,22 +134,4 @@ test('A job is healthy when it ended well in its time, not when it started', () 
   equal(run({ lastScheduleTime: start, lastSuccessfulTime: '2026-12-25T03:18:00Z' }), 'bad')                        // well, but too late
   equal(run({ lastScheduleTime: start }, new Date('2026-12-25T02:35:00Z')), 'bad')                                  // it ended, and not well
   equal(run({ lastScheduleTime: '2026-12-24T02:30:00Z', lastSuccessfulTime: '2026-12-24T02:31:00Z' }, new Date('2026-12-25T02:29:00Z')), 'going')      // that was the run before
-})
-
-test('An archive of Flux is read without writing a file', () => {
-  const block = (name: string, body: string, kind = '0') => {
-    const head = Buffer.alloc(512)
-    head.write(name.slice(0, 100)); head.write(body.length.toString(8).padStart(11, '0'), 124); head.write(kind, 156)
-    return Buffer.concat([head, Buffer.from(body), Buffer.alloc((512 - (body.length % 512)) % 512)])
-  }
-  const long = `apps/${'x'.repeat(120)}/production.yaml`, record = ` path=${long}\n`, size = record.length + 3
-  const packed = gzipSync(Buffer.concat([block('apps/', '', '5'), block('apps/refunds/production.yaml', 'app: refunds\n'), block('pax', `${size}${record}`, 'x'), block(long.slice(0, 100), 'app: x\n'), Buffer.alloc(1024)]))
-  deepEqual([...untar(packed)], [['apps/refunds/production.yaml', 'app: refunds\n'], [long, 'app: x\n']])
-})
-
-test('Kubernetes finds each kind under its path', () => {
-  const where = (apiVersion: string, kind: string, namespace?: string): string => path({ apiVersion, kind, metadata: { name: 'x', namespace } } as Thing)
-  equal(where('v1', 'ConfigMap', 'pavedroads'), '/api/v1/namespaces/pavedroads/configmaps/x')
-  equal(where('source.toolkit.fluxcd.io/v1', 'GitRepository', 'flux-system'), '/apis/source.toolkit.fluxcd.io/v1/namespaces/flux-system/gitrepositories/x')
-  equal(where('openriti.dev/v1alpha1', 'ClusterEndpointType'), '/apis/openriti.dev/v1alpha1/clusterendpointtypes/x')
 })

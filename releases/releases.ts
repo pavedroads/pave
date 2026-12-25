@@ -176,7 +176,11 @@ const named = (a: Release, b: Release) => a.version === b.version && a.image ===
 
 /** Development, staging and previews: the new version replaces the old one. In the first two, each job runs twice. */
 export function elsewhere(state: State, wish: Release, facts: Facts, rehearse = true): Turn {
-  if (state.paused.includes('*') || state.step === 'retired') return { state }
+  if (state.step === 'retired') return { state }
+  // What does not run proves nothing. So its healthy time starts again when nothing is paused any more.
+  const still = Object.keys(wish.parts).filter(name => state.paused.includes('*') || state.paused.includes(name)).join(', ')
+  if (still && state.step === 'healthy') return go(state, facts, 'checking', {}, `${still} is paused, so ${wish.version} does not count as healthy`)
+  if (state.paused.includes('*')) return { state }
   if (state.main?.id !== wish.id) return go(state, facts, 'checking', { main: wish, open: true, runs: {} }, `${wish.version} starts`)
   if (state.step === 'unhealthy') return { state }
   if (state.step === 'healthy') {
@@ -195,7 +199,7 @@ export function elsewhere(state: State, wish: Release, facts: Facts, rehearse = 
     else if (run.once !== '' && end === 'good') runs[name] = run.number === 1 ? { ...soon(facts.now), number: 2 } : { ...run, once: '' }
   }
   if (JSON.stringify(runs) !== JSON.stringify(state.runs)) return { state: { ...state, runs } }
-  if (Object.values(runs).some(run => run.once !== '')) return { state }
+  if (still || Object.values(runs).some(run => run.once !== '')) return { state }
   return go(state, facts, 'healthy', { healthy: [wish] }, `${wish.version} is healthy`)
 }
 
@@ -208,6 +212,7 @@ export function ask(state: State, what: Ask, facts: Facts): Turn {
     const line = state.lines.some(one => part === '*' || one === '*' || one === part)
     return done({ paused: part === '*' ? [] : state.paused.filter(p => p !== part), since: facts.now.toISOString(), ill: facts.now.toISOString() }, line ? `${thing} goes on once its line "paused" has left Git` : `${thing} goes on`)
   }
+  if (what.do === 'run' && (state.main?.parts[part]?.kind !== 'job' || state.paused.some(one => one === '*' || one === part))) return done({}, `${thing} does not start: it is paused, or it is no job`)
   if (what.do === 'run') return done({ runs: { ...state.runs, [part]: { ...soon(facts.now), number: 0 } } }, `${part} starts by hand`)
   if (what.do === 'go-on') return done({ goOn: true }, 'the release goes on with few calls')
   if (what.do === 'retire') return done({ step: 'retired', paused: ['*'], open: false }, 'the app is closed and stopped, and its data is kept')

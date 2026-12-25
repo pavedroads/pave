@@ -30,17 +30,19 @@ export type Shared = {
   types: Record<string, Thing>              // "answers 3.1.0" -> the file of that type
   partners: Record<string, string[]>        // "bank" -> the environments in which it has an address
   copies?: { endpoint: string; host: string; address: string; port: number; bucket: string }
+  keys?: Record<string, string>             // "production" -> the public keys of that cluster, with which an app checks who calls it
 }
 
-/** Reads types, partners and the store for copies ("endpoint address bucket"). The cell maker and `show.ts` start with this. */
-export function sharedOf(types: Thing[], partners: { name: string; addresses: Record<string, string[]> }[], registry: string, copies = ''): Shared {
+/** Reads types, partners, the store for copies ("endpoint address bucket") and the public keys of the clusters (`clusters.jwks.json` of Pave). The cell maker and `show.ts` start with this. */
+export function sharedOf(types: Thing[], partners: { name: string; addresses: Record<string, string[]> }[], registry: string, copies = '', keys?: string): Shared {
   const [endpoint, address, bucket] = copies.split(' ')
   const at = endpoint ? new URL(endpoint) : undefined
   return {
     registry,
     types: Object.fromEntries(types.map(type => [`${type.metadata.name.slice('paved-'.length)} ${type.metadata.annotations['pavedroads.dev/version']}`, type])),
     partners: Object.fromEntries(partners.map(p => [p.name, Object.keys(p.addresses).filter(place => p.addresses[place].length > 0)])),
-    ...(at ? { copies: { endpoint, host: at.hostname, address, port: Number(at.port || (at.protocol === 'https:' ? 443 : 80)), bucket } } : {})
+    ...(at ? { copies: { endpoint, host: at.hostname, address, port: Number(at.port || (at.protocol === 'https:' ? 443 : 80)), bucket } } : {}),
+    ...(keys ? { keys: Object.fromEntries(Object.entries(JSON.parse(keys) as Record<string, { keys: unknown[] }>).map(([cluster, { keys }]) => [cluster, JSON.stringify({ keys })])) } : {})
   }
 }
 
@@ -128,10 +130,11 @@ export function check(cell: Cell, shared: Shared): void {
   if (!/^sha256:[0-9a-f]{64}$/.test(cell.image)) no('image: name it with its digest, or somebody else can change what runs')
   if (!cell.components) no('it has no components')
   const known = (name: string, thing: object, words: string[]) => { for (const key of Object.keys(thing)) if (!words.includes(key)) no(`${name}: nobody knows the word "${key}"`) }
-  const stopped = (name: string, thing: { paused?: string }) => { if ('paused' in thing && !/^(R-\d+|none)$/.test(String(thing.paused))) no(`${name}paused: name the run record that stopped it`) }
+  const stopped = (name: string, thing: { paused?: string }) => { if ('paused' in thing && !/^R-\d+$/.test(String(thing.paused))) no(`${name}paused: name the run record that stopped it`) }
   stopped('', cell)
   for (const [name, part] of Object.entries(cell.components)) {
-    known(name, part, PART); stopped(`${name}: `, part)
+    known(name, part, PART); known(`${name}/objectives`, part.objectives ?? {}, ['availability', 'within']); stopped(`${name}: `, part)
+    if (part.copies !== undefined && !(Number.isInteger(part.copies) && part.copies >= 0 && part.copies <= 20)) no(`${name}: copies go from 0 to 20`)
     if (!shared.types[`${stemOf(part)} ${part.type.split(' ')[1]}`]) no(`${name}: there is no type "${part.type}"`)
     if (`${cell.app}-pr-99999-${name}-next`.length > 52 || TAKEN.test(name)) no(`${name}: take a shorter name that does not end in -next, -rw, -ro or -r`)
     if (cell.resources?.[name]) no(`${name} is a component and a resource. One of them needs another name`)
@@ -177,7 +180,7 @@ export function freeze(cell: Cell, shared: Shared, place: Place): { release: Rel
   for (const [name, part] of Object.entries(cell.components)) {
     const stem = stemOf(part), full = `${place.project}-${name}`
     const env: { key: string; value?: string; valueFrom?: unknown }[] = []
-    const reach: unknown[] = [], uses: unknown[] = []
+    const reach: unknown[] = [], uses: unknown[] = [], passes: string[] = []
     for (const [key, value] of Object.entries(part.settings ?? {})) env.push({ key, value: String(value) })
     for (const called of part.calls ?? []) {
       if (called.startsWith('partner/')) {
@@ -189,6 +192,7 @@ export function freeze(cell: Cell, shared: Shared, place: Place): { release: Rel
         const namespace = cellNamespace(called, place.callsTo), host = `${called}-api.${namespace}.svc.cluster.local`
         env.push({ key: `${upper(called)}_URL`, value: `http://${host}:8080` })
         reach.push({ host, port: 8080, cell: namespace, label: 'pavedroads.dev/component', value: `${called}-api` })
+        passes.push(called)
       }
     }
     for (const used of part.uses ?? []) {
@@ -205,7 +209,7 @@ export function freeze(cell: Cell, shared: Shared, place: Place): { release: Rel
     }
     const spec = {
       componentType: { kind: 'ClusterComponentType', name: `${WORKLOAD[stem]}/paved-${stem}`, spec: shared.types[`${stem} ${part.type.split(' ')[1]}`].spec },
-      componentProfile: { parameters: { app: cell.app, name: full, reach, uses, ...clockOf(part) } },
+      componentProfile: { parameters: { app: cell.app, name: full, part: name, passes, reach, uses, ...clockOf(part) } },
       workload: { container: { image: `${shared.registry}/${cell.app}@${cell.image}`, args: [name], env }, endpoints: endpoints(part) }
     }
     const names = { main: `${full}-${mark(spec)}`, next: '' }
@@ -236,7 +240,7 @@ export function plates(cell: Cell, shared: Shared, place: Place): Thing[] {
     const stem = stemOf(part), full = `${project}-${name}`, owner = { projectName: project, componentName: full }
     out.push(thing('Component', full, {
       owner: { projectName: project }, autoDeploy: false,
-      componentType: { kind: 'ClusterComponentType', name: `${WORKLOAD[stem]}/paved-${stem}` }, parameters: { app, name: full, ...clockOf(part) }
+      componentType: { kind: 'ClusterComponentType', name: `${WORKLOAD[stem]}/paved-${stem}` }, parameters: { app, name: full, part: name, ...clockOf(part) }
     }))
     out.push(thing('Workload', `${full}-workload`, { owner, container: { image: `${shared.registry}/${app}@${cell.image}`, args: [name] }, endpoints: endpoints(part) }))
     if (stem !== 'job') out.push(thing('ReleaseLine', `${full}-next`, { owner, autoDeploy: false }))
@@ -273,6 +277,10 @@ function doorsOf(name: string, part: Part, place: Place): Door[] {
     ...partners(part).map(partner => door('partner-callback', `-${partner}`, 'external', 'callback', { host, partner }))
   ]
 }
+
+/** The addresses at which an app answers. Two apps must never have the same one. */
+export const hostsOf = (cell: Cell, place: Place): string[] =>
+  [...new Set(Object.entries(cell.components).flatMap(([name, part]) => doorsOf(name, part, place)).flatMap(door => door.rest.parameters?.host ?? []))]
 
 /** Which frozen release each line of one component runs now. Both programs ask this, so they can't disagree. */
 export function linesOf(state: State, name: string): { kind: string; main?: string; next?: string; changes: boolean } {
@@ -362,7 +370,7 @@ export function bind(cell: Cell, wish: Release, state: State, shared: Shared, pl
     const base = { size: part.size ?? 'small', owner: cell.owner }, copies = paused ? 0 : part.copies ?? 1
     const config = kind === 'job' ? { ...base, clock: place.production && part.schedule !== 'by hand', once: state.runs[name]?.once ?? '' }
       : kind === 'worker' ? { ...base, copies }
-      : { ...base, copies, open: state.open, callers: apps(part), places: place.callsFrom }
+      : { ...base, copies, open: state.open, callers: apps(part), keys: apps(part).length > 0 ? shared.keys?.[place.production ? 'production' : 'nonprod'] ?? '' : '', places: place.callsFrom }
     // A job that is paused stops at once, so its clock goes away with the run.
     add('ReleaseBinding', `${full}-${environment}`, {
       owner, environment, releaseName: main, state: main && !(paused && kind === 'job') ? 'Active' : 'Undeploy', componentTypeEnvironmentConfigs: config

@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { parse } from 'yaml'
-import { bind, check, freeze, placeOf, plates, sharedOf, wishOf } from './cells.ts'
+import { bind, check, freeze, hostsOf, placeOf, plates, sharedOf, wishOf } from './cells.ts'
 import type { Cell, Shared, State, Thing, Wish } from './cells.ts'
 import { apply, get, list, remove, why } from './kube.ts'
 import { mark } from './names.ts'
@@ -16,6 +16,7 @@ type Source = { digest: string; files: Map<string, string> }
 const sources = new Map<string, Source>()
 const written = new Map<string, { mark: string; at: number }>()
 const troubles = new Map<string, string>()
+let keys: string | undefined
 
 /** Takes what Flux fetched and checked. When Flux has nothing new, or nothing at all, the last good files stay. */
 async function look(kind: string, name: string): Promise<void> {
@@ -41,7 +42,14 @@ const under = (source: string, folder: string) => [...sources.get(source)!.files
 
 function shared(): Shared {
   const read = (source: string, folder: string) => under(source, folder).map(([, text]) => parse(text))
-  return sharedOf(read('golden-paths', 'types'), read('guardrails', 'partners'), process.env.REGISTRY!, process.env.COPIES)
+  return sharedOf(read('golden-paths', 'types'), read('guardrails', 'partners'), process.env.REGISTRY!, process.env.COPIES, keys)
+}
+
+/** The public keys of the clusters stand in Pave's settings. When those are gone, the last ones count, because without keys an app turns every other app away. */
+async function lookAtKeys(): Promise<void> {
+  const fresh = (await get('v1', 'ConfigMap', 'pave', 'pave-settings'))?.data?.['clusters.jwks.json']
+  keys = fresh ?? keys ?? (await get('v1', 'ConfigMap', SPACE, ME))?.data?.keys
+  await attempt('pave-settings', async () => { if (!fresh) throw new Error(`the public keys of the clusters are missing in Pave's settings. ${keys ? 'The last ones stay' : 'No app can check yet who calls it'}`) })
 }
 
 /** The cluster holds the newest version of each type. Older ones live on inside the releases that use them. */
@@ -60,16 +68,23 @@ async function put(thing: Thing): Promise<void> {
 
 /** What is in the cluster: the state of each place, and every door that is open. */
 type Seen = { states: Map<string, Thing>; doors: Thing[] }
+/** Who has which name: the name plates of all apps, and the app behind each address. */
+type Names = { plates: Map<string, Thing>; hosts: Map<string, string> }
 
 /** One place: writes what it should be, then what it is right now. A broken file stops here and stops nothing else. */
-async function place(cell: Cell, all: Shared, { states, doors }: Seen, name: Map<string, Thing>, pullRequest?: number): Promise<void> {
+async function place(cell: Cell, all: Shared, { states, doors }: Seen, names: Names, pullRequest?: number): Promise<void> {
   check(cell, all)
   // No door for staff before the entrance for staff asks for a sign-in: it would be open to everybody.
   const where = { ...placeOf(cell, pullRequest), staff: process.env.STAFF_DOOR === 'yes' }, { release, objects } = freeze(cell, all, where)
   for (const plate of plates(cell, all, where)) {
-    const key = `${plate.kind}/${plate.metadata.name}`, other = name.get(key)?.metadata.labels['pavedroads.dev/app']
+    const key = `${plate.kind}/${plate.metadata.name}`, other = names.plates.get(key)?.metadata.labels['pavedroads.dev/app']
     if (other && other !== cell.app) throw new Error(`"${plate.metadata.name}" belongs to the app ${other} already. Rename the component`)
-    if (!other) name.set(key, plate)
+    if (!other) names.plates.set(key, plate)
+  }
+  for (const host of hostsOf(cell, where)) {
+    const other = names.hosts.get(host) ?? cell.app
+    if (other !== cell.app) throw new Error(`the address "${host}" belongs to the app ${other} already. Rename the component`)
+    names.hosts.set(host, other)
   }
   for (const thing of objects) await put(thing)
   const id = `pave-release-${where.project}-${cell.environment}`
@@ -104,44 +119,47 @@ async function attempt(what: string, work: () => Promise<void>): Promise<void> {
 }
 
 async function round(): Promise<void> {
+  await lookAtKeys()
   for (const [kind, name] of SOURCES) await attempt(name, () => look(kind, name))
   if (sources.size < SOURCES.length) return
-  const all = shared(), name = new Map<string, Thing>()
+  const all = shared()
   for (const type of newest(all.types)) await attempt(type.metadata.name, () => put(type))
   const maps = await list('v1', 'ConfigMap', SPACE, 'pavedroads.dev/release=yes')
   const seen: Seen = { states: new Map(maps.map(map => [map.metadata.name, map])), doors: await list('openriti.dev/v1alpha1', 'EndpointReleaseBinding', SPACE) }
   const order = ['development', 'staging', 'production']
   const cells = under('deployments', 'apps').map(([path, text]) => ({ path, text, at: path.match(/^apps\/([a-z0-9-]+)\/([a-z]+)\.yaml$/) }))
     .sort((a, b) => order.indexOf(a.at?.[2] ?? '') - order.indexOf(b.at?.[2] ?? ''))
+  // The address with an app's own name belongs to that app, whoever comes first.
+  const names: Names = { plates: new Map(), hosts: new Map(cells.map(({ at }) => [at?.[1] ?? '', at?.[1] ?? ''])) }
   // An app runs on when its file is gone, and Platform has to hear about it.
   for (const map of maps) {
     const { app, environment } = JSON.parse(map.data?.wish ?? '{}') as Partial<Wish>, path = `apps/${app}/${environment}.yaml`
-    if (!order.includes(environment ?? '') || cells.some(cell => cell.path === path) || JSON.parse(map.data.state ?? '{}').step === 'retired') continue
-    await attempt(path, async () => { throw new Error('the file is gone. The app runs on') })
+    if (!order.includes(environment ?? '') || cells.some(cell => cell.path === path)) continue
+    await attempt(path, async () => { if (JSON.parse(map.data.state ?? '{}').step !== 'retired') throw new Error('the file is gone. The app runs on') })
   }
   for (const { path, text, at } of cells) {
     await attempt(path, async () => {
       const cell = parse(text) as Cell
       if (!at || !order.includes(at[2]) || cell.app !== at[1] || cell.environment !== at[2]) throw new Error('the file does not stand where its app and environment say')
-      await place(cell, all, seen, name)
+      await place(cell, all, seen, names)
     })
   }
-  for (const map of await list('v1', 'ConfigMap', SPACE, 'pavedroads.dev/preview=yes')) await attempt(map.metadata.name, () => preview(map, all, seen, name))
-  for (const plate of name.values()) await attempt(`${plate.kind}/${plate.metadata.name}`, () => put(plate))
-  // What went wrong stands where Pave can read it and open an issue.
+  for (const map of await list('v1', 'ConfigMap', SPACE, 'pavedroads.dev/preview=yes')) await attempt(map.metadata.name, () => preview(map, all, seen, names))
+  for (const plate of names.plates.values()) await attempt(`${plate.kind}/${plate.metadata.name}`, () => put(plate))
+  // What went wrong stands where Pave can read it and open an issue. The keys stand beside it for the next start.
   await put({
     apiVersion: 'v1', kind: 'ConfigMap', metadata: { name: ME, namespace: SPACE, labels: { 'pavedroads.dev/cells': 'yes' } },
-    data: { troubles: JSON.stringify(Object.fromEntries([...troubles].filter(([what]) => what !== 'round'))) }
+    data: { troubles: JSON.stringify(Object.fromEntries([...troubles].filter(([what]) => what !== 'round'))), ...(keys ? { keys } : {}) }
   })
 }
 
 /** A preview comes from its pull request and not from Git, and it is the only app that is taken away: when it is closed or its week is over. */
-async function preview(map: Thing, all: Shared, seen: Seen, name: Map<string, Thing>): Promise<void> {
+async function preview(map: Thing, all: Shared, seen: Seen, names: Names): Promise<void> {
   const { cell, number, until } = map.data as Record<string, string>
   if (!cell || !/^\d{1,5}$/.test(number) || Number.isNaN(Date.parse(until))) throw new Error('a preview needs cell, number and until')
   const what = { ...(parse(cell) as Cell), environment: 'preview' }
   const project = placeOf(what, Number(number)).project
-  if (Date.parse(until) > Date.now()) return place(what, all, seen, name, Number(number))
+  if (Date.parse(until) > Date.now()) return place(what, all, seen, names, Number(number))
   await remove('openriti.dev/v1alpha1', 'Project', SPACE, project)
   await remove('v1', 'ConfigMap', SPACE, `pave-release-${project}-preview`)
   await remove('v1', 'ConfigMap', SPACE, map.metadata.name)
