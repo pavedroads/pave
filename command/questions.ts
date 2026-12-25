@@ -105,8 +105,9 @@ export async function hidden(question: string, file: string): Promise<string> {
   }
   // This asks the terminal to mark what is pasted.
   const marks = (on: boolean) => process.env.TERM === 'dumb' ? '' : `\x1b[?2004${on ? 'h' : 'l'}`
-  stdout.write(`${bold(question)} ${marks(true)}`)
+  // First the terminal stops showing what comes in, then it asks. The other way round, a busy computer showed the first lines of a key that somebody pasted at once.
   stdin.setRawMode(true).setEncoding('utf8').resume()
+  stdout.write(`${bold(question)} ${marks(true)}`)
   const unseen = new Unseen()
   try {
     return await new Promise((done, failed) => {

@@ -1,8 +1,9 @@
 // A value that nobody can see, at a real terminal: whatever goes wrong has to be said, because nobody can look later.
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import { generateKeyPairSync } from 'node:crypto'
 import { test, type TestContext } from 'node:test'
-import { Unseen } from '../questions.ts'
+import { hidden, Unseen } from '../questions.ts'
 import { open } from '../seal.ts'
 import { platform, terminal } from './help.ts'
 
@@ -42,6 +43,19 @@ test('The same on a slow line, where the second line of the key comes late', { s
   const { exit, screen } = await atTerminal('secret set refunds/BANK_KEY --env staging', [[asks, `${first!.split('\r')[0]}\r`, ...Array(60).fill(''), first!.slice(first!.indexOf('\r') + 1), ...rest]], { behind: 'timeout --foreground 1 cat' })
   assert.deepEqual([exit, sent()], [3, []], screen)
   for (const line of pem.split('\n').slice(1)) assert.ok(!screen.includes(line), 'the rest came out behind the command')
+})
+
+test('The terminal shows nothing any more before it asks', async () => {
+  const did: string[] = [], stdin: any = new EventEmitter(), own = Object.getOwnPropertyDescriptor(process, 'stdin')!, { write } = process.stdout
+  Object.assign(stdin, { isTTY: true, setEncoding: () => stdin, resume: () => stdin, pause: () => stdin, setRawMode: (on: boolean) => { did.push(on ? 'unseen' : 'seen'); return stdin } })
+  Object.defineProperty(process, 'stdin', { value: stdin, configurable: true })
+  process.stdout.write = ((text: any, ...more: any[]) => /The value/.test(String(text)) ? did.push('asked') > 0 : write.call(process.stdout, text, ...more)) as typeof write
+  try {
+    const value = hidden('The value?', '')
+    stdin.emit('data', 'abc\r')
+    assert.equal(await value, 'abc')
+  } finally { process.stdout.write = write; Object.defineProperty(process, 'stdin', own) }
+  assert.deepEqual(did, ['unseen', 'asked', 'seen'])
 })
 
 test('An arrow key is no part of the value, and what was typed wrong can be taken back', { skip: !terminal && 'needs a terminal from `script`', timeout: 20_000 }, async t => {
