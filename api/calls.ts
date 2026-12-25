@@ -6,6 +6,7 @@ import { costLine, mayCreate, newApp } from './create.ts'
 import { numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
 import { somebodyElse, whoSaysYes } from './halt.ts'
 import { mayStart, missed, target, whereBack } from './orders.ts'
+import { hurry } from './hurry.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
 import { versions } from './image.ts'
 import { isPractice } from './pave.ts'
@@ -239,8 +240,11 @@ async function approvalAnswers({ pave, body }: Call): Promise<Answer> {
   return { body: { record: row.record, state: row.state } }
 }
 /** A signed paper for the sign-in. Pave carries it and can't read more into it than what stands there. */
-async function orders({ pave, body }: Call): Promise<Answer> {
+async function orders(call: Call): Promise<Answer> {
+  const { pave, body } = call
   if (typeof body.paper !== 'string' || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(body.paper)) throw wrong('A paper is one signed line')
+  const ours = await hurry(call, notMe)                                                          // not for the sign-in, but for Pave itself
+  if (ours) return ours
   const id = createHash('sha256').update(body.paper).digest('hex').slice(0, 32)
   await pave.records.sql`insert into seen (source, mark, at) values (${`paper:${id}`}, ${body.paper}, ${new Date(Date.now())}) on conflict (source) do nothing`
   await carry(pave).catch(() => {})                                                              // the loop tries again
@@ -256,7 +260,7 @@ async function yes(call: Call): Promise<Answer> {
   return { body: { page: row.ask.startsWith('agent-') ? call.pave.page(row.record) : call.pave.yesPage(row.record) } }
 }
 /** "That was not me": what waits is refused at once, and a release of theirs goes back. */
-async function notMe(call: Call): Promise<Answer> {
+async function notMe(call: Call, { told = false, rehearsal = false } = {}): Promise<Answer> {
   const { pave, org, who } = call, record = call.params[0]!, row = await pave.records.row(record), entries = await pave.records.entries(record)
   if (!row) throw notThere(`There is no record ${record}`)
   if (row.person !== who.name && !entries.some(entry => entry.who === who.name)) throw notYou(`You do not stand in ${record}`)
@@ -271,10 +275,10 @@ async function notMe(call: Call): Promise<Answer> {
       void pave.steps.go(back)
     }
   }
-  const block = image ? (await pave.records.begin({ ask: 'block', app: row.app ?? undefined, team: 'security', person: who.name, what: { image, because: record }, caller: 'not-me', key: `block ${record}`, steps: steps('block')({ image }) })).record : undefined
+  const block = image && !rehearsal ? (await pave.records.begin({ ask: 'block', app: row.app ?? undefined, team: 'security', person: who.name, what: { image, because: record }, caller: 'not-me', key: `block ${record}`, steps: steps('block')({ image }) })).record : undefined
   if (block) void pave.steps.go(block)
   await pave.records.sql`insert into seen (source, mark, at) values (${`sign-out:${who.name}`}, ${record}, ${new Date(Date.now())}) on conflict (source) do update set mark = excluded.mark, at = excluded.at`
-  await alarm(pave, `Somebody says ${record} was not them`, 'security', { soon: true, page: pave.page(record) })
+  if (!told) await alarm(pave, `Somebody says ${record} was not them`, 'security', { soon: true, page: pave.page(record) })
   void pave.steps.go(record, true)
   return { status: 202, body: { record, page: pave.page(record), waitsFor: 'Security', usually: 'at once', ...(back ? { back } : {}), ...(block ? { block } : {}), asked: Object.keys(org.teams.get('security')?.members ?? {}).map(firstName) } }
 }
@@ -295,7 +299,7 @@ export const routes: Route[] = [
   ['POST', path('/v1/partners'), 'person', once(partner)], ['POST', path('/v1/exceptions'), 'person', once(exception)], ['POST', path('/v1/teams'), 'person', once(team)], ['POST', path('/v1/teams/{team}/people'), 'person', once(people)],
   ['POST', path('/v1/secrets'), 'person', once(secret)],
   ['POST', path('/v1/access'), 'person', once(access)], ['GET', path('/v1/access/{record}'), 'person', look], ['POST', path('/v1/access/{record}/words'), 'person', word], ['GET', path('/v1/looks'), 'letterbox', looks], ['POST', path('/v1/looks/{record}'), 'letterbox', answerLook],
-  ['POST', path('/v1/records/{record}/yes'), 'person', yes], ['POST', path('/v1/records/{record}/not-me'), 'person', notMe],
+  ['POST', path('/v1/records/{record}/yes'), 'person', yes], ['POST', path('/v1/records/{record}/not-me'), 'person', call => notMe(call)],
   ['GET', path('/v1/approval/asks'), 'approval', asks], ['GET', path('/v1/approval/records'), 'approval', recordsSince], ['POST', path('/v1/approval/answers'), 'approval', approvalAnswers], ['POST', path('/v1/approval/orders'), 'approval', orders],
   ['GET', path('/v1/letters'), 'letterbox', async ({ pave }, caller) => ({ body: await letters(pave, box(caller)) })],
   ['POST', path('/v1/letters/{record}'), 'letterbox', async ({ pave, body, params }, caller) => { await answerLetter(pave, params[0]!, box(caller), body); return { body: { record: params[0] } } }],
