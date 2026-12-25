@@ -36,8 +36,10 @@ test('Every command asks as the contract says, and shows the answer', { concurre
       assert.ok(it.contract.asked.length, `pave ${typed} asked nothing`)
 
       const answer = await pave(`${typed} --json`, { input: 'made-up-value', more: { PAVE_LETTERS: undefined } })
-      assert.equal(answer.exit, said.exit, `pave ${typed} --json`)
-      assert.equal(typeof JSON.parse(answer.out), 'object')
+      // A script can't show a second factor, so there it ends with 4 where Pave wants one.
+      const again = /second factor/.test(said.err)
+      assert.equal(answer.exit, again ? 4 : said.exit, `pave ${typed} --json`)
+      assert.equal(JSON.parse(answer.out).again, again || undefined)
     }
   })))
 })

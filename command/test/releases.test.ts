@@ -84,3 +84,14 @@ test('An ask for an exception and for a partner carry all that Security needs', 
   assert.deepEqual(it.asked.at(-1)!.body, { partner: 'identity-check', app: 'merchant-app', reason: 'Check a business is real', sends: ['name', 'address', 'company-number'] })
   assert.match((await pave('exception request SEC-04 --app payouts --reason x --protects y --until tomorrow')).err, /tomorrow is not a day/)
 })
+
+test('Sofia says no', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  for (const [state, says, exit] of [['refused', 'Sofia Marques said no: not on a Friday', 6], ['gone-back', 'api failed 22 of 583 calls, and the old one 0 of 5417', 6], ['failed', 'the build could not be fetched', 9]] as const) {
+    it.says['GET /v1/records/R-1077'] = () => ({ status: 200, body: { record: 'R-1077', ask: 'release', app: 'refunds', state, asked: { person: 'leila-haddad', at: '2027-09-06T12:40:00Z' }, entries: [{ n: 1, at: '2027-09-06T12:40:00Z', who: 'leila-haddad', what: 'asked' }, { n: 2, at: '2027-09-06T12:47:00Z', who: 'sofia-marques', what: state, data: { says } }] } })
+    const ran = await pave('release promote refunds --wait')
+    assert.equal(ran.exit, exit, state)
+    assert.equal(ran.err, `Release R-1077: ${says}.`)
+  }
+})
