@@ -1,0 +1,53 @@
+// pave app check: the same check as on the pull request, and what the change would do.
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { checkChange, checkFile, companyOnMain, Unreadable } from '@pavedroads/specs'
+import { appHere, readApp } from '../app-file.ts'
+import { changes } from '../changes.ts'
+import type { Input, Output } from '../commands.ts'
+import { checkDockerfile } from '../dockerfile.ts'
+import { dim, green, red, yellow } from '../say.ts'
+
+type Remark = { file: string, line: number, message: string, about?: string, page?: string }
+
+export const check = async (_input: Input): Promise<Output> => compared(appHere(), await onMain())
+
+export function compared({ folder, text, app }: ReturnType<typeof appHere>, main: Record<string, string> | undefined): Output {
+  const own = `${app.name}/app.yaml`
+  const { ok, problems, notes } = main ? checkChange(main, { ...main, [own]: text }) : checkFile(own, text)
+  const mine = (list: Remark[]) => list.filter(remark => remark.file === own).map(remark => ({ ...remark, file: 'app.yaml' }))
+  const wrong: Remark[] = [...problems.map(p => ({ ...p, file: p.file === own ? 'app.yaml' : p.file })), ...theDockerfile(folder, Object.values(app.components ?? {}).some(c => c?.type === 'custom'), main)]
+  const will = wrong.length ? [] : changes(main?.[own] ? readApp(main[own]) : undefined, app)
+  return {
+    body: { ok: ok && !wrong.length, problems: wrong, notes: mine(notes), changes: will, comparedWithMain: !!main },
+    lines: [
+      ...wrong.flatMap(p => [red(`${p.file} line ${p.line}: ${firstSentence(p.message)[0]}`), ...firstSentence(p.message)[1], ...(p.about ? [p.about] : []), ...(p.page ? [dim(`More: ${p.page}`)] : [])]),
+      ...(wrong.length ? ['Nothing was changed.'] : [`${green('No rule says no.')} The pull request runs the same check.`]),
+      ...mine(notes).map(note => `${yellow('note')} app.yaml line ${note.line}: ${note.message}`),
+      ...(will.length ? ['', main?.[own] ? 'What will change, compared with main:' : 'What this app will have:', ...will] : main && !wrong.length ? ['Nothing changes, compared with main.'] : []),
+      ...(main ? [] : ['', yellow('GitHub did not answer, so we looked at this file alone, and not at the apps and teams it names.')]),
+    ],
+    exit: wrong.length ? 3 : 0,
+  }
+}
+
+/** "openFor is not a key." and then what to do, each on a line of its own. */
+function firstSentence(message: string): [string, string[]] {
+  const [, first, rest] = /^(.+?[.?!])\s+(\S.*)$/s.exec(message) ?? [undefined, message, '']
+  return [first, rest ? [rest] : []]
+}
+
+/** The files of everybody else, as they stand on main. Without GitHub we still look at this file. */
+async function onMain(): Promise<Record<string, string> | undefined> {
+  try { return await companyOnMain() } catch (error) {
+    if (error instanceof Unreadable) return undefined
+    throw error
+  }
+}
+
+function theDockerfile(folder: string, custom: boolean, main: Record<string, string> | undefined): Remark[] {
+  const file = join(folder, 'Dockerfile')
+  if (custom || !existsSync(file)) return []
+  const bases = Object.entries(main ?? {}).filter(([path, text]) => /^images\/[^/]+\.yaml$/.test(path) && /^use:\s*base\s*$/m.test(text)).map(([path]) => path.slice(7, -5))
+  return checkDockerfile(readFileSync(file, 'utf8'), bases).map(({ line, message, hint }) => ({ file: 'Dockerfile', line, message: hint ? `${message} ${hint}` : message, page: 'https://pavedroads.dev/rules/sec-10/' }))
+}

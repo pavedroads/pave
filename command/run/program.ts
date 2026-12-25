@@ -1,0 +1,62 @@
+// How the code of an app starts on a laptop: as its image does, read from the Dockerfile.
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { yours } from '../ends.ts'
+
+const windows = process.platform === 'win32'
+
+/** The start command of the image, on this laptop: /app/main.ts is build/app/main.ts, because a COPY line says so. */
+export function startCommand(dockerfile: string): string[] {
+  const copies = [...dockerfile.matchAll(/^COPY\s+(\S+)\s+(\S+)\s*$/gm)].map(([, from, to]) => ({ from: from.replace(/\/$/, ''), to: to.replace(/\/$/, ''), folder: to.endsWith('/') }))
+  const entry = /^ENTRYPOINT\s+(\[.*\])\s*$/m.exec(dockerfile)?.[1]
+  if (!entry) throw yours('The Dockerfile does not say how the app starts.', 'Its last line is ENTRYPOINT ["program", "file"]. pave app check says more.')
+  const [program, ...rest] = JSON.parse(entry) as string[]
+  const here = (path: string) => {
+    for (const { from, to, folder } of copies) {
+      if (path === to) return from
+      // COPY of a folder puts what is in it below the place. COPY of a file puts the file itself there.
+      if (path.startsWith(`${to}/`)) return folder && basename(from) === path.slice(to.length + 1) ? from : `${from}/${path.slice(to.length + 1)}`
+    }
+    return path
+  }
+  return [basename(program), ...rest.map(here)]
+}
+
+const run = (folder: string, program: string, args: string[]) => spawnSync(program, args, { cwd: folder, encoding: 'utf8', shell: windows, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, npm_config_update_notifier: 'false', npm_config_fund: 'false' } })
+
+/** Makes build/ from the code, with the same command as the shared build. */
+export function build(folder: string, say: (line: string) => void): void {
+  const steps: [string, string, string[]][] = existsSync(join(folder, 'pom.xml'))
+    ? [['Compiling', 'mvn', ['--batch-mode', '--quiet', '--no-transfer-progress', 'package', '-DskipTests']]]
+    : existsSync(join(folder, 'package.json'))
+      ? [...(existsSync(join(folder, 'node_modules')) || !existsSync(join(folder, 'package-lock.json')) ? [] : [['Fetching packages', 'npm', ['ci', '--no-audit']] as [string, string, string[]]]), ['Building', 'npm', ['run', 'build', '--if-present']]]
+      : []
+  for (const [what, program, args] of steps) {
+    say(`${what}: ${program} ${args.filter(arg => !arg.startsWith('--')).join(' ')}`)
+    const { error, status, stdout, stderr } = run(folder, program, args)
+    if (error) throw yours(`${program} is not on this laptop.`, 'pave doctor says where to get it.')
+    if (status !== 0) throw yours(`${program} ${args.filter(arg => !arg.startsWith('--')).join(' ')} did not work.`, `${stdout}\n${stderr}`.trim().split('\n').slice(-15).join('\n'))
+  }
+}
+
+export type Running = { name: string, child: ChildProcess, ended: Promise<number> }
+
+/** Starts one component. Each line it prints comes out with its name before it. */
+export function start(folder: string, name: string, command: string[], env: Record<string, string>, print: (line: string) => void): Running {
+  const [program, ...args] = command
+  const child = spawn(program, args, { cwd: folder, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+  for (const pipe of [child.stdout, child.stderr]) createInterface({ input: pipe! }).on('line', print)
+  const ended = new Promise<number>(done => {
+    child.on('error', () => { print(`${program} is not on this laptop. pave doctor says where to get it.`); done(127) })
+    child.on('close', (code, signal) => done(code ?? (signal ? 0 : 1)))
+  })
+  return { name, child, ended }
+}
+
+export const dockerfileOf = (folder: string): string => {
+  const file = join(folder, 'Dockerfile')
+  if (!existsSync(file)) throw yours('There is no Dockerfile beside app.yaml.', 'It says how the app starts. pave app create writes one.')
+  return readFileSync(file, 'utf8')
+}

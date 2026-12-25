@@ -1,0 +1,54 @@
+// Secrets. A value is sealed here, for one place. Pave carries it and can't read it, and nobody sees it again.
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { appName } from '../app-file.ts'
+import { places, type Input, type Output } from '../commands.ts'
+import { ours, yours } from '../ends.ts'
+import { get } from '../pave.ts'
+import { hidden, need } from '../questions.ts'
+import { meant } from '../read.ts'
+import { bold, columns, day, dim, list as listed } from '../say.ts'
+import { seal } from '../seal.ts'
+import { asked, planned } from './app.ts'
+
+/** Every name that app.yaml on main lists, and since when each place has a value. */
+type Secrets = { secrets: { component: string, name: string, places?: Record<string, string> }[] }
+
+/** The public key of a place. It is built into the command, so nobody on the way can put in another one. */
+function keyOf(place: string): string {
+  const file = join(process.env.PAVE_LETTERS ?? join(import.meta.dirname, 'letters'), `${place}.pub`)
+  if (!existsSync(file)) throw ours(`This version of pave has no key for ${place} yet, so it can't seal a value for it.`, 'Take the newest version: pave doctor tells you how.')
+  return readFileSync(file, 'utf8')
+}
+
+export async function set(input: Input): Promise<Output> {
+  const [first = '', second] = (input.args.secret ?? '').split('/')
+  const [app, name] = second === undefined ? [appName(undefined, 'pave secret set refunds/CARD_PROCESSOR_KEY'), first] : [first, second]
+  if (!name) throw yours('Which secret?', 'The app and the name from app.yaml: pave secret set refunds/CARD_PROCESSOR_KEY --env staging')
+  const environment = await need(input, 'env', 'Which place?', places)
+  const { secrets } = await get<Secrets>(`/v1/secrets?app=${app}`)
+  const names = [...new Set(secrets.map(s => s.name))], who = secrets.filter(s => s.name === name).map(s => s.component)
+  if (!who.length) {
+    const near = names.find(known => known.toLowerCase() === name.toLowerCase()) ?? names.find(known => known.endsWith(name.slice(name.lastIndexOf('_')))) ?? meant(name.toLowerCase(), names.map(known => known.toLowerCase()))?.toUpperCase()
+    throw yours(`${app} has no secret called ${name}.${near ? ` Did you mean ${near}?` : ''}`, near ? undefined : names.length ? `It has ${listed(names)}.` : `Write the name into app.yaml first, under secrets of the component that needs it, and merge it.`)
+  }
+  const component = input.flags.component ?? (who.length === 1 ? who[0] : undefined)
+  if (!component || !who.includes(component)) throw yours(component ? `${component} has no secret called ${name}.` : `${listed(who)} both list ${name}.`, `Say which one: --component ${who.join(' or --component ')}`)
+
+  const body = { app, component, name, environment, reason: input.flags.reason }
+  if (input.plan) return planned('/v1/secrets', body)
+  const key = keyOf(environment)
+  const value = await hidden(`Value of ${name} for ${environment}, you will not see it:`)
+  if (!value) throw yours('That was empty. Nothing was changed.')
+  return asked(input, '/v1/secrets', { ...body, sealed: seal(value, key, { environment, app, component, name }) }, {
+    again: `pave secret list ${app}`,
+    done: () => [`${environment} has ${name}. ${app}/${component} gets it at its next start.`],
+  })
+}
+
+export async function list(input: Input): Promise<Output> {
+  const app = appName(input.args.app, 'pave secret list refunds')
+  const said = await get<Secrets>(`/v1/secrets?app=${app}`)
+  const where = (at: Record<string, string> = {}) => places.filter(place => at[place]).map(place => `${place} since ${day(at[place])}`).join(', ')
+  return { body: said, lines: said.secrets.length ? columns(said.secrets.map(s => [bold(s.name), s.component, where(s.places) || dim('not set anywhere')])) : [`${app} has no secrets.`] }
+}

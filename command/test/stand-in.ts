@@ -1,0 +1,166 @@
+// Plays the platform for the tests, and for whoever wants to try the command: the sign-in, Pave and one app, behind one door.
+//   node command/test/stand-in.ts 7090        then: PAVE_ADDRESS=pavedroads.localhost:7090 pave login
+import { createHash } from 'node:crypto'
+import { createServer, type IncomingMessage, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+
+export type Asked = { method: string, path: string, body: any, person?: string, headers: IncomingMessage['headers'] }
+type Reply = { status: number, body: any }
+type Story = { asked: { person: string, at: string }, shown: number, record: any }
+
+const minute = 60_000, day = 24 * 60 * minute
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+const token = (claims: object) => ['{}', JSON.stringify(claims), 'x'].map(text => Buffer.from(text).toString('base64url')).join('.')
+const site = 'https://pavedroads.dev'
+
+export const people: Record<string, { name: string, groups: string[] }> = {
+  'leila-haddad': { name: 'Leila Haddad', groups: ['checkout', 'checkout-engineer'] },
+  'sofia-marques': { name: 'Sofia Marques', groups: ['checkout', 'checkout-approver'] },
+  'owen-price': { name: 'Owen Price', groups: ['checkout', 'checkout-engineer', 'on-call'] },
+  'ines-duarte': { name: 'Ines Duarte', groups: [] },
+}
+
+const apps: Record<string, { team: string, purpose: string }> = {
+  refunds: { team: 'checkout', purpose: 'Gives a customer their money back' }, payments: { team: 'checkout', purpose: 'Takes a payment by card' },
+  payouts: { team: 'settlement', purpose: 'Pays our merchants each night' }, ledger: { team: 'settlement', purpose: 'Remembers every movement of money' },
+  fees: { team: 'settlement', purpose: 'Works out what a merchant pays us' },
+}
+
+export class StandIn {
+  server: Server
+  port = 0
+  asked: Asked[] = []
+  /** Answers of one test, before all others: 'POST /v1/apps'. */
+  says: Record<string, (body: any, person: string) => Reply> = {}
+  /** Seconds that a pass is good for. */
+  life = 600
+  signedIn = true
+  strong = true
+  person = 'leila-haddad'
+  private proof = ''
+  private stories = new Map<string, Story>()
+  private keys = new Map<string, Reply>()
+
+  constructor() { this.server = createServer((request, response) => { void this.answer(request).then(({ status, body, headers }) => response.writeHead(status, { 'content-type': 'application/json', connection: 'close', ...headers }).end(typeof body === 'string' ? body : JSON.stringify(body))) }) }
+  listen(port = 0): Promise<this> { return new Promise(done => this.server.listen(port, '127.0.0.1', () => { this.port = (this.server.address() as AddressInfo).port; done(this) })) }
+  stop(): void { this.server.close(); this.server.closeAllConnections() }
+  get address() { return `pavedroads.localhost:${this.port}` }
+  get issuer() { return `http://login.${this.address}/realms/pavedroads` }
+
+  private async answer(request: IncomingMessage): Promise<{ status: number, body: any, headers?: Record<string, string> }> {
+    let text = ''
+    for await (const part of request) text += part
+    const url = new URL(request.url!, 'http://x'), place = request.headers.host!.split('.pavedroads.')[0]
+    if (place === 'login') return this.signIn(url, new URLSearchParams(text))
+    if (place === 'api') return this.pave(request, url, text)
+    return { status: 200, body: { from: place, person: request.headers['x-pavedroads-person'] ?? null, pass: 'authorization' in request.headers } }
+  }
+
+  // ---- the sign-in, as Keycloak answers
+  private signIn(url: URL, form: URLSearchParams): { status: number, body: any, headers?: Record<string, string> } {
+    const path = url.pathname.replace('/realms/pavedroads', '')
+    const no = (error: string, error_description = error) => ({ status: 400, body: { error, error_description } })
+    if (path === '/.well-known/openid-configuration') return { status: 200, body: { issuer: this.issuer, authorization_endpoint: `${this.issuer}/auth`, token_endpoint: `${this.issuer}/token`, end_session_endpoint: `${this.issuer}/logout`, device_authorization_endpoint: `${this.issuer}/device` } }
+    if (path === '/auth') { // the browser comes, somebody signs in, and goes back
+      this.proof = url.searchParams.get('code_challenge')!
+      if (url.searchParams.get('prompt') === 'login') this.strong = true
+      return { status: 302, body: '', headers: { location: `${url.searchParams.get('redirect_uri')}?${new URLSearchParams({ state: url.searchParams.get('state')!, iss: this.issuer, code: 'c' })}` } }
+    }
+    if (path === '/device') { this.proof = form.get('code_challenge')!; return { status: 200, body: { device_code: 'd', user_code: 'ABCD-EFGH', verification_uri_complete: `${this.issuer}/device?user_code=ABCD-EFGH`, expires_in: 30, interval: 0.05 } } }
+    if (path === '/logout') { this.signedIn = false; return { status: 204, body: '' } }
+    if (path !== '/token') return { status: 404, body: '' }
+    if (form.get('grant_type') === 'refresh_token') return this.signedIn ? { status: 200, body: this.tokens() } : no('invalid_grant')
+    if (createHash('sha256').update(form.get('code_verifier')!).digest('base64url') !== this.proof) return no('invalid_grant', 'PKCE verification failed')
+    this.signedIn = true
+    return { status: 200, body: this.tokens() }
+  }
+  private tokens = () => {
+    const { name, groups } = people[this.person]
+    return { access_token: token({ preferred_username: this.person, name, groups: ['everyone', `me-${this.person}`, ...groups], exp: Math.floor(Date.now() / 1000) + this.life }), expires_in: this.life, refresh_token: 'renew', refresh_expires_in: 36_000 }
+  }
+
+  // ---- Pave
+  private pave(request: IncomingMessage, url: URL, text: string): Reply {
+    const method = request.method!, body = text ? JSON.parse(text) : undefined, path = url.pathname
+    if (path === '/health') return { status: 200, body: {} }
+    if (path === '/v1/heartbeat') return { status: 200, body: { api: ago(0), steps: ago(5000), github: ago(20_000), releases: ago(4000), clock: ago(30_000), database: ago(1000) } }
+    const pass = /^Bearer .+\.(.+)\./.exec(request.headers.authorization ?? '')?.[1]
+    if (!pass) return { status: 401, body: { message: 'Your sign-in has ended.', page: `${site}/no/sign-in-again/` } }
+    const person = JSON.parse(Buffer.from(pass, 'base64url').toString()).preferred_username as string
+    this.asked.push({ method, path: path + url.search, body, person, headers: request.headers })
+    const plan = url.searchParams.get('plan') === 'yes', key = request.headers['idempotency-key'] as string | undefined
+    if (method === 'POST' && !key) return { status: 400, body: { message: 'An ask needs its own Idempotency-Key.' } }
+    const before = key && !plan ? this.keys.get(key) : undefined
+    const reply = before ?? this.says[`${method} ${path}${plan ? '?plan=yes' : ''}`]?.(body, person) ?? (method === 'POST' ? this.change(path, body, person, plan) : this.look(path, url.searchParams, person))
+    if (key && !plan && reply.status < 300) this.keys.set(key, reply)
+    return reply
+  }
+
+  private look(path: string, ask: URLSearchParams, person: string): Reply {
+    const [, , what, name, more] = path.split('/')
+    const good = (body: object): Reply => ({ status: 200, body })
+    const missing = (message: string): Reply => ({ status: 404, body: { message, page: `${site}/no/not-found/` } })
+    if (what === 'me') return good({ account: person, name: people[person].name, teams: people[person].groups.filter(g => g.startsWith('checkout-')).map(g => ({ team: 'checkout', role: g.slice(9) })), onCall: people[person].groups.includes('on-call') })
+    if (what === 'waiting') return good({ waits: [{ record: 'R-1077', what: 'refunds v1.2.0 wants to go live', app: 'refunds', since: ago(12 * minute) }] })
+    if (what === 'agents') return good({ agents: [{ name: 'upkeep', team: 'platform', purpose: 'Opens a pull request when a base is old', level: 2 }] })
+    if (what === 'secrets') return good({ secrets: [{ component: 'api', name: 'CARD_PROCESSOR_KEY', places: { development: '2026-12-01T09:00:00Z' } }, { component: 'sender', name: 'BANK_KEY' }] })
+    if (what === 'records' && name) return this.next(name)
+    if (what === 'records') return this.why(ask.get('about') ?? '', ask.get('environment') ?? 'production')
+    if (what === 'teams') return name === 'checkout' ? good({ name, purpose: 'Takes payments and gives money back', buddy: 'settlement', people: [{ name: 'Sofia Marques', role: 'approver', lead: true }, { name: 'Leila Haddad', role: 'engineer' }, { name: 'Owen Price', role: 'engineer', onCall: true }, { name: 'Yuki Tanaka', role: 'approver', accepted: false }], budget: { used: 84, limit: 200 }, apps: [{ name: 'payments' }, { name: 'refunds' }], links: { board: 'https://github.com/orgs/pavedroads/projects/3', wiki: 'https://github.com/pavedroads/team-checkout' } }) : missing(`There is no team ${name}.`)
+    if (what === 'apps' && !name) return good({ apps: Object.entries(apps).map(([name, app]) => ({ name, ...app })) })
+    if (what !== 'apps' || !apps[name]) return missing(`There is no app ${name}. pave app list shows them all.`)
+    if (more === 'logs') return good({ lines: [{ at: '2026-12-24T09:41:00', component: 'api', environment: 'production', text: 'called payments: blocked' }], hidden: 'names and accounts are hidden' })
+    if (more === 'releases') return good({ next: { version: 'v1.2.0', says: 'waits for a yes', record: 'R-1077' }, versions: [{ version: 'v1.1.0', word: 'Latest', what: 'Tell the ledger', wrote: 'Owen', asked: 'Leila', agreed: 'Sofia', live: ago(6 * day), share: 100, record: 'R-1063' }, { version: 'v1.0.0', word: 'Before', what: 'First version', wrote: 'Leila', asked: 'Leila', agreed: 'Sofia', live: ago(20 * day), share: 0, record: 'R-1042' }] })
+    return good({
+      name, ...apps[name], runs: { places: ['development', 'staging', 'production'].map(environment => ({ environment, version: 'v1.2.0', healthy: true, share: 100 })) },
+      promise: { goals: [{ what: 'answered', goal: 99.9, allowed: 1000, used: 180 }] }, cost: { total: 38, lines: [{ what: 'database', pounds: 9 }, { what: 'shared', pounds: 6 }] },
+      lastChange: { version: 'v1.2.0', at: ago(day), asked: 'Owen Price', record: 'R-1071' },
+    })
+  }
+
+  private why(about: string, environment: string): Reply {
+    if (about !== 'refunds/db') return { status: 404, body: { message: `Nobody wrote anything down about ${about}.`, hint: 'Is it the name from app.yaml? For example: pave why refunds/db', page: `${site}/no/not-found/` } }
+    return { status: 200, body: { parts: [{
+      name: 'db', what: `Database, medium, in ${environment}`, since: '2027-03-05T10:00:00Z', why: 'Remembers every refund', asked: { by: 'Leila Haddad', at: '2027-03-04T10:00:00Z', with: 'pave' }, agreed: { by: 'Sofia Marques', change: 'pull request 3' },
+      live: { version: 'v1.0.0', asked: 'Leila', agreed: 'Sofia Marques' }, rules: { passed: 8, exceptions: 0 }, cost: 9, team: 'checkout', backup: { every: '5 min', tested: '2026-09-01T03:00:00Z' }, used: '41 calls a minute', records: ['R-1042', 'R-1058'],
+    }] } }
+  }
+
+  private change(path: string, body: any, person: string, plan: boolean): Reply {
+    const [, , what, name, verb] = path.split('/')
+    if (what === 'records') return { status: 200, body: { page: `http://approve.${this.address}/requests/${name}` } }
+    if (what === 'agents' && !this.strong) return { status: 401, body: { again: true, message: 'Touch your key once more, then it stops.', page: `${site}/no/sign-in-again/` } }
+    if (what === 'apps' && !name) {
+      const owner = apps[body.name]?.team
+      if (owner) return { status: 409, body: { message: `${body.name} belongs to ${owner[0].toUpperCase()}${owner.slice(1)}. A name is never given twice.`, page: `${site}/no/name-is-taken/` } }
+      if (plan) return would(`repository pavedroads/${body.name}`, `owner ${body.team} (approvers: Sofia, Yuki)`, 'pipeline build, tests, scans, signature', 'environments development, staging, production', 'cost about £14 a month')
+      return this.tell('R-1042', 'create', person, { app: body.name, address: `http://${body.name}.development.${this.address}` }, [[9, 'asked'], [31, 'repository ready'], [298, 'first version built and signed'], [466, 'done']])
+    }
+    if (verb === 'rollback') return plan ? would('v1.2.0 back to v1.1.0, for every call') : this.tell('R-1080', 'rollback', person, { app: name, from: 'v1.2.0', to: 'v1.1.0', team: apps[name].team }, [[1, 'asked'], [41, 'done']])
+    if (what === 'releases') return plan ? would('copies 2 to 3', 'REFUND_WINDOW_DAYS 90 to 120') : this.tell('R-1077', 'release', person, { app: body.app, version: 'v1.2.0', waitsFor: 'Sofia or Yuki', usually: 'half an hour', changes: ['copies 2 to 3', 'REFUND_WINDOW_DAYS 90 to 120', 'read by Sofia', 'error budget 82% left'], asked: ['Sofia', 'Yuki'] }, [[1, 'asked'], [600, 'Sofia said yes'], [900, 'done']])
+    if (verb === 'retire' && name === 'fees') return { status: 422, body: { message: 'Not yet: payouts still calls it.', hint: 'Remove that line, then ask again.', page: `${site}/no/still-called/` } }
+    if (plan) return would(`${verb ?? what} ${name ?? body.app ?? ''}`.trim())
+    return this.tell(what === 'partners' ? 'P-17' : what === 'exceptions' ? 'E-9' : 'R-1090', verb ?? what, person, { app: name ?? body.app, owner: 'Security', until: ago(-60 * minute) }, [[1, 'asked'], [2, 'done']])
+  }
+
+  /** A story that somebody follows: each look shows one step more, so no test waits for minutes. */
+  private tell(record: string, ask: string, person: string, more: object, steps: [number, string][]): Reply {
+    const start = Date.now()
+    const page = `http://portal.${this.address}/records/${record}`
+    const entries = steps.map(([second, what], n) => ({ n: n + 1, at: new Date(start + second * 1000).toISOString(), who: 'pave', what }))
+    this.stories.set(record, { asked: { person, at: new Date(start).toISOString() }, shown: 1, record: { record, ask, page, agreed: [{ person: 'Sofia', at: ago(0) }], ...more, entries } })
+    return { status: 202, body: { record, page, usually: '10 minutes', waitsFor: 'the first step', ...more } }
+  }
+  private next(record: string): Reply {
+    const story = this.stories.get(record)
+    if (!story) return { status: 404, body: { message: `There is no run record ${record}.` } }
+    const entries = story.record.entries.slice(0, story.shown++), over = entries.length === story.record.entries.length
+    return { status: 200, body: { ...story.record, asked: story.asked, entries, state: over ? 'done' : 'open', ...(over ? { waitsFor: undefined, usually: undefined } : {}) } }
+  }
+}
+const would = (...steps: string[]): Reply => ({ status: 200, body: { would: steps } })
+
+if (import.meta.main) {
+  const it = await new StandIn().listen(Number(process.argv[2] ?? 7090))
+  console.log(`The stand-in listens. In another terminal:\n  export PAVE_ADDRESS=${it.address}`)
+}

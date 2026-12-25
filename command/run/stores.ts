@@ -1,0 +1,109 @@
+// The database, topics and files of one app, in Docker on this laptop. Only this computer reaches them, and their data stays for the next time.
+import { spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { App } from '../app-file.ts'
+import { yours } from '../ends.ts'
+import { consumer, reaches, stream } from './nats.ts'
+
+export type Store = { name: string, type: string, container: string, url: string, fresh: boolean }
+
+// The same images as in our clusters, named by their digest. Ours first, then the same bytes from their maker.
+const images: Record<string, string[]> = {
+  database: ['ghcr.io/pavedroads/images/postgres-18@sha256:ab3f69f6704b134a409636e74c0f7f6c6550826511687d9ae720ff0488612da0', 'ghcr.io/cloudnative-pg/postgresql@sha256:ab3f69f6704b134a409636e74c0f7f6c6550826511687d9ae720ff0488612da0'],
+  topic: ['ghcr.io/pavedroads/images/nats@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523', 'docker.io/library/nats@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523'],
+  files: ['ghcr.io/pavedroads/images/seaweedfs@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef', 'docker.io/chrislusf/seaweedfs@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef'],
+}
+
+// How each of them starts: its port, where its data lies, and its own start command.
+const starts: Record<string, { port: number, data: string, args: string[], url: (at: string, word: string) => string }> = {
+  database: {
+    port: 5432, data: '/var/lib/postgresql', url: (at, word) => `postgresql://app:${word}@${at}/app?sslmode=disable`,
+    // The first start makes the database and its one login. That login is no administrator, as in our clusters.
+    args: ['--entrypoint', 'sh', 'IMAGE', '-c', `set -eu
+export PGDATA=/var/lib/postgresql/laptop
+if [ ! -s "$PGDATA/PG_VERSION" ]; then
+  initdb --username=postgres --auth-local=reject --auth-host=scram-sha-256 --encoding=UTF8 --locale=C.UTF-8 --no-instructions > /dev/null
+  printf "CREATE ROLE app LOGIN PASSWORD '%s';\\nCREATE DATABASE app OWNER app;\\n" "$WORD" | postgres --single -D "$PGDATA" postgres > /dev/null
+else
+  printf "ALTER ROLE app PASSWORD '%s';\\n" "$WORD" | postgres --single -D "$PGDATA" postgres > /dev/null
+fi
+exec postgres -c listen_addresses='*' -c unix_socket_directories= -c shared_buffers=32MB`],
+  },
+  topic: { port: 4222, data: '/data', url: (at, word) => `nats://app:${word}@${at}`, args: ['IMAGE', '--jetstream', '--store_dir', '/data', '--user', 'app', '--pass', 'WORD'] },
+  files: {
+    port: 8333, data: '/data', url: (at, word) => `http://app:${word}@${at}/files`,
+    args: ['--entrypoint', 'sh', 'IMAGE', '-c', `set -eu
+printf '{"identities":[{"name":"app","credentials":[{"accessKey":"app","secretKey":"%s"}],"actions":["Admin"]}]}' "$WORD" > /tmp/s3.json
+( until echo 's3.bucket.create -name files' | weed shell > /dev/null 2>&1; do sleep 1; done ) &
+exec weed -logtostderr=true server -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -volume.max=4 -master.volumeSizeLimitMB=64 -filer -s3 -s3.port=8333 -s3.config=/tmp/s3.json`],
+  },
+}
+
+const docker = (...args: string[]) => spawnSync('docker', args, { encoding: 'utf8', windowsHide: true })
+export const containerOf = (app: string, name: string) => `pave-${app}-${name}`
+
+export function needsDocker(): void {
+  const { error, status } = docker('version', '--format', '{{.Server.Version}}')
+  if (error || status !== 0) throw yours(error ? 'This app keeps data, and there is no Docker on this laptop.' : 'This app keeps data, and Docker does not run.', error ? 'Get it: https://docs.docker.com/get-started/get-docker/' : 'Start Docker, then type pave app run again.')
+}
+
+/** Our image, or the same bytes from its maker. The first time this takes a minute. */
+async function imageFor(type: string, say: (line: string) => void): Promise<string> {
+  const here = images[type].find(image => docker('image', 'inspect', '--format', 'x', image).status === 0)
+  if (here) return here
+  say(`Fetching the image for ${type === 'files' ? 'files' : `a ${type}`}, only this once.`)
+  for (const image of images[type]) if (await new Promise(done => spawn('docker', ['pull', '--quiet', image], { stdio: 'ignore' }).on('close', code => done(code === 0)).on('error', () => done(false)))) return image
+  throw yours(`We could not fetch the image for ${type}.`, 'Is this laptop online? Then type pave app run again.')
+}
+
+/** Starts one store, or takes the one that still runs. */
+export async function start(app: App, name: string, say: (line: string) => void): Promise<Store> {
+  const { type } = app.resources![name], how = starts[type], container = containerOf(app.name, name), volume = container
+  const word = randomBytes(18).toString('base64url')
+  const image = await imageFor(type, say)
+  docker('rm', '--force', container)
+  const fresh = docker('volume', 'inspect', volume).status !== 0
+  const ran = spawnSync('docker', [
+    'run', '--detach', '--rm', '--name', container, '--label', `dev.pavedroads.app=${app.name}`, '--memory', '512m', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+    '--publish', `127.0.0.1::${how.port}`, '--volume', `${volume}:${how.data}`, '--env', 'WORD',
+    ...how.args.flatMap(arg => arg === 'IMAGE' ? [image] : arg === 'WORD' ? [word] : [arg]),
+  ], { encoding: 'utf8', env: { ...process.env, WORD: word } })
+  if (ran.status !== 0) throw yours(`Docker could not start ${name}: ${ran.stderr.trim().split('\n').at(-1)}`)
+  const at = docker('port', container, `${how.port}/tcp`).stdout.trim().split('\n')[0]
+  const store = { name, type, container, url: how.url(at, word), fresh }
+  await ready(store, at)
+  if (type === 'topic') await places(app, store)
+  return store
+}
+
+async function ready(store: Store, at: string): Promise<void> {
+  const [host, port] = at.split(':')
+  for (let tries = 0; tries < 120; tries++) {
+    if (docker('inspect', '--format', '{{.State.Running}}', store.container).stdout.trim() !== 'true') throw yours(`${store.name} stopped right after its start.`, `Begin with new data: pave app run --fresh`)
+    if (store.type === 'database' ? docker('exec', store.container, 'pg_isready', '--host', '127.0.0.1', '--quiet').status === 0 : await reaches(host, Number(port))) return
+    await new Promise(done => setTimeout(done, 250))
+  }
+  throw yours(`${store.name} did not start within 30 seconds.`, `Look why: docker logs ${store.container}`)
+}
+
+/** The same stream as in our clusters, and a place in it for each worker. Making them again changes nothing. */
+async function places(app: App, topic: Store): Promise<void> {
+  await stream(topic.url, topic.name)
+  for (const [name, component] of Object.entries(app.components)) if (component.type === 'worker' && component.uses?.includes(topic.name)) await consumer(topic.url, topic.name, name)
+}
+
+/** The data for trying things out, put in once, after the app has made its tables. */
+export function testData(folder: string, store: Store): boolean {
+  const file = join(folder, 'tables', 'test-data.sql')
+  if (!store.fresh || store.type !== 'database' || !existsSync(file)) return false
+  const { username, password } = new URL(store.url)
+  const { status, stderr } = spawnSync('docker', ['exec', '--interactive', '--env', 'PGPASSWORD', store.container, 'psql', '--host', '127.0.0.1', '--username', username, '--dbname', 'app', '--quiet', '--set', 'ON_ERROR_STOP=1', '--single-transaction'], { input: readFileSync(file), encoding: 'utf8', env: { ...process.env, PGPASSWORD: password } })
+  if (status !== 0) throw yours(`tables/test-data.sql does not fit the tables: ${stderr.trim().split('\n')[0]}`, 'Mend it, then: pave app run --fresh')
+  return true
+}
+
+export const stop = (containers: string[]) => { if (containers.length) docker('stop', '--timeout', '5', ...containers) }
+export const forget = (app: App) => { for (const name of Object.keys(app.resources ?? {})) { docker('rm', '--force', containerOf(app.name, name)); docker('volume', 'rm', '--force', containerOf(app.name, name)) } }
+export const running = (app: string) => docker('ps', '--quiet', '--filter', `label=dev.pavedroads.app=${app}`).stdout.split('\n').filter(Boolean)
