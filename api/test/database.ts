@@ -8,7 +8,8 @@ import { makeTables } from '../../tables/tables.ts'
 
 const IMAGE = 'docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5', NAME = 'pave-test-db'
 const docker = async (...args: string[]) => (await promisify(execFile)('docker', args)).stdout.trim()
-const START = 'timeout 1800 docker-entrypoint.sh postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300'
+// Everything lies in memory, so what PostgreSQL would keep for a crash is kept small.
+const START = 'timeout 1800 docker-entrypoint.sh postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 -c max_wal_size=64MB -c min_wal_size=32MB -c max_connections=300'
 
 async function server(): Promise<string> {
   for (let tries = 0; ; tries++) {
@@ -17,7 +18,7 @@ async function server(): Promise<string> {
       const url = `postgres://postgres@${port.split('\n')[0]}/postgres`, sql = postgres(url, { max: 1, connect_timeout: 2, onnotice: () => {} })
       try { await sql`select 1`; return url } catch (error) { if (tries > 100) throw error } finally { await sql.end({ timeout: 1 }) }
     } else if (tries < 100) {
-      await docker('run', '-d', '--rm', '--name', NAME, '--memory', '512m', '--tmpfs', '/var/lib/postgresql', '-p', '127.0.0.1::5432', '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', IMAGE, 'sh', '-c', START)
+      await docker('run', '-d', '--rm', '--name', NAME, '--memory', '1g', '--tmpfs', '/var/lib/postgresql', '-p', '127.0.0.1::5432', '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', IMAGE, 'sh', '-c', START)
         .catch(error => { if (!/already in use|marked for removal/.test(String(error))) throw new Error(`The tests need a PostgreSQL in a container. ${error}`) })
     } else throw new Error('PostgreSQL does not start')
     await new Promise(done => setTimeout(done, 150))

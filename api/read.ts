@@ -73,17 +73,17 @@ async function openAsks(pave: Pave, app: string): Promise<object[]> {
 const USUALLY: Record<string, string> = { create: '10 minutes', image: '10 minutes', release: '53 minutes after the yes', rollback: 'under 5 minutes', pause: '1 minute', resume: '1 minute', partner: '1 working day', exception: '1 working day', secret: '1 minute' }
 
 /** Asked for, and its line in `org` is not on main yet: in its first minutes an app is known by its open ask. */
-async function begun(pave: Pave, org: Org, app: string): Promise<{ team: string; purpose: string } | undefined> {
+async function begun(pave: Pave, org: Org, app: string): Promise<{ team: string; purpose: string; tier: string } | undefined> {
   if (org.repositories.has(app)) return undefined
-  const [row] = await pave.records.sql<Row[]>`select * from records where app = ${app} and ask = 'create' and state = 'open'`
-  return row ? { team: row.team!, purpose: row.reason ?? '' } : undefined
+  const [row] = await pave.records.sql<{ data: { team: string; purpose: string; tier: string } }[]>`select e.data from records r join entries e on e.record = r.record and e.n = 1 where r.app = ${app} and r.ask = 'create' and r.state = 'open'`
+  return row?.data
 }
 
 async function app(call: Call): Promise<Answer> {
   const { pave, org, params } = call, app = params[0]!, first = await begun(pave, org, app), team = first?.team ?? teamOf(org, app), [file, stands, cell] = await Promise.all([pave.appFile(app, 'main').catch(() => undefined), standsOf(pave, app), cellOf(pave, app)])
   const [last] = await pave.records.sql<Row[]>`select * from records where app = ${app} and ask in ('release', 'rollback', 'create') and state in ('done', 'gone-back') order by asked_at desc limit 1`, bill = cell && costOf(cell)
   return { body: {
-    asOf: now(), name: app, team, tier: file?.tier ?? cell?.tier ?? '', purpose: file?.purpose ?? first?.purpose ?? '', runs: { places: [...PLACES].reverse().flatMap(place => parts(stands.get(place), place)) },
+    asOf: now(), name: app, team, tier: file?.tier ?? cell?.tier ?? first?.tier ?? 'standard', purpose: file?.purpose ?? first?.purpose ?? '', runs: { places: [...PLACES].reverse().flatMap(place => parts(stands.get(place), place)) },
     promise: { waitsFor: 'the figures of this app' }, calls: { waitsFor: 'the figures of this app' },
     parts: Object.entries(cell?.components ?? {}).map(([part, one]) => ({ name: part, type: one.type.split(' ')[0], copies: one.copies, size: one.size, cost: bill?.parts.find(line => line.name === part)?.pounds, ...(one.paused || cell?.paused ? { paused: one.paused ?? cell?.paused } : {}) })),
     cost: bill ? { total: bill.total, estimated: true, lines: bill.lines } : { waitsFor: 'the first version' },
