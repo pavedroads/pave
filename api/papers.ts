@@ -1,4 +1,5 @@
 // Orders of pave-approval for the sign-in: whom it puts out, and whom it lets in again. Pave only carries them. It can't write one, because only pave-approval can sign it.
+import { decodeJwt } from 'jose'
 import { alarm, fineAgain } from './clock.ts'
 import { Silent } from './github.ts'
 import type { Pave } from './pave.ts'
@@ -41,10 +42,17 @@ export async function went(pave: Pave, id: string): Promise<Went> {
 }
 
 const LATE = 'The sign-in does not take an order of Security'
-/** Somebody who has to go can still sign in after a minute. Whoever gave the order may have closed the page, so Platform is called, at any hour. It ends by itself when nothing waits any more.
+/** After a minute somebody who has to go can still sign in. Whoever gave the order may have closed the page, so Platform is called, at any hour. Letting somebody in again can wait.
+ *  A paper that got too old is followed by a new one for the same person. So the call ends by itself only when nothing waits any more, and the last paper was not refused.
  *  The call is public. Who it is, and the line that closes their sign-in by hand, stand on the page of pave-approval. */
 export async function tellLate(pave: Pave): Promise<void> {
-  const [late] = await pave.records.sql`select 1 from seen where source like 'paper:%' and mark <> '' and at < ${new Date(Date.now() - 60_000)} limit 1`
-  if (!late) return fineAgain(pave, LATE)
-  await alarm(pave, LATE, 'platform', { soon: true, page: `${pave.address('approve')}/hurry`, lines: ['Somebody whom Security has put out may still sign in. Do not wait for the order, close their sign-in by hand', 'The page below says who, under "Stopped now", and names the line for the machine of the clusters'] })
+  const { sql } = pave.records, waiting = await sql<{ mark: string; at: Date }[]>`select mark, at from seen where source like 'paper:%' and mark <> ''`
+  if (waiting.some(paper => !letsIn(paper.mark) && paper.at.getTime() < Date.now() - 60_000)) {
+    await alarm(pave, LATE, 'platform', { soon: true, page: `${pave.address('approve')}/hurry`, lines: ['Somebody whom Security has put out may still sign in. Do not wait for the order, close their sign-in by hand', 'The page below says who, under "Stopped now", and names the line for the machine of the clusters'] })
+    return
+  }
+  const [last] = await sql<{ mark: string }[]>`select mark from seen where source like 'went:%' order by at desc limit 1`
+  if (waiting.length === 0 && last?.mark !== 'refused') await fineAgain(pave, LATE)
 }
+/** What can't be read counts as somebody who has to go. */
+const letsIn = (paper: string): boolean => { try { return decodeJwt(paper).order === 'in' } catch { return false } }
