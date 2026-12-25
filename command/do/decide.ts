@@ -5,8 +5,8 @@ import type { Input, Output } from '../commands.ts'
 import { yours } from '../ends.ts'
 import { change, type Accepted } from '../pave.ts'
 import { need } from '../questions.ts'
-import { clock, person } from '../say.ts'
-import { asked, show } from './app.ts'
+import { asked, planned, show } from './app.ts'
+import { lookInside } from './look.ts'
 
 const recordForm = /^(R|P|E|INC)-[1-9]\d*$/
 
@@ -38,16 +38,9 @@ export async function exception(input: Input): Promise<Output> {
 export async function access(input: Input): Promise<Output> {
   const app = appName(input.args.app, 'pave access request refunds')
   const minutes = Number(input.flags.minutes ?? 60)
-  if (!(minutes >= 1 && minutes <= 60)) throw yours(`--minutes ${input.flags.minutes}: a look lasts 60 minutes at most.`)
-  const reason = await need(input, 'reason', 'Reason?')
-  return asked(input, '/v1/access', { app, environment: input.flags.env ?? 'production', minutes, reason }, {
-    again: 'pave todo',
-    done: record => [
-      `${record.agreed?.length ? person(record.agreed.at(-1)!.person) : 'Somebody'} agreed.${record.until ? ` Open until ${clock(record.until)}.` : ''}`,
-      ...(record.address ? [record.address] : []),
-      'Every command is recorded, and the database password is changed when it closes.',
-    ],
-  })
+  if (!(Number.isInteger(minutes) && minutes >= 5 && minutes <= 60)) throw yours(`--minutes ${input.flags.minutes}: a look lasts 5 to 60 minutes.`)
+  const ask = { app, environment: input.flags.env ?? 'production', minutes, reason: await need(input, 'reason', 'Reason?') }
+  return input.plan ? planned('/v1/access', ask) : lookInside(input, ask)
 }
 
 const numbered = (typed: string | undefined, verb: string): string => {

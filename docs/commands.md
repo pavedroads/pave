@@ -287,7 +287,7 @@ pave exception request SEC-04 --app payouts --reason "The new library breaks our
 
 ### pave access request
 
-May I look inside for an hour? Somebody else has to agree. Every command inside is recorded, and it closes by itself. For whoever is on call too.
+May I look inside for an hour? In production somebody else has to agree. Every word that you type inside is recorded, and it closes by itself. For whoever is on call too.
 
 ```sh
 pave access request refunds --reason "INC-209, stuck refunds"
@@ -297,7 +297,7 @@ pave access request refunds --reason "INC-209, stuck refunds"
 |---|---|
 | `app` | the app. Leave it out in its own folder |
 | `--env PLACE` | Without it: production. One of: development, staging, production |
-| `--minutes MINUTES` | 60 at most |
+| `--minutes MINUTES` | 5 to 60. Without it: 60 |
 
 ### pave approve
 
