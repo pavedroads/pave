@@ -75,6 +75,10 @@ test('What is new in the next version, who wrote it and who read it, and no door
   assert.deepEqual([versions[0].version, versions[0].word, versions[0].read], ['v1.0.0', 'Latest', undefined])
 
   const { sql } = program.pave.records, waits = 'a yes from Sofia Marques or Yuki Tanaka'
+  // Who wrote it comes from the changes. The accounts in the run record count only when nobody knows a change.
+  await program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.0.0', wrote: ['pave', 'org-admin'] }, caller: 'leila-haddad', key: 'first', steps: [] } as any)
+  assert.equal((await get(program, '/v1/apps/refunds/releases')).versions[0].wrote, 'A Real Account')
+  await sql`update records set state = 'done', ended_at = now()`
   const { record } = await program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.1.0', image: image('b'), commit: w.github.main('refunds').sha }, caller: 'leila-haddad', key: 'k', steps: [{ name: 'production', input: { waits } }] })
   await sql`update steps set not_before = now() + interval '1 hour', result = ${sql.json({ for: waits })} where record = ${record}`
   const during = async () => (await get(program, '/v1/apps/refunds/releases')).next
