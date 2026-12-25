@@ -23,12 +23,13 @@ test('GitHub is silent: the alarms of an app come from our own records, and each
   const known = (await get('/v1/apps/refunds/objectives')).alarms, short = (alarms: any[]) => alarms.map(({ incident, what, over }) => [incident, what, !!over]).sort()
   assert.deepEqual(known.map((one: any) => !!one.over).sort(), [false, true])
   await w.until('both have their end or their number', async () => (await get(`/v1/records/${known.find((one: any) => one.over).incident}`, 'daniel-okafor')).state === 'done')
-  await get('/v1/apps/refunds/security')
+  await get('/v1/apps/refunds/security'); await get('/v1/apps/refunds/why')
   w.github.mood = 'off'
   const page = await get('/v1/apps/refunds/objectives')
   assert.deepEqual([page.status, page.onCall.name, page.parts.length], [200, 'Chloe Dubois', 1])
   assert.deepEqual(short(page.alarms), short(known))
   const security = await get('/v1/apps/refunds/security')
+  for (const other of ['', '/cost', '/why']) assert.equal((await get(`/v1/apps/refunds${other}`)).status, 200, `/v1/apps/refunds${other}`)
   assert.deepEqual([security.status, security.findings, security.rules], [200, { waitsFor: 'GitHub, which does not answer' }, { waitsFor: 'GitHub, which does not answer' }])
 })
 

@@ -56,6 +56,12 @@ test('Owen looks at refunds: 99.98% of a goal of 99.9%, the calls of the last 24
   assert.equal((await get('/v1/teams/checkout')).apps.find((one: any) => one.name === 'refunds').keepsPromise, true)
 })
 
+test('What an app is made of: the parts of the version that runs, and none that only main has', () => {
+  const main = readApp(appFile('refunds', 'checkout', MORE)), first = cellOf({ app: readApp(appFile()), environment: 'production', version: 'v1.0.0', image: IMAGE, record: 'R-1', versions: VERSIONS })
+  assert.deepEqual(partsOf(first, main, costOf(first)).map((one: any) => one.name), ['api'])
+  assert.deepEqual(partsOf(undefined, main, undefined).map((one: any) => one.name), ['api', 'sender', 'tidy', 'db', 'refund-asked'], 'before it runs anywhere: what main says')
+})
+
 test("Marta's morning: a message that failed five times stands on the list, and one from last month does not", async t => {
   const { store, get } = await scene(t, 'production'), counted = (topic: string, before: number, now: number) => store.series.push({ labels: { __name__: 'jetstream_stream_last_seq', cluster: 'production', namespace: cellNamespace('refunds', 'production'), stream_name: 'put-aside', pod: `refunds-${topic}-0` }, points: Array.from({ length: 220 }, (_, i) => [ago((219 - i) * 60) / 1000, i < 200 ? before : now]) })
   store.arrives('production', { from: ago(60) }); counted('refund-asked', 4, 6); counted('refund-paid', 3, 3)

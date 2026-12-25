@@ -92,7 +92,7 @@ test('The catalogue opens and lists the apps', async () => {
 
 test('An app has a page from its first minute, before it runs anywhere', async () => {
   await moment('first-minutes')
-  has(await look('Leila Haddad', '/apps/letters', 'Under way'), 'It runs nowhere yet', 'Waits for the repository', 'This usually takes 10 minutes', 'R-1043', 'development waits for the first version')
+  has(await look('Leila Haddad', '/apps/letters', 'Under way'), 'It runs nowhere yet', 'New app: Waits for the repository', 'This usually takes 10 minutes', 'R-1043', 'development waits for the first version')
   // The same address of an app that runs leads to its page, and to the right tab of it.
   const page = await as('Leila Haddad')
   await page.open(`${site}/apps/refunds/why`)
@@ -239,16 +239,29 @@ test("OpenRiti's own tabs stay as they are", async () => {
   assert.deepEqual(page.complaints, [])
 })
 
-test("Nobody changes an app in OpenRiti's own pages", async () => {
+test("Nobody is offered in OpenRiti's own pages what only Pave may do", async () => {
   const page = await as('Chloe Dubois')
   await page.open(site + refunds)
   await page.sees('Runs now')
   await page.run(`document.querySelector('header button[aria-haspopup]').click()`)
-  await page.sees('Copy URL')
-  await page.click('Delete Project')
+  assert.doesNotMatch(await page.sees('Copy URL'), /Delete/)
+})
+
+test('An app is called an app, and our organisation an organisation, also in the pages of OpenRiti', async () => {
+  const page = await as('Leila Haddad')
+  await page.open(site + refunds)
+  const text = inOneLine(await page.sees('Runs now'))
+  has(text, 'organisations / pavedroads', 'apps / refunds')
+  assert.doesNotMatch(text, /Project|Namespace/i)
+  await page.open(`${site}/catalog`)
   await page.sees('refunds')
-  await page.click('Delete')
-  await page.sees('You do not have permission to delete this resource')
+  assert.doesNotMatch(await page.text(), /Project|Namespace/)
+})
+
+test('An address that leads nowhere says so, and leads on', async () => {
+  const page = await as('Leila Haddad')
+  await page.open(`${site}/nothing-here`)
+  has(inOneLine(await page.sees('There is no page here')), '/nothing-here', 'Home · Catalog · Teams · Run records')
 })
 
 test("Marta's morning", async () => {

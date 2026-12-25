@@ -2,7 +2,7 @@
 import type { Input, Output } from '../commands.ts'
 import { step, type RunRecord } from '../follow.ts'
 import { get } from '../pave.ts'
-import { clock, columns, day, dim, list, person, pounds, sinceStart, title } from '../say.ts'
+import { bold, clock, columns, day, dim, list, person, pounds, sinceStart, title } from '../say.ts'
 import { remember } from '../seen.ts'
 import * as signIn from '../sign-in.ts'
 
@@ -58,7 +58,7 @@ export async function why({ args, flags }: Input): Promise<Output> {
   if (/^(R|P|E|INC)-\d+$/i.test(args.thing ?? '')) return record(args.thing!.toUpperCase())
   const place = flags.env ? `&environment=${flags.env}` : ''
   const said = await get<{ parts: Reason[] }>(`/v1/records?about=${encodeURIComponent(args.thing!)}${place}`)
-  return { body: said, lines: said.parts.flatMap((part, k) => [...(k ? [''] : []), ...reason(part)]) }
+  return { body: said, lines: said.parts.flatMap((part, k) => [...(k ? [''] : []), ...reason(part, said.parts.length > 1)]) }
 }
 
 /** One run record, from the ask to its end. */
@@ -79,15 +79,16 @@ async function record(number: string): Promise<Output> {
   }
 }
 
-function reason(r: Reason): string[] {
+/** With several parts below each other, each one begins with its name. */
+function reason(r: Reason, named: boolean): string[] {
   const rows: string[][] = [
     ['Why', r.why],
     ['Asked', `${r.asked.by}, ${day(r.asked.at)}${r.asked.with ? `, with ${r.asked.with}` : ''}`],
     ...(r.agreed ? [['Agreed', [r.agreed.by, r.agreed.change].filter(Boolean).join(', ')]] : []),
-    ...(r.live ? [['Live', `${r.live.version}, asked by ${r.live.asked}`], ...(r.live.agreed ? [['', `approved by ${r.live.agreed}`]] : [])] : []),
+    ...(r.live ? [['Live', `${r.live.version}, asked by ${r.live.asked}`], ...(r.live.agreed ? [['', `approved by ${r.live.agreed}`]] : [])] : [['Live', 'not yet']]),
     ...(r.rules ? [['Rules', `${r.rules.passed} passed, ${r.rules.exceptions} exceptions`]] : []),
     ...(r.cost === undefined ? [] : [['Cost', `${pounds(r.cost)} a month${r.team ? `, paid by ${title(r.team)}` : ''}`]]),
     ...(r.backup ? [['Backup', `every ${r.backup.every}${r.backup.tested ? `, last restore test ${day(r.backup.tested)}` : ''}`]] : []),
   ]
-  return [r.what, ...(r.since ? [`since ${day(r.since)}`] : []), '', ...columns(rows), '', ...(r.used ? [`Still used: ${r.used}`] : []), `Run records ${r.records.join(', ')}`]
+  return [named ? `${bold(r.name)}, ${r.what.charAt(0).toLowerCase()}${r.what.slice(1)}` : r.what, ...(r.since ? [`since ${day(r.since)}`] : []), '', ...columns(rows), '', ...(r.used ? [`Still used: ${r.used}`] : []), `Run records ${r.records.join(', ')}`]
 }

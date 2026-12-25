@@ -41,7 +41,7 @@ export async function follow(accepted: Accepted, say: (line: string) => void): P
 }
 
 async function toItsEnd(accepted: Accepted, say: (line: string) => void): Promise<RunRecord> {
-  let shown = 0, waits = '', silent = 0
+  let shown = 0, waits = '', page = '', silent = 0
   for (;;) {
     let now: RunRecord
     try { now = await get<RunRecord>(`/v1/records/${accepted.record}`); silent = 0 } catch (error) {
@@ -61,6 +61,7 @@ async function toItsEnd(accepted: Accepted, say: (line: string) => void): Promis
       return now
     }
     if (now.waitsFor && now.waitsFor !== waits) say(`      waiting for: ${waits = now.waitsFor}${!now.usually ? '' : /[.!?]$/.test(waits) ? ` Usually ${now.usually}.` : `, usually ${now.usually}`}`)
+    if (now.yes && now.yes !== page) say(`      the yes is given here: ${page = now.yes}`)
     await new Promise(done => setTimeout(done, seconds * 1000))
   }
 }

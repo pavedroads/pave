@@ -1,7 +1,7 @@
 // How our pages get into OpenRiti's portal. Backstage finds this package because the app depends on it
-// (`app.packages: all`), and takes the default export. Nothing of OpenRiti's source is changed.
-import { coreExtensionData, createFrontendFeatureLoader, createFrontendModule, createFrontendPlugin, PageBlueprint } from '@backstage/frontend-plugin-api'
-import { NavContentBlueprint } from '@backstage/plugin-app-react'
+// (`app.packages: all`), and takes the default export. OpenRiti's own files are left alone, but for a few words (`openriti-words.mjs`).
+import { coreExtensionData, createFrontendFeatureLoader, createFrontendModule, createFrontendPlugin, NotFoundErrorPage, PageBlueprint } from '@backstage/frontend-plugin-api'
+import { NavContentBlueprint, SwappableComponentBlueprint } from '@backstage/plugin-app-react'
 import { EntityContentBlueprint, EntityContentLayoutBlueprint } from '@backstage/plugin-catalog-react/alpha'
 import { HomePageLayoutBlueprint } from '@backstage/plugin-home-react/alpha'
 import scaffolder from '@backstage/plugin-scaffolder/alpha'
@@ -96,7 +96,11 @@ const home = createFrontendModule({
 
 const menu = createFrontendModule({
   pluginId: 'app',
-  extensions: [NavContentBlueprint.make({ params: { component: SideMenu } })],
+  extensions: [
+    NavContentBlueprint.make({ params: { component: SideMenu } }),
+    // The same name as Backstage's own page for an address that leads nowhere: ours takes its place.
+    SwappableComponentBlueprint.make({ name: 'core-not-found-error-page', params: define => define({ component: NotFoundErrorPage, loader: () => import('./NotHere').then(m => m.NotHere) }) }),
+  ],
 })
 
 // OpenRiti's Logs, Metrics and Traces stay as they are. In front of them stands the answer of Pave: may this person read them?

@@ -44,6 +44,22 @@ test('A name app.yaml does not know, a value that is not sealed, somebody else, 
   assert.equal((await kept(w)).includes('hunter2'), false)
 })
 
+test('The approval machine is down: production takes no secret, staging does, and nothing is kept of what was refused', async t => {
+  const { w, program, set } = await scene(t), value = sealed(), no = [503, 'The approval machine does not answer. Platform is on it. Going back still works: pave release rollback refunds.']
+  await w.call(program, 'pave-approval', 'GET', '/v1/approval/asks')
+  program.pave.good.set('approval', Date.now() - 200_000)
+  const { status, body } = await set('leila-haddad', { environment: 'production', sealed: value })
+  assert.deepEqual([status, body.message], no)
+  assert.equal((await kept(w)).includes(value), false)
+  assert.equal((await program.pave.records.sql`select 1 from records where ask = 'secret'`).length, 0, 'nobody waits for a yes that can\'t come')
+  assert.equal((await set('leila-haddad', {})).status, 202, 'staging needs no yes')
+  // A Pave that has just started has heard nobody yet. It waits three minutes before it says so.
+  program.pave.good.delete('approval'); program.pave.began = Date.now()
+  assert.equal((await set('leila-haddad', { environment: 'production' })).status, 202)
+  program.pave.began = Date.now() - 200_000
+  assert.deepEqual(await set('leila-haddad', { environment: 'production' }).then(said => [said.status, said.body.message]), no)
+})
+
 test('A new key for production: Owen sees the same number and agrees, and it travels with the permit', async t => {
   const { w, program, set, box } = await scene(t), said = await set('leila-haddad', { environment: 'production' })
   assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Sofia, Yuki or Owen, or from somebody in Settlement'], JSON.stringify(said.body))

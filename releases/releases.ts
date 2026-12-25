@@ -26,6 +26,8 @@ const FIVE = 5 * 60, TEN = 10 * 60, HALF_HOUR = 30 * 60, DAY = 24 * 60 * 60, CAL
 const LATE = 45                      // figures arrive up to this many seconds late, so nobody looks at them earlier in a step
 const UNDER_WAY = ['starting', 'ten', 'fifty', 'all', 'silent']
 const passed = (now: Date, then: string) => (now.getTime() - Date.parse(then)) / 1000
+/** London time, as everywhere else. */
+const clock = (at: number): string => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
 
 /** Goes to the next step. Its time starts when everything is up. */
 function go(state: State, facts: Facts, step: string, more: Partial<State> = {}, say?: string): Turn {
@@ -69,11 +71,12 @@ export function production(state: State, wish: Release, facts: Facts): Turn {
 
   switch (state.step) {
     case 'new':
-      return go(state, facts, 'closed', { main: wish }, `${wish.version} starts, and nobody can call it yet`)
+      return go(state, facts, 'closed', { main: wish }, `${wish.version} starts. Nobody can call it until it was healthy for ten minutes`)
     case 'closed': {
       if (state.main!.id !== wish.id) return go(state, facts, 'closed', { main: wish })
       const look = standing(state, facts, facts.mainReady, Infinity)
-      if (typeof look === 'object') return look
+      // It is up since this look, so its ten minutes begin here, and everybody can read when they end.
+      if (typeof look === 'object') return state.ill && !look.state.ill && !urgent(wish) ? { ...look, say: `${old} runs. It stays closed for ten minutes, until ${clock(facts.now.getTime() + TEN * 1000)}, and then it gets every call` } : look
       return age < TEN && !urgent(wish) ? { state } : go(state, facts, 'latest', { open: true, healthy: [state.main!] }, `${old} ${urgent(wish) ? 'came in while Pave was down, and is healthy' : 'was healthy for ten minutes'}. It is open now`)
     }
 
