@@ -72,6 +72,19 @@ test('A bigger right waits for Security alone, and nobody else reads that it wai
   assert.deepEqual([await waits('sofia-marques'), await waits('amara-nwosu')], [[], ['R-1001', partner.body.record]], 'an approver of the team can say nothing to a partner, so nothing sends one there')
 })
 
+test('A way to a partner that is open already asks nobody once more, and something new about it does', async t => {
+  const w = await world(t), until = (ends: string) => w.github.commit('guardrails', { 'partners/card-processor.yaml': w.github.file('guardrails', 'partners/card-processor.yaml')!.replace(/ ends: .*/, ` ends: ${ends}`) })
+  until(day(200))
+  const program = await w.start(), ask = async (more = {}, path = '') => { const { status, body } = await w.call(program, 'leila-haddad', 'POST', `/v1/partners${path}`, { partner: 'card-processor', app: 'payments', reason: 'Take the money', sends: ['token', 'amount'], ...more }); return [status, body.message] }
+  const already = [409, `payments may call card-processor already, with token and amount, until ${day(200)}: P-3. Ask once more for other data, or in the last 60 days to let it last longer.`]
+  assert.deepEqual([await ask(), await ask({}, '?plan=yes'), await ask({ ends: day(200) })], [already, already, already])
+  assert.equal((await program.pave.records.sql`select 1 from records`).length, 0, 'nothing waits for Security')
+  for (const more of [{ answers: true }, { ends: day(30) }, { sends: ['amount'] }]) assert.equal((await ask(more, '?plan=yes'))[0], 200, `${JSON.stringify(more)} is something new`)
+  until(day(30))
+  await program.pave.ours.main('guardrails', true)
+  assert.equal((await ask())[0], 202, 'near its end the same ask lets it last longer')
+})
+
 test('Two teams have to agree: each is asked until one of its approvers said yes, and nobody twice', async t => {
   const { w, program } = await scene(t), { body: { record } } = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'checkout' })
   const asked = async () => { const all: string[] = []; for (const who of ['leila-haddad', 'marta-nowak', 'sofia-marques', 'yuki-tanaka']) if ((await w.call(program, who, 'GET', '/v1/waiting')).body.waits.some((one: any) => one.record === record)) all.push(who); return all }
