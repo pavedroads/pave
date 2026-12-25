@@ -124,7 +124,7 @@ export const common = (command: Command): Flag[] => [
     { name: 'plan', what: 'say what would happen, change nothing' },
     ...(command.changes === 'pave' ? [
       { name: 'wait', what: 'wait until it is ready' },
-      { name: 'reason', value: 'TEXT', what: 'goes on the record' },
+      { name: 'reason', value: 'TEXT', what: 'goes on the record for ten years: no names of customers' },
     ] : []),
   ] : []),
   { name: 'json', what: 'for scripts: the answer of Pave as it is, asks nothing' },

@@ -89,6 +89,15 @@ const placesOf = (stands: Map<string, Stand>, does?: Does, cell?: Cell): object[
   return stand ? runsNow(stand, live ? firstLine(does) : undefined).map(one => ({ environment, ...one, ...(alone && one.share === 100 && one.healthy && !one.says && !one.waitsFor ? { says: alone } : {}) })) : [{ environment, waitsFor: live ? 'the first release' : 'the first version' }]
 })
 
+/** The next build of a version that was never in production keeps its number. Two places can have one number and two builds then, and the commit says which is which. */
+async function apart(pave: Pave, app: string, stands: Map<string, Stand>, places: object[]): Promise<object[]> {
+  const had = (places as { environment: string; version?: string }[]).map(place => { const { state, wish } = stands.get(place.environment) ?? {}; return { place, image: [state?.main, state?.next, wish?.release].find(one => place.version && one?.version === place.version)?.image } })
+  const twice = had.filter(({ place, image }) => image && had.some(two => two.image && two.image !== image && two.place.version === place.version))
+  if (!twice.length) return places
+  const built = new Map((await pave.records.sql<{ image: string; commit: string }[]>`select e.data->>'image' as image, e.data->>'commit' as commit from records r join entries e on e.record = r.record and e.n = 1 where r.app = ${app} and r.ask = 'image'`).map(({ image, commit }) => [image, commit]))
+  return had.map(({ place, image }) => { const commit = twice.some(one => one.place === place) && built.get(image!); return commit ? { ...place, commit: commit.slice(0, 7) } : place })
+}
+
 /** The open asks of an app: "Accepted 1 min 20 s ago, not ready. Waiting for: the database." `since` is when it began to wait for this one thing, and a release waits for many, one after the other. */
 async function openAsks(pave: Pave, app: string): Promise<object[]> {
   const rows = await pave.records.sql<Row[]>`select * from records where app = ${app} and state = 'open' and ask <> 'alarm' order by asked_at desc limit 20`
@@ -110,7 +119,7 @@ async function app(call: Call): Promise<Answer> {
   const { pave, org, params } = call, app = params[0]!, first = await begun(pave, org, app), team = first?.team ?? teamOf(org, app), [file, stands, cell] = await Promise.all([pave.appFile(app, 'main').catch(() => undefined), unlessSilent(standsOf(pave, app)), cellOf(pave, app)])
   const last = await lastOf(pave, app, cell?.environment === 'production'), bill = cell && costOf(cell), does = cell && await doesOf(pave, app, cell.environment)
   return { body: {
-    asOf: now(), name: app, team, tier: file?.tier ?? cell?.tier ?? first?.tier ?? 'standard', purpose: file?.purpose ?? first?.purpose ?? '', runs: stands ? { places: placesOf(stands, ...liveOnly(cell, does)) } : { waitsFor: NOBODY_KNOWS },
+    asOf: now(), name: app, team, tier: file?.tier ?? cell?.tier ?? first?.tier ?? 'standard', purpose: file?.purpose ?? first?.purpose ?? '', runs: stands ? { places: await apart(pave, app, stands, placesOf(stands, ...liveOnly(cell, does))) } : { waitsFor: NOBODY_KNOWS },
     promise: await promiseOf(pave, cell, does), calls: await callsOf(pave, cell, does), parts: partsOf(cell, file, bill, does),
     cost: bill ? { total: bill.total, estimated: true, lines: bill.lines } : { waitsFor: 'the first version' },
     lastChange: last ? await changeOf(pave, last) : { waitsFor: 'the first release' },
@@ -191,7 +200,7 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
   const show = (one: Draft) => {
     const had = byVersion(one.version), entries = had?.entries ?? [], row = had?.row, record = one.record ?? row?.record, back = entries.find(entry => entry.what === 'gone-back'), taken = byHand.findLast(back => back.version === one.version)
     return {
-      version: one.version, word: one.pre ? 'Pre-release' : latest === one.version ? 'Latest' : 'Older', label: label(one.version), what: one.body.split('\n').find(line => line && !/^(What is new since|Image|Commit|Run record|#)/.test(line))?.replace(/^- /, '') ?? '', wrote: names(news.get(one.version) ?? [], 'wrote') || ((entries[0]?.data.wrote ?? []) as string[]).map(called).join(', '), ...(names(news.get(one.version) ?? [], 'read') ? { read: names(news.get(one.version)!, 'read') } : {}),
+      version: one.version, word: one.pre ? 'Pre-release' : latest === one.version ? 'Latest' : 'Older', label: label(one.version), what: one.body.split('\n').find(line => line && !/^(What is new since|Image|Commit|Run record|#)/.test(line))?.replace(/^- /, '').replace(/ \(#\d+(?:;.*)?\)$/, '') ?? '', wrote: names(news.get(one.version) ?? [], 'wrote') || ((entries[0]?.data.wrote ?? []) as string[]).map(called).join(', '), ...(names(news.get(one.version) ?? [], 'read') ? { read: names(news.get(one.version)!, 'read') } : {}),
       ...(row ? yesOf(row, entries) : { asked: '' }), live: one.at ?? '', share: tool ? (latest === one.version ? 100 : 0) : shares.get(one.version) ?? 0, ...(record ? { record } : {}), page: one.page,
       ...(taken ? { back: backOf(taken.at.toISOString(), taken) } : back ? { back: backOf(back.at, row!, back.data.record) } : {}),
     }
@@ -215,9 +224,10 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
   } } : {}) } }
 }
 
+/** Each place runs programs and databases of its own, so each has its price. The furthest one comes first: that is the one which the bill and the budget count. */
 async function cost({ pave, org, params }: Call): Promise<Answer> {
-  const app = params[0]!, team = teamOf(org, app), cell = await cellOf(pave, app), bill = cell && costOf(cell), used = await teamCost(pave, org, team)
-  return { body: { asOf: now(), bill: bill ? { total: bill.total, estimated: true, lines: bill.lines } : { waitsFor: 'the first version' }, places: bill ? [{ environment: cell.environment, pounds: bill.total }] : [], parts: bill?.parts ?? [], months: [], partners: [], budget: { team, used: used.total, limit: org.teams.get(team)?.budget ?? 0 } } }
+  const app = params[0]!, team = teamOf(org, app), cells = (await Promise.all([...PLACES].reverse().map(place => pave.cell(app, place)))).filter(cell => cell !== undefined), bill = cells[0] && costOf(cells[0]), used = await teamCost(pave, org, team)
+  return { body: { asOf: now(), bill: bill ? { total: bill.total, estimated: true, lines: bill.lines } : { waitsFor: 'the first version' }, places: cells.map(cell => ({ environment: cell.environment, pounds: costOf(cell).total })), parts: bill?.parts ?? [], months: [], partners: [], budget: { team, used: used.total, limit: org.teams.get(team)?.budget ?? 0 } } }
 }
 async function objectives({ pave, org, params }: Call): Promise<Answer> {
   const app = params[0]!, team = teamOf(org, app), cell = await cellOf(pave, app), live = cell?.environment === 'production', does = live ? await doesOf(pave, app, 'production') : undefined, note = await old(pave, does)

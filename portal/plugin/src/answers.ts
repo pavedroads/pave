@@ -78,7 +78,7 @@ export type App = {
   logs?: { no: string }
 }
 /** `says` is a whole sentence about this place, `waitsFor` ends "Waits for ...". `since`: from then on it runs as it does now. */
-export type Place = { environment: string; version?: string; healthy?: boolean; waitsFor?: string; says?: string; share?: number; since?: Time }
+export type Place = { environment: string; version?: string; commit?: string; healthy?: boolean; waitsFor?: string; says?: string; share?: number; since?: Time }
 /** `answered` in percent, `slowest` (1 in 100), `oldest` (message) and `finished` (job) in milliseconds. */
 export type Goal = {
   what: 'answered' | 'slowest' | 'oldest' | 'finished'
@@ -91,7 +91,7 @@ export type Goal = {
 /** One for each half hour: calls a minute, and how many of them failed until the next point. */
 export type Point = { at: Time; perMinute: number; failed: number }
 /** `paused` is the run record with which somebody stopped it. */
-export type Part = { name: string; type: string; healthy?: boolean; copies?: number; size?: string; cost?: Pounds; goals?: Goal[]; paused?: string }
+export type Part = { name: string; type: string; healthy?: boolean; copies?: number; size?: string; cost?: Pounds; goals?: Goal[]; paused?: string; copied?: Card<{ at: Time }> }
 export type Bill = { total: Pounds; estimated?: boolean; lines: { what: string; pounds: Pounds }[] }
 export type Change = Yes & {
   version?: string

@@ -84,7 +84,7 @@ function Map({ answer, chosen }: { answer: Apps; chosen?: string }) {
           />
         </div>}
         {alone.length > 0 && <Typography>Nobody calls {list(alone, 'or')} yet, and {alone.length === 1 ? 'it calls' : 'they call'} nobody.</Typography>}
-        {ways.length > 0 && <Note>Choose an app or a partner to see only its ways. A dashed box is a partner outside our company.</Note>}
+        {ways.length > 0 && <Note>An app stands here as it runs in production, and before its first release as it runs in staging. So a call that is only in its next version comes with that release. Choose an app or a partner to see only its ways. A dashed box is a partner outside our company.</Note>}
       </Card>
       <Card title="The same as a list">
         <Rows

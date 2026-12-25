@@ -9,7 +9,7 @@ import { acceptedLines, facts, follow, type RunRecord } from '../follow.ts'
 import { readable } from '../lines.ts'
 import { change, get, type Accepted } from '../pave.ts'
 import { line, need, yes } from '../questions.ts'
-import { bold, clock, columns, day, dim, green, pounds, red, title, took, yellow } from '../say.ts'
+import { bold, clock, columns, day, dim, green, moment, pounds, red, title, took, yellow } from '../say.ts'
 import { remember } from '../seen.ts'
 import { noBrowser, open as openPage, rolesOf, signedIn } from '../sign-in.ts'
 import { whichType } from './add.ts'
@@ -99,13 +99,14 @@ export async function list({ flags }: Input): Promise<Output> {
 
 type Goal = { what: string, goal: number, is?: number, allowed?: number, used?: number }
 type Waits = { record: string, ask?: string, waitsFor: string, asked?: string, since: string, usually?: string }
-type Place = { environment: string, version?: string, healthy?: boolean, waitsFor?: string, says?: string, share?: number }
+type Place = { environment: string, version?: string, commit?: string, healthy?: boolean, waitsFor?: string, says?: string, share?: number }
 export type Status = {
   name: string, team: string
   runs?: { places?: Place[], waitsFor?: string }
   promise?: { goals?: Goal[] }
   cost?: { total?: number, lines?: { what: string, pounds: number }[] }
   lastChange?: { version?: string, at?: string, asked?: string, record?: string }
+  parts?: { name: string, copied?: { at?: string, waitsFor?: string } }[]
   open?: Waits[]
 }
 export async function status(input: Input): Promise<Output> {
@@ -132,9 +133,10 @@ export const waitingLines = (waits: Waits, wait: string) => [
 ]
 
 /** What a version does right now, and how many calls it has. `says` is a whole sentence. While nobody knows whether it is well, the sentence stands alone. */
-function doing({ version, healthy, waitsFor, says, share }: Place): string {
+function doing({ version: number, commit, healthy, waitsFor, says, share }: Place): string {
+  const version = commit ? `${number} (${commit})` : number
   const some = share !== undefined && share < 100 && !waitsFor ? `, ${share} of 100 calls` : '', waits = waitsFor && waitsFor !== says ? `waits for ${waitsFor}` : ''
-  if (healthy === undefined) return says ? `${says.includes(version!) ? says : `${version}: ${says}`}${some}` : `${version} ${waits || (share === 100 ? 'has every call' : 'starts')}${some}`
+  if (healthy === undefined) return says ? `${says.includes(number!) ? says.replace(number!, version!) : `${version}: ${says}`}${some}` : `${version} ${waits || (share === 100 ? 'has every call' : 'starts')}${some}`
   return `${version} ${waits && !healthy ? waits : `${healthy ? green('healthy') : red('not healthy')}${waits && `, ${waits}`}`}${some}${says ? `. ${/^v\d/.test(says) ? says : title(says)}` : ''}`
 }
 
@@ -149,6 +151,7 @@ export function statusLines(app: Status): string[] {
     ...places.map(p => [p.environment, p.version ? doing(p) : dim(p.waitsFor ? `waits for ${p.waitsFor}` : 'not here yet')]),
     ...(left === undefined ? [] : [['error budget', `${left}% left`]]),
     ...(app.cost?.total === undefined ? [] : [['cost', `${pounds(app.cost.total)} a month${shared ? `, ${pounds(shared)} shared` : ''}`]]),
+    ...(app.parts ?? []).flatMap(part => (part.copied ? [[`copies of ${part.name}`, part.copied.at ? `last whole one ${moment(part.copied.at)}` : yellow(`waits for ${part.copied.waitsFor}`)]] : [])),
     ...(app.lastChange?.at ? [['last change', `${app.lastChange.asked?.split(' ')[0] ?? ''}, ${day(app.lastChange.at)}`]] : []),
   ]
   return columns(rows)

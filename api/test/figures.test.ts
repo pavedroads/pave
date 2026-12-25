@@ -118,6 +118,34 @@ test('The oldest message, and a run without a good end', async t => {
   assert.equal(parts.find((one: any) => one.name === 'tidy').healthy, false)
 })
 
+// On 25 December 2026 the first copy of a new database failed, and no page of its team said so.
+test('When was the database last copied whole? The page says it, and also when that never happened', async t => {
+  const { store, get } = await scene(t, 'production'), db = async () => (await get('/v1/apps/refunds')).parts.find((one: any) => one.name === 'db').copied, at = Math.floor(ago(26) / 1000)
+  store.arrives('production', { from: ago(60) })
+  assert.equal(await db(), undefined, 'nobody counts the copies here, so the page says nothing')
+  const figure = 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp'
+  store.kube(figure, 'refunds', 'production', { database: 'refunds-db' }, 0)
+  assert.deepEqual(await db(), { waitsFor: 'its first whole copy' })
+  store.kube(figure, 'refunds', 'production', { database: 'refunds-db', pod: 'refunds-db-2' }, at)
+  assert.deepEqual(await db(), { at: new Date(at * 1000).toISOString() })
+})
+
+// On 25 December 2026 `payouts` had two builds of v1.1.0 on their way, and nobody could say which of them stood in staging.
+test('Two builds with one number: the page names the commit of each, and only as long as they are two', async t => {
+  const w = await world(t), program = await w.start(), file = appFile()
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` }); w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('clusters', {})
+  const goes = async (environment: 'development' | 'staging', build: string) => {
+    const image = `sha256:${build.repeat(64)}`, cell = cellOf({ app: readApp(file), environment, version: 'v1.1.0', image, record: 'R-1', versions: VERSIONS })
+    w.github.commit('deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', environment)
+    await program.pave.records.begin({ ask: 'image', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { image, commit: build.repeat(40) }, caller: 'test', key: `${environment} ${build}`, steps: [{ name: 'proofs' }] })
+  }
+  const runs = async () => (await w.call(program, 'owen-price', 'GET', '/v1/apps/refunds')).body.runs.places.filter((one: any) => one.version).map((one: any) => [one.environment, one.version, one.commit])
+  await goes('development', 'a'); await goes('staging', 'a')
+  assert.deepEqual(await runs(), [['staging', 'v1.1.0', undefined], ['development', 'v1.1.0', undefined]], 'the same build: the number is enough')
+  await goes('development', 'b')
+  assert.deepEqual(await runs(), [['staging', 'v1.1.0', 'aaaaaaa'], ['development', 'v1.1.0', 'bbbbbbb']])
+})
+
 test('The figures of production stop: the last ones stay with their time, and with the number under which Platform knows it', async t => {
   const { store, program, get } = await scene(t, 'production')
   store.arrives('production', { from: ago(90), to: ago(20) }); store.calls('refunds', 'production', 'api', 41, { from: ago(90), to: ago(20) })

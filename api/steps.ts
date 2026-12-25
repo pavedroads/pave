@@ -89,8 +89,10 @@ export class Steps {
   }
 
   private async wait(step: Waiting, until: Date, about: { for: string; keep?: any; failing?: string }, tries: number, said: Said[]): Promise<void> {
-    const since = step.result?.for === about.for ? step.result.since : new Date(Date.now()).toISOString()
-    await this.records.together(step.record, said, sql => sql`update steps set state = 'waiting', not_before = ${until}, tries = ${tries}, result = ${sql.json(JSON.parse(JSON.stringify({ ...about, since })))} where record = ${step.record} and n = ${step.n}`)
+    // A source that is silent for a while only interrupts a wait. When it answers again, the wait goes on from its first minute.
+    const had = step.result ?? {}, before = about.failing ? had.failing ? had.before : had.for && { for: had.for, since: had.since } : undefined
+    const since = [had, ...(had.failing ? [had.before ?? {}] : [])].find(one => one.for === about.for)?.since ?? new Date(Date.now()).toISOString()
+    await this.records.together(step.record, said, sql => sql`update steps set state = 'waiting', not_before = ${until}, tries = ${tries}, result = ${sql.json(JSON.parse(JSON.stringify({ ...about, since, before })))} where record = ${step.record} and n = ${step.n}`)
   }
 
   /** What an open record waits for, and since when. While something is silent, `says` is the whole sentence about it. */

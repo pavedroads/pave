@@ -18,6 +18,7 @@ export const GOLDEN: Record<string, string> = {
   'versions.yaml': VERSIONS,
   'start/node/app.yaml': 'apiVersion: pavedroads.dev/v1\nkind: App\nname: starter-app\nowner: starter-team\npurpose: Purpose of the app\ntier: starter-tier\ndata: starter-data\ncomponents:\n  starter-type:\n    type: starter-type\n',
   'start/node/.github/workflows/ci.yml': 'jobs: {app: {uses: pavedroads/workflows/.github/workflows/app.yml@v1.0.0}}\n', 'start/node/package.json': '{"name": "starter-app"}\n', 'start/node/build/left.txt': 'never taken\n',
+  'start/node/types/job/app.yaml': 'apiVersion: pavedroads.dev/v1\nkind: App\nname: starter-app\nowner: starter-team\npurpose: Purpose of the app\ntier: starter-tier\ndata: starter-data\ncomponents:\n  starter-type:\n    type: job\n    schedule: by hand\n    uses: [db]\n    objectives: {within: 10 minutes}\nresources:\n  db: {type: database, purpose: Which days are done, keep: 1 year}\n',
   'start/node/types/api/src/main.ts': "console.log('starter-app answers')\n", 'start/node/types/worker/src/main.ts': "console.log('starter-app works')\n",
 }
 export const GUARDRAILS: Record<string, string> = {

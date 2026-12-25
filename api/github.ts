@@ -107,11 +107,13 @@ export class GitHub {
   /** Read by people, so it is London time, and the minute is over when they try again. */
   private wait(): Silent { return new Silent(`GitHub asks us to wait until ${clock(this.quietUntil)}`) }
 
-  /** GitHub names the hour of all our tokens together in each answer. An answer that comes late still names the one before. */
+  /** GitHub names the hour of all our tokens together in each answer, and its end a few seconds earlier or later from one answer to the next. An answer that comes late still names the hour before. */
   count(answer: Response): void {
     const { headers } = answer, until = Number(headers.get('x-ratelimit-reset')) * 1000, left = Number(headers.get('x-ratelimit-remaining') ?? NaN)
-    if (!until || !(left >= 0) || (headers.get('x-ratelimit-resource') ?? 'core') !== 'core' || until < (this.hour?.until ?? 0)) return
-    if (until > (this.hour?.until ?? 0)) this.hour = { left, of: 0, until, free: 0, most: new Map() }
+    if (!until || !(left >= 0) || (headers.get('x-ratelimit-resource') ?? 'core') !== 'core') return
+    const later = until - (this.hour?.until ?? 0)
+    if (later < -60_000) return
+    if (later > 60_000) this.hour = { left, of: 0, until, free: 0, most: new Map() }
     const hour = this.hour!, who = asks.getStore() ?? 'nobody named it'
     hour.left = Math.min(hour.left, left); hour.of = Number(headers.get('x-ratelimit-limit'))
     if (answer.status === 304) hour.free++; else hour.most.set(who, (hour.most.get(who) ?? 0) + 1)

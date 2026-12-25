@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { access, answerLook, look, looks, word } from './access.ts'
 import { alarm } from './clock.ts'
-import { costLine, mayCreate, newApp } from './create.ts'
+import { costLine, mayCreate, newApp, startsWith } from './create.ts'
 import { numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
 import { agreed, mustAnswer, somebodyElse, toGoLive, whoIsAsked, whoSaysYes } from './halt.ts'
 import { mayStart, missed, target, whereBack } from './orders.ts'
@@ -82,10 +82,10 @@ async function createApp(call: Call): Promise<Answer> {
   mine(call, team, `A new app of ${called(team)}`)
   const [open] = await pave.records.sql<{ record: string; person: string; data: object }[]>`select r.record, r.person, e.data - 'reason' as data from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'create' and r.app = ${app.name} and r.state = 'open'`
   if (open && sorted(open.data) !== sorted(app)) throw new No(409, `${app.name} is on its way already, with other answers: ${open.record}`, '/no/already-under-way/', { owner: called(open.person), record: open.record })
-  const { pounds } = open ? { pounds: 0 } : await mayCreate(pave, org, app)
+  const { pounds, keeps } = open ? { pounds: 0, keeps: {} } : await mayCreate(pave, org, app)
   return begin(call, {
     ask: 'create', app: app.name, team, what: app, reason: why(call.body) ?? app.purpose, steps: steps('owner-line', 'repository', 'first-files', 'first-version')(app), usually: '10 minutes', done: 'name, budget', notYet: 'the repository',
-    would: [`repository pavedroads/${app.name}`, `owner ${team} (approvers: ${list(approversOf(org, team).map(firstName))})`, `starter code in ${app.language === 'node' ? 'Node' : 'Java'}, with one component ${app.type}`, app.type === 'job' ? 'runs twice for each new version, to see that a second run does no harm, and then by its clock' : `runs at http://${app.name}.development.${pave.settings.base}`, costLine(pounds)],
+    would: [`repository pavedroads/${app.name}`, `owner ${team} (approvers: ${list(approversOf(org, team).map(firstName))})`, `starter code in ${app.language === 'node' ? 'Node' : 'Java'}, with ${startsWith(app.type, keeps)}`, app.type === 'job' ? 'runs twice for each new version, to see that a second run does no harm, and then by its clock' : `runs at http://${app.name}.development.${pave.settings.base}`, costLine(pounds)],
     more: app.type === 'job' ? {} : { address: `http://${app.name}.development.${pave.settings.base}` },
     // Two teams can take the same name in the same second. With this lock one after the other looks once more, while the ask is written, and only the first one is.
     also: async (sql, record) => {
@@ -101,14 +101,17 @@ const orderCall = (what: 'pause' | 'resume' | 'start' | 'stop') => async (call: 
   const { pave, org, body, who } = call, [app = ''] = call.params, team = teamOf(org, app), environment = String(body.environment ?? 'production')
   if (!['development', 'staging', 'production'].includes(environment)) throw wrong(`There is no environment ${environment}`)
   const stops = what === 'pause' || what === 'stop', part: string | undefined = body.component === undefined ? undefined : String(body.component)
-  mine(call, team, app, { onCall: true, security: stops || who.security })
+  mine(call, team, app, { onCall: true, security: true })
   const { stand, cell } = await target(pave, app, environment, part), reason = body.reason === undefined && !stops ? undefined : sentence(body.reason, 'why')
+  // Security stops every app and lets it go on. What stands still for nobody is started by the team, or by whoever is on call.
+  const stopped = [...stand.wish.paused, ...stand.state?.paused ?? []].some(one => !part || one === '*' || one === part)
+  if (what === 'start' && !stopped) mine(call, team, app, { onCall: true })
   if (environment === 'production') await again(call)
   const thing = part ? `${app}/${part}` : app, isJob = !!part && stand.wish.release.parts[part]?.kind === 'job'
   if (what === 'start' && isJob && !stand.wish.paused.includes(part!) && !stand.state?.paused.includes(part!)) {
     const last = stand.state?.runs[part!], extra = environment === 'production' && !await missed(pave, app, environment, part!, cell?.components[part!]?.schedule)
     if (last?.once) throw new No(409, `${thing} runs by hand already`, '/no/already-under-way/')
-    const waits = somebodyElse(org, team, who.name), input = { do: 'run', environment, part, waits, kind: 'run' }
+    const waits = somebodyElse(org, team, who.name), input = { do: 'run', environment, part, ...(extra ? { waits } : {}), kind: 'run' }
     return begin(call, { ask: 'start', app, team, reason, what: { part, environment }, steps: steps(...(extra ? ['yes'] : []), 'order', 'heard')(input), usually: '3 minutes', yes: extra, would: [`one run of ${thing} in ${environment}`, ...(extra ? [`needs ${waits}`] : [])] })
   }
   if (!stops) await mayStart(pave, app, environment, cell, part, who.security)
