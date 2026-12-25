@@ -35,11 +35,15 @@ An agent that may read logs SHALL answer the person who asked, with what that pe
 - **THEN** Ravi gets an answer, and nothing else happens, whatever the line says
 
 ### Requirement: Paused or at its limit, it stops at once
-When an agent reaches a limit of its card or is paused (`agents/identity-and-limits`), Pave SHALL refuse its next call, close its workspace, and write down how far it came.
+When an agent reaches a limit of its card or is paused (`agents/identity-and-limits`), Pave SHALL refuse its next call, close its workspace, and write down how far it came. When one person says that it made a serious mistake (`agents/levels`), Pave SHALL hold it at 0 for that kind of work at once, before its card says so.
 
 #### Scenario: Tom pauses upkeep
 - **WHEN** Tom types `pave agent pause upkeep --reason "it opens the same pull request again and again"`
 - **THEN** within a minute every call of upkeep is refused, and its open tasks end with what they have
+
+#### Scenario: One person is enough
+- **WHEN** Chloe takes payouts back because of an update from upkeep, and says so
+- **THEN** within a minute Pave takes no new version from upkeep for any team, although its card still says 3
 
 ### Requirement: Each step and its cost are written down
 Pave SHALL write each call of an agent into the run record of its task: which tool, for what, what came back, and its cost in pounds.

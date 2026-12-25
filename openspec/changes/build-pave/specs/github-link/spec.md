@@ -27,7 +27,7 @@ Pave SHALL work as the App `pave`, with a token for one repository, the rights o
 - **THEN** it opens no other repository, gives no yes, and ends after an hour
 
 ### Requirement: Pave merges only what was agreed
-Pave SHALL open pull requests in the name of whoever asked. It SHALL merge only what it opened itself, and small updates at level 3 (`agents/levels`), and only when the check `approval` of the App `pave-approval` lets exactly this commit in. What anybody else opened, a person merges on GitHub. Pave sets no check, gives no review and goes around no rule.
+Pave SHALL open pull requests in the name of whoever asked. It SHALL merge only what it opened itself, and small updates at level 3 (`agents/levels`), and only when the check `approval` of the App `pave-approval` lets exactly this commit in, as `success` or `neutral`. What anybody else opened, a person merges on GitHub. Pave sets no check, gives no review and goes around no rule.
 
 #### Scenario: A commit after the yes
 - **WHEN** Sofia said yes to pull request 41 of refunds, and Owen pushes one more commit

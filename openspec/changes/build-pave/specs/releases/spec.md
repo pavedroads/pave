@@ -38,7 +38,7 @@ Once its copies are ready, Pave SHALL send a version 10%, 50%, then all calls, e
 - **THEN** v1.0.0 gets every call, and v1.1.0 begins at 10% once there are figures
 
 ### Requirement: One person goes back, alone, at once
-`pave release rollback` SHALL let one engineer or approver of the team, or whoever is on call, bring back one of the last two healthy versions. The calls move first, so it needs neither GitHub nor the approval machine. Only image, calls, uses, settings, secrets and schedule go back. The database stays, so a version must work with the tables of the next one. The older version is Latest again, and the page of the newer one says when and why.
+`pave release rollback` SHALL let one engineer or approver of the team, or whoever is on call, bring back one of the last two healthy versions. The calls move first, so it needs neither GitHub nor the approval machine. Only image, calls, uses, settings, secrets and schedule go back. The database stays, so a version must work with the tables of the next one. The older version is Latest again, and the page of the newer one says when, with the number, such as INC-209.
 
 #### Scenario: 03:12
 - **WHEN** refunds v1.2.0 fails 4 in 100 calls, and Chloe, on call, types `pave release rollback refunds --reason INC-209`

@@ -1,19 +1,19 @@
 # Spec Delta
 
 ## Purpose
-Everything timed on Paved Roads starts from Pave, because GitHub's own timer can come hours late or not at all. Pave also makes sure that each run ended well, and tells people when it did not.
+Nearly everything timed on Paved Roads starts from Pave, because GitHub's own timer can come hours late or not at all. Pave also makes sure that each run ended well, and tells people when it did not.
 
 ## ADDED Requirements
 
 ### Requirement: Timed runs start on time
-Pave SHALL keep one list of all timed runs, and start each within a minute of its time. Every hour: the two checks in `org`. Every night: the paths, the handbook and its examples, the records, the copy of repositories and boards (`org/boards`). Every day: Porthos, the rules (`guardrails/rules`), on working days our own base. Every week: the tests of agents. Every month: `upkeep`, the ends of our bases, and each copy of data brought back (`clusters/three-clusters`).
+Pave SHALL keep one list of all timed runs, and start each within a minute of its time. Every hour: the two checks in `org`. Every night: the paths, the whole site, the examples of the handbook, the records, the copy of repositories and boards (`org/boards`). Every day: Porthos, the rules (`guardrails/rules`), on working days our own base. Every week: the tests of agents. Every month: `upkeep`, the ends of our bases, and each copy of data brought back (`clusters/three-clusters`).
 
 #### Scenario: The hourly check in org
 - **WHEN** it is 14:00
 - **THEN** the check in `org` runs before 14:01, on `main`, and its run says that Pave started it
 
 ### Requirement: A run without a good end is told
-Pave SHALL ask how each of these runs ended. After two hours without a good end, Platform hears of it, in working hours. The check on the approval machine asks GitHub by itself, so a break-in at Pave can't hide the silence.
+Pave SHALL ask how each of these runs ended. After two hours without a good end, Platform hears of it, in working hours. The check on the approval machine asks GitHub by itself, so a break-in at Pave can't hide the silence. It also looks for the hourly test that production runs by itself (`clusters/last-check`).
 
 #### Scenario: Porthos hangs
 - **GIVEN** the daily look of Porthos started at 06:00 and hung
