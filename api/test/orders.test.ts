@@ -113,11 +113,12 @@ test('Pave comes back after a night: its old order never goes over a newer one',
   assert.deepEqual([again, w.kube.order('payouts', 'production').id], [{ done: { id: `${one.body.record}-1` } }, `${two.body.record}-1`])
 })
 
-test('The platform cluster does not answer: the order is kept, and the answer says so', async t => {
+test('The platform cluster does not answer: nothing is written down, and the answer says so', async t => {
   const { w, program } = await scene(t)
   w.kube.mood = 'off'
   const said = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/payouts/pause', { reason: 'INC-209' })
-  assert.deepEqual([said.status, said.body.message], [503, 'The platform cluster does not answer. It is not you.'])
+  assert.deepEqual([said.status, said.body.message], [503, 'The platform cluster does not answer. It is not you. Nothing is written down yet, so ask again in a minute.'])
+  assert.equal((await program.pave.records.sql`select 1 from records where ask = 'pause'`).length, 0, 'whoever stops an app in a hurry has to know that it still runs')
 })
 
 test('The emergency key stopped an app: the line comes into Git, and only once', async t => {

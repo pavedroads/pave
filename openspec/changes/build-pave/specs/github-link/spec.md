@@ -33,12 +33,12 @@ Pave SHALL open pull requests in the name of whoever asked. It SHALL merge only 
 - **WHEN** Sofia said yes to pull request 41 of refunds, and Owen pushes one more commit
 - **THEN** nobody can merge it, and Sofia is asked again
 
-### Requirement: A stop sign is taken back only for who set it
-Pave SHALL take back a "Request changes" only when the person who clicked it says yes.
+### Requirement: A stop sign stays until a person takes it back
+Pave SHALL never take back a "Request changes". Whoever clicked it, or whoever wrote the change, takes it back on GitHub. Going back a version never waits for it.
 
 #### Scenario: Owen says yes after all
 - **WHEN** Owen, who clicked "Request changes", says yes to the mended version
-- **THEN** the stop sign goes, and the merge can go on
+- **THEN** the merge still waits until Owen, or the writer, takes the stop sign back on GitHub
 
 ### Requirement: Without GitHub nothing is lost or done twice
 While GitHub or that key service does not answer, Pave SHALL keep every ask, answer 9 with what is done and what is not, and carry on where it stopped. Half an answer counts as none: nothing is removed because of it.

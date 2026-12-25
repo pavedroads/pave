@@ -6,6 +6,7 @@ import { costLine, mayCreate, newApp } from './create.ts'
 import { numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
 import { agreed, mustAnswer, somebodyElse, toGoLive, whoIsAsked, whoSaysYes } from './halt.ts'
 import { mayStart, missed, target, whereBack } from './orders.ts'
+import { budgetLeft } from './goals.ts'
 import { hurry } from './hurry.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
 import { versions } from './image.ts'
@@ -86,6 +87,12 @@ async function createApp(call: Call): Promise<Answer> {
     ask: 'create', app: app.name, team, what: app, reason: why(call.body) ?? app.purpose, steps: steps('owner-line', 'repository', 'first-files', 'first-version')(app), usually: '10 minutes', done: 'name, budget', notYet: 'the repository',
     would: [`repository pavedroads/${app.name}`, `owner ${team} (approvers: ${list(approversOf(org, team).map(firstName))})`, `starter code in ${app.language === 'node' ? 'Node' : 'Java'}, with one component ${app.type}`, app.type === 'job' ? 'runs twice for each new version, to see that a second run does no harm, and then by its clock' : `runs at http://${app.name}.development.${pave.settings.base}`, costLine(pounds)],
     more: app.type === 'job' ? {} : { address: `http://${app.name}.development.${pave.settings.base}` },
+    // Two teams can take the same name in the same second. With this lock one after the other looks once more, while the ask is written, and only the first one is.
+    also: async (sql, record) => {
+      await sql`select pg_advisory_xact_lock(hashtextextended(${`the name ${app.name}`}, 2))`
+      const [first] = await sql<{ record: string; person: string; team: string }[]>`select record, person, team from records where ask = 'create' and app = ${app.name} and state = 'open' and record <> ${record} limit 1`
+      if (first) throw new No(409, `${app.name} belongs to ${called(first.team)} since a moment ago: ${first.record}. Take another name`, '/no/name-is-taken/', { owner: called(first.person), record: first.record })
+    },
   })
 }
 
@@ -144,12 +151,12 @@ async function promote(call: Call): Promise<Answer> {
     if (state?.step !== 'closed' || !state.ill || !newest || had?.answer?.more?.version === newest.version) throw new No(409, `${open.record} is on its way already. The next release waits for it`, '/no/already-under-way/', { owner: called(open.person) })
     never = had?.answer?.more?.version
   }
-  const one = await candidate(pave, org, app, call.plan), waits = isPractice(app) ? 'the check of pave-approval' : toGoLive(org, team), plan = planOf(org, app, team, who.name, one)
+  const one = await candidate(pave, org, app, call.plan), waits = isPractice(app) ? 'the check of pave-approval' : toGoLive(org, team), plan = planOf(org, app, team, who.name, one), left = await budgetLeft(pave, app, one.live)
   if (never && !call.plan) await pave.records.end(open!.record, 'taken-back', who.name, { text: `${never} never came up in production, and no customer had it. ${one.version} takes its place` })
   return begin(call, {
-    ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: one.live && state?.step !== 'closed' ? '53 minutes after the yes' : '15 minutes after the yes', would: plan,
+    ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: one.live && state?.step !== 'closed' ? '53 minutes after the yes' : '15 minutes after the yes', would: [...plan, ...(left ? [left] : [])],
     steps: steps('look-once-more', 'freeze', 'production', 'publish', 'calls', 'latest', 'tell')({ again: one.again, image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
-    more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : [])], asked: whoIsAsked(org, team, who.name) },
+    more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : []), ...(left ? [left] : [])], asked: whoIsAsked(org, team, who.name) },
   })
 }
 
@@ -166,9 +173,9 @@ async function retire(call: Call): Promise<Answer> {
   const { pave, org, who } = call, [app = ''] = call.params, team = teamOf(org, app)
   mine(call, team, app)
   // Two people, one of them an approver (`lost` in guardrails/approval/judge.ts): when an approver asks, anybody who works on the code may be the other one.
-  const lost = await wouldBeLost(pave, app), callers = await stillCalled(pave, app), names = approversOf(org, team).filter(name => name !== who.name).map(firstName)
-  if (callers.length) throw limit(`Not yet: ${list(callers)} still ${callers.length > 1 ? 'call' : 'calls'} it. Remove that line, then ask again. ${list(names, 'or')} has to agree. ${lost.filter(line => line.startsWith('the data')).map(line => line.replace(/^the data in \S+/, 'The data')).join('. ') || 'It keeps no data'}`, '/no/still-called/', { ask: list(callers) })
-  const practice = isPractice(app), waits = practice ? 'the check of pave-approval' : approversOf(org, team).includes(who.name) ? somebodyElse(org, team, who.name) : whoSaysYes(org, team, who.name)
+  const lost = await wouldBeLost(pave, app), callers = await stillCalled(pave, app), practice = isPractice(app)
+  const waits = practice ? 'the check of pave-approval' : approversOf(org, team).includes(who.name) ? somebodyElse(org, team, who.name) : whoSaysYes(org, team, who.name)
+  if (callers.length) throw limit(`Not yet: ${list(callers)} still ${callers.length > 1 ? 'call' : 'calls'} it. Remove that line, then ask again. It needs ${waits}. ${lost.filter(line => line.startsWith('the data')).map(line => line.replace(/^the data in \S+/, 'The data')).join('. ') || 'It keeps no data'}`, '/no/still-called/', { ask: list(callers) })
   return begin(call, { ask: 'retire', app, team, reason: why(call.body), what: {}, steps: steps(...(practice ? [] : ['yes']), 'close', 'cells-out', 'retired-line')({ waits, kind: 'retire', text: lost.join('. ') }), usually: '10 minutes after the yes', yes: !practice, would: [...lost, ...(practice ? [] : [`needs ${waits}`])], more: { lost } })
 }
 
@@ -283,7 +290,8 @@ async function yes(call: Call): Promise<Answer> {
   const row = await call.pave.records.row(call.params[0]!)
   if (!row) throw notThere(`There is no record ${call.params[0]}`)
   if (row.state !== 'open') throw new No(409, `${row.record} has ended: ${row.state}`, '/no/already-under-way/')
-  if (row.person === call.who.name) throw notYou('You asked for this. Somebody else has to agree')
+  // A release takes the yes of whoever asked, when they are an approver: somebody else has read each change by then. Everything else needs a second person.
+  if (row.person === call.who.name && !(row.ask === 'release' && approversOf(call.org, row.team ?? '').includes(call.who.name))) throw notYou('You asked for this. Somebody else has to agree')
   // What an agent wrote is read on the approval page, like any other change. An agent goes on when a second person types the same command: that page knows nothing about it.
   if (row.ask === 'agent-task') return { body: { page: pageOfTask(call.pave, row, await call.pave.records.entries(row.record)) } }
   return { body: { page: row.ask.startsWith('agent-') ? call.pave.page(row.record) : call.pave.yesPage(row.record) } }
