@@ -1,12 +1,12 @@
 // What one person stopped in a hurry on the approval page, or two let go on again. The page did its own half already; this is the half that only Pave can do:
-// a run record, the lines in Git, and the way back. A rehearsal gets its record, and changes no line of ours.
+// a run record, the lines in Git, the switch for agents, and the way back. A rehearsal gets its record, and changes no line of ours.
 import { decodeJwt } from 'jose'
 import { wrong } from './no.ts'
 import type { Plan } from './records.ts'
-import { somebody } from './rights.ts'
+import { somebody, type Somebody } from './rights.ts'
 import type { Answer, Call } from './server.ts'
 
-type Order = { aud: unknown; order: string; about: string; by: string; reason?: string; n: number; at: string; app?: string; image?: string; record?: string; rehearsal?: true }
+type Order = { aud: unknown; order: string; about: string; by: string; reason?: string; n: number; at: string; app?: string; image?: string; record?: string; people?: string[]; rehearsal?: true }
 /** "That was not me", as somebody types it. pave-approval has called Security already. */
 type NotMe = (call: Call, more: { told: true; rehearsal?: boolean }) => Promise<Answer>
 
@@ -16,6 +16,7 @@ export async function hurry(call: Call, notMe: NotMe): Promise<Answer | undefine
   if (said?.aud !== 'pave') return undefined
   const { order, about, by, reason, app, image, rehearsal } = said, key = `${said.at} ${said.n} ${order}`, team = app && org.repositories.get(app)?.team
   if (![order, about, by, said.at].every(one => typeof one === 'string' && one)) throw wrong('Say what, about whom and who')
+  const person = (name: string): Somebody => somebody(org, name) ?? { name, teams: [], onCall: false, security: false, platform: false }
   const write = async (ask: string, { steps = [], ...more }: { team?: string; what: object; steps?: Plan }): Promise<Answer> => {
     const { record } = await pave.records.begin({ ask, ...(app ? { app } : {}), team: 'security', person: by, ...(reason ? { reason } : {}), caller: 'pave-approval', key, steps: rehearsal ? [] : steps, ...more })
     void pave.steps.go(record)
@@ -23,7 +24,7 @@ export async function hurry(call: Call, notMe: NotMe): Promise<Answer | undefine
   }
 
   if (order === 'not-me' && said.record) {
-    const { body } = await notMe({ ...call, who: somebody(org, about) ?? { name: about, teams: [], onCall: false, security: false, platform: false }, params: [said.record], plan: false }, { told: true, ...(rehearsal ? { rehearsal } : {}) })
+    const { body } = await notMe({ ...call, who: person(about), params: [said.record], plan: false }, { told: true, ...(rehearsal ? { rehearsal } : {}) })
     return { status: 202, body: { paper: key, ...body as object } }
   }
   if (order === 'not-me') return write('not-me', { what: { person: about } })
@@ -39,7 +40,14 @@ export async function hurry(call: Call, notMe: NotMe): Promise<Answer | undefine
     return write('person', { team: own, what, steps: [{ name: 'person', input: { ...what, waits: 'Security' } }] })
   }
   if (order === 'out again') return write('person', { what: { person: about, back: true } })
-  if (order === 'agent' || order === 'agent again') return write(order === 'agent' ? 'pause-agent' : 'resume-agent', { what: { agent: about } })
+  if (order === 'agent' || order === 'agent again') {
+    // The same switch as `pave agent pause` and `resume`. Each of the two touched a key on the page for exactly this.
+    const { goOn, stop } = await import('./agents.ts'), people = order === 'agent' ? [by] : said.people ?? []
+    let last: { record?: string } = {}
+    for (const name of people) last = (await (order === 'agent' ? stop : (one: Call) => goOn(one, { shown: true }))({ ...call, who: person(name), body: { ...(reason ? { reason } : {}) }, params: [about], plan: false, key: `${key} ${name}`, request: `${order} ${about}` })).body as { record?: string }
+    if (!last.record) throw wrong('Say who agreed')
+    return { status: 202, body: { paper: key, record: last.record } }
+  }
   throw wrong(`Nobody here knows the order ${order}`)
 }
 const read = (paper: string): Order | undefined => { try { return decodeJwt(paper) as unknown as Order } catch { return undefined } }

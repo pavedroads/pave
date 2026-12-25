@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { appFile } from './company.ts'
+import { AGENTS } from './our-agents.ts'
 import { world } from './world.ts'
 
 const paper = (said: object): string => `a.${Buffer.from(JSON.stringify({ aud: 'pave', at: '2026-12-25T04:00:00.000Z', ...said })).toString('base64url')}.c`
@@ -41,7 +42,7 @@ test('Security puts somebody out: their lines, their number, and the people they
 
 test('A rehearsal gets its run record, and changes no line of ours', async t => {
   const { w, order, ended } = await scene(t), before = [w.github.file('guardrails', 'blocked.yaml'), w.github.file('org', 'teams/checkout.yaml')]
-  for (const said of [{ order: 'block', about: `sha256:${'c'.repeat(64)}`, n: 3 }, { order: 'out', about: 'owen-price', n: 4 }, { order: 'out again', about: 'owen-price', n: 4 }, { order: 'agent', about: 'upkeep', n: 5 }, { order: 'not-me', about: 'leila-haddad', n: 6 }]) {
+  for (const said of [{ order: 'block', about: `sha256:${'c'.repeat(64)}`, n: 3 }, { order: 'out', about: 'owen-price', n: 4 }, { order: 'out again', about: 'owen-price', n: 4 }, { order: 'not-me', about: 'leila-haddad', n: 6 }]) {
     const { status, body } = await order({ ...said, by: 'amara-nwosu', reason: 'A rehearsal', rehearsal: true })
     assert.deepEqual([status, await ended(body.record, () => {})], [202, 'done'], JSON.stringify(body))
   }
@@ -67,4 +68,18 @@ test('An order that nobody knows, or without a name, is refused, and only pave-a
   const { w, program, order } = await scene(t)
   assert.deepEqual([(await order({ order: 'everything', about: 'x', by: 'amara-nwosu', n: 8 })).status, (await order({ order: 'block', about: 'latest', by: 'amara-nwosu', n: 9 })).status, (await order({ order: 'out', by: 'amara-nwosu', n: 10 })).status], [400, 400, 400])
   assert.equal((await w.call(program, 'amara-nwosu', 'POST', '/v1/approval/orders', { paper: paper({ order: 'out', about: 'owen-price', by: 'amara-nwosu', n: 11 }) })).status, 403)
+})
+
+test('An agent stops for one person, and goes on when two said so on the approval page', async t => {
+  const w = await world(t)
+  w.github.addRepo('agents', AGENTS)
+  const program = await w.start(), order = (said: object) => w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper: paper({ about: 'upkeep', by: 'leila-haddad', reason: 'It changes the wrong lines', n: 12, ...said }) })
+  const paused = async (): Promise<unknown> => (await w.call(program, 'ben-whitfield', 'GET', '/v1/agents')).body.agents[0].paused
+  const stopped = await order({ order: 'agent' })
+  assert.deepEqual([stopped.status, await paused(), (await order({ order: 'agent' })).body.record], [202, stopped.body.record, stopped.body.record], JSON.stringify(stopped.body))
+  assert.equal((await order({ order: 'agent again' })).status, 400, 'nobody agreed')
+  const back = await order({ order: 'agent again', people: ['leila-haddad', 'sofia-marques'] })
+  assert.equal(back.status, 202, JSON.stringify(back.body))
+  await w.until('it goes on', async () => await paused() === undefined && (await program.pave.records.row(back.body.record))!.state === 'done')
+  assert.deepEqual((await program.pave.records.entries(back.body.record)).filter(entry => ['asked', 'agreed'].includes(entry.what)).map(entry => entry.who), ['leila-haddad', 'sofia-marques'])
 })
