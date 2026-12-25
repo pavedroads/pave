@@ -49,6 +49,17 @@ export class StandInStore {
   fails(app: string, environment: string, component: string, count: number, time: Steady): void {
     this.line('hubble_http_requests_total', { cluster: clusterOf(environment), destination_namespace: cellNamespace(app, environment), counted: 'once', component: `${app}-${component}`, status: '503' }, time, () => count)
   }
+  /** So many calls between two apps got no answer at one moment, because the caller did not want to wait any longer. Only Cilium's proxy knows, and all the time it counted the others too. */
+  givenUp(app: string, environment: string, component: string, count: number, perMinute: number, time: Steady, when: number): void {
+    const sent = (at: number) => Math.round((at - time.from) / MINUTE * perMinute), labels = { cluster: clusterOf(environment), namespace: cellNamespace(app, environment), component: `${app}-${component}`, envoy_cluster_name: `${cellNamespace(app, environment)}/${app}-${component}_8080` }
+    this.line('envoy_cluster_upstream_rq_total', labels, time, at => sent(at) + 1)
+    this.line('envoy_cluster_upstream_rq_completed', labels, time, at => sent(at) - (at >= when ? count : 0))
+    this.line('envoy_cluster_upstream_rq_active', labels, time, () => 1)
+  }
+  /** The gateway gave up on so many calls from outside after 15 seconds. */
+  neverAnswered(app: string, environment: string, component: string, count: number, time: Steady): void {
+    this.line('envoy_cluster_upstream_rq_timeout', { cluster: clusterOf(environment), namespace: cellNamespace(app, environment), component: `${app}-${component}`, envoy_cluster_name: `kube_${cellNamespace(app, environment)}_${app}-${component}_8080` }, time, () => count)
+  }
   /** What Kubernetes says about one thing in the cell. */
   kube(figure: string, app: string, environment: string, labels: Labels, value: number, time: Steady = { from: ago(10) }): void { this.line(figure, { cluster: clusterOf(environment), namespace: cellNamespace(app, environment), ...labels }, time, () => value) }
 }
