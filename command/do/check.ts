@@ -44,7 +44,7 @@ function firstSentence(message: string): [string, string[]] {
 /** The files of everybody else, as they stand on main. Without GitHub we still look at this file. */
 async function onMain(): Promise<Record<string, string> | undefined> {
   // PAVE_GITHUB names another place for the tests, and then these files come from there too.
-  const ask: typeof fetch = (address, more) => fetch(String(address).replace(/^https:\/\/(codeload\.github|raw\.githubusercontent)\.com\/pavedroads(?=\/)/, process.env.PAVE_GITHUB || '$&'), more)
+  const ask: typeof fetch = (address, more) => fetch(String(address).replace(/^https:\/\/(github|codeload\.github|raw\.githubusercontent)\.com\/pavedroads(?=\/)/, process.env.PAVE_GITHUB || '$&'), more)
   try { return await companyOnMain(ask) } catch (error) {
     if (error instanceof Unreadable) return undefined
     throw error
