@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import postgres from 'postgres'
+import { parse } from 'yaml'
 import { TIMED, dueBetween, lastDue, turnClock, working } from '../clock.ts'
+import { untar } from '../org.ts'
 import { nightly } from '../program.ts'
 import { Bucket, compare, sendOutside } from '../outside.ts'
 import { standInStore } from './store.ts'
@@ -31,7 +33,7 @@ test('A night without Pave: each missed run once', async t => {
   await turnClock(pave)
   const before = events('org').length
   go('2026-12-28T06:00:10Z')
-  assert.deepEqual((await turnClock(pave)).sort(), ['people', 'porthos', 'settings', 'tests of agents'])
+  assert.deepEqual((await turnClock(pave)).sort(), ['does anybody look from outside', 'people', 'porthos', 'settings', 'tests of agents'])
   assert.equal(events('org').length, before + 2)
 })
 
@@ -60,6 +62,21 @@ test('Porthos hangs: at nine there is one message with a link, not one for each 
   go('2026-12-28T11:12:00Z')
   await pave.steps.look(); await Promise.all(pave.steps.busy.values())
   assert.equal((await pave.records.row('INC-1'))!.state, 'done')
+})
+
+test("GitHub's own timer started nothing of ours in its first night. So Pave starts every run that has a time, and a new one is found here", async t => {
+  /** These may stay away: what they look at is looked at on each pull request too, and the daily `site` looks at every live page. */
+  const may = ['handbook/ci.yml', '.github/ci.yml'], packed = (name: string) => fetch(`https://codeload.github.com/pavedroads/${name}/tar.gz/refs/heads/main`).then(async answer => (answer.ok ? untar(Buffer.from(await answer.arrayBuffer())) : undefined), () => undefined)
+  const org = await packed('org')
+  if (!org) return t.skip('GitHub does not answer')
+  const ours = Object.entries(parse(org.get('repositories.yaml')!) as Record<string, any>).filter(([name, line]) => !name.startsWith('team-') && !line.retired && !line.visibility).map(([name]) => name), missing: string[] = []
+  await Promise.all(ours.map(async name => {
+    for (const [path, text] of await packed(name) ?? []) {
+      const file = /^\.github\/workflows\/([^/]+\.ya?ml)$/.exec(path)?.[1]
+      if (file && parse(text)?.on?.schedule && !may.includes(`${name}/${file}`) && !TIMED.some(one => one.repository === name && one.workflow === file)) missing.push(`${name}/${file}`)
+    }
+  }))
+  assert.deepEqual(missing, [], 'it needs a line in TIMED, and `repository_dispatch` in its file')
 })
 
 test('London time, in winter and in summer', () => {

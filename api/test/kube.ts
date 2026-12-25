@@ -1,6 +1,6 @@
 // Plays the ConfigMaps of the platform cluster, and those who write them: Flux with the cell maker, and the release controller.
 import { createServer } from 'node:http'
-import { firstState, type Cell, type Release, type State, type Wish } from '../../cells/cells.ts'
+import { firstState, hostsOf, placeOf, type Cell, type Release, type State, type Wish } from '../../cells/cells.ts'
 import { nameOf } from '../maps.ts'
 
 export class StandInKube {
@@ -34,7 +34,7 @@ export class StandInKube {
   /** The cell maker read this file from Git. */
   wish(cell: Cell): void {
     const release: Release = { id: `${cell.image.slice(7, 15)}-${JSON.stringify(Object.values(cell.components).map(part => part.settings ?? {})).length}`, version: cell.version, image: cell.image, record: cell.record, parts: Object.fromEntries(Object.entries(cell.components).map(([name, part]) => [name, { kind: part.type.split(' ')[0]!, main: name, next: '', uses: part.uses ?? [] }])) }
-    const wish: Wish = { app: cell.app, project: cell.app, environment: cell.environment, release, goals: {}, doors: {}, paused: [...(cell.paused ? ['*'] : []), ...Object.keys(cell.components).filter(name => cell.components[name]!.paused)] }
+    const wish: Wish = { app: cell.app, project: cell.app, environment: cell.environment, release, goals: {}, doors: {}, hosts: hostsOf(cell, placeOf(cell)), paused: [...(cell.paused ? ['*'] : []), ...Object.keys(cell.components).filter(name => cell.components[name]!.paused)] }
     this.set(cell.app, cell.environment, { wish })
   }
   /** The release controller says how it is. */
