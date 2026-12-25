@@ -40,6 +40,8 @@ running api http://localhost:8080
 
 The next run has another key, and refuses this pass.
 
+A page that is open to `staff` or to a team hears who sits there, in the line `x-pavedroads-person` of each call. On your laptop that is you, as you are signed in, or `leila-haddad` when you are not.
+
 ## Secrets
 
 Each name under `secrets` gets a value that is made up. It begins with `made-up-`, so you know it when you see it. A real key has no place on a laptop.

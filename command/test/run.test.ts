@@ -117,6 +117,24 @@ createServer(async (q, a) => {
   await run.stop()
 })
 
+test('A page for one team knows who sits there', async t => {
+  const { it, until, write, pave } = await platform(t)
+  write('app.yaml', 'name: desk\nowner: settlement\ncomponents:\n  web:\n    type: web\n    openTo: [team/settlement]\n  shop:\n    type: web\n    openTo: [public]\n')
+  write('Dockerfile', dockerfile)
+  write('build/app/package.json', '{"type":"module"}')
+  write('build/app/main.js', "import { createServer } from 'node:http'\ncreateServer((q, a) => a.end(q.url === '/health' ? '' : JSON.stringify({ person: q.headers['x-pavedroads-person'] ?? null }))).listen(process.env.PORT)")
+  const who = async (more = {}) => {
+    const run = await until('app run', /Stop it with/), at = (name: string) => new RegExp(`running ${name} (\\S+)`).exec(run.said())![1]
+    const said = [(await asked(at('web'), more)).person, (await asked(at('shop'))).person, /you are (\S+) there/.exec(run.said())?.[1]]
+    await run.stop()
+    return said
+  }
+  assert.deepEqual(await who(), ['leila-haddad', null, 'leila-haddad'], 'nobody is signed in, and a public page hears nothing')
+  it.person = 'chloe-dubois'
+  await pave('login')
+  assert.deepEqual(await who({ 'x-pavedroads-person': 'sofia-marques' }), ['chloe-dubois', null, 'chloe-dubois'], 'nobody says for themselves who they are')
+})
+
 test('An app that stops by itself says why', async t => {
   const { pave, write } = await platform(t)
   write('app.yaml', file('breaks', ''))
