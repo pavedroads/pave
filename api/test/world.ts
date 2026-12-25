@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse } from 'yaml'
-import { StandInGitHub, standInKeyService } from '../../test/github.ts'
+import { StandInGitHub, standInKeyService, type Pull } from '../../test/github.ts'
 import type { Cell } from '../../cells/cells.ts'
 import { APPROVAL } from '../changes.ts'
 import { keyService } from '../github.ts'
@@ -73,13 +73,13 @@ export async function world(t: TestContext) {
     /** `people.yml` in org: makes the repository of each new line. */
     people: () => { for (const [name] of Object.entries(parse(github.file('org', 'repositories.yaml')!))) if (!github.repos.has(name)) github.addRepo(name, { 'README.md': `# ${name}` }, 'Initial commit') },
     /** Our shared build: an image with its proofs, a draft that names it, and a run that asks. */
-    build: (name: string, version = 'v1.0.0', more: { commit?: string; signer?: string; by?: string; event?: string; branch?: string; image?: string } = {}) => {
-      const repo = github.repo(name), commit = more.commit ?? github.main(name).sha, image = more.image ?? registry.manifest(`pavedroads/${name}`, { schemaVersion: 2, mediaType: MANIFEST, config: registry.blob(`pavedroads/${name}`, '{}'), layers: [], annotations: { commit, version } })
+    build: (name: string, version = 'v1.0.0', more: { commit?: string; signer?: string; by?: string; event?: string; branch?: string; image?: string; pull?: Pull } = {}) => {
+      const repo = github.repo(name), { pull } = more, commit = more.commit ?? (pull ? github.headOf(repo, pull) : github.main(name).sha), image = more.image ?? registry.manifest(`pavedroads/${name}`, { schemaVersion: 2, mediaType: MANIFEST, config: registry.blob(`pavedroads/${name}`, '{}'), layers: [], annotations: { commit, version } })
       const signer = more.signer ?? workflow('workflows', 'app.yml', 'v1.0.0')
-      for (const type of [BUILD_RECORD, PARTS_LIST]) attach(name, image, { type, signer, repository: name, branch: 'main', commit, predicate: {} })
-      repo.releases = repo.releases.filter(one => !one.draft || /Run record/.test(one.body))
-      repo.releases.unshift({ id: ++github.count, tag_name: version, name: version, body: `The change\n\nImage: ghcr.io/pavedroads/${name}@${image}\nCommit: ${commit}\n`, draft: true, prerelease: false, target_commitish: 'main', published_at: null })
-      const run = github.run(name, { head: commit, by: more.by ?? 'a-real-account', event: more.event ?? 'push', branch: more.branch ?? 'main', artifacts: { 'pave-request': { 'pave-request.json': JSON.stringify({ apiVersion: 'pavedroads.dev/v1', kind: 'Request', ask: more.event === 'pull_request' ? 'preview' : 'image', image }) } } })
+      for (const type of [BUILD_RECORD, PARTS_LIST]) attach(name, image, { type, signer, repository: name, branch: pull ? `refs/pull/${pull.number}/merge` : 'main', commit, predicate: {} })
+      if (!pull) repo.releases = repo.releases.filter(one => !one.draft || /Run record/.test(one.body))
+      if (!pull) repo.releases.unshift({ id: ++github.count, tag_name: version, name: version, body: `The change\n\nImage: ghcr.io/pavedroads/${name}@${image}\nCommit: ${commit}\n`, draft: true, prerelease: false, target_commitish: 'main', published_at: null })
+      const run = github.run(name, { head: commit, by: more.by ?? 'a-real-account', event: more.event ?? (pull ? 'pull_request' : 'push'), branch: more.branch ?? pull?.head ?? 'main', artifacts: { 'pave-request': { 'pave-request.json': JSON.stringify({ apiVersion: 'pavedroads.dev/v1', kind: 'Request', ask: pull || more.event === 'pull_request' ? 'preview' : 'image', image }) } } })
       return { image, commit, run }
     },
     /** Porthos looked at every image that Pave asked about. */

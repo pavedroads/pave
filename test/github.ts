@@ -279,6 +279,7 @@ export class StandInGitHub {
       if (method === 'POST') { const made = { id: ++this.count, by, body: body.body }; issue.comments.push(made); return ok({ id: made.id }, 201) }
       return paged(issue.comments, c => ({ id: c.id, body: c.body, user: { login: c.by } }))
     }
+    if ((hit = on('/issues/comments/(\\d+)'))) { const one = repo.issues.flatMap(i => i.comments).find(c => c.id === Number(hit![1])); if (!one) return no(404, 'Not Found'); if (method === 'PATCH') one.body = body.body; return ok({ id: one.id, body: one.body, user: { login: one.by } }) }
     if (rest === '/issues' && method === 'POST') { const made = this.issue(name, { title: body.title, body: body.body ?? '', labels: body.labels ?? [], assignees: body.assignees ?? [], by }); return ok({ number: made.number, html_url: `https://github.com/pavedroads/${name}/issues/${made.number}` }, 201) }
     if (rest === '/issues') { const labels = query.get('labels')?.split(',') ?? [], state = query.get('state') ?? 'open'; return paged(repo.issues.filter(i => (state === 'all' || i.state === state) && labels.every(l => i.labels.includes(l))), issueOf) }
     if ((hit = on('/issues/(\\d+)'))) { const issue = repo.issues.find(i => i.number === Number(hit![1])); if (!issue) return no(404, 'Not Found'); if (method === 'PATCH') for (const key of ['title', 'body', 'state', 'labels'] as const) if (body[key] !== undefined) (issue as any)[key] = body[key]; return ok(issueOf(issue)) }
@@ -338,6 +339,7 @@ export class StandInGitHub {
     return {
       id: r.id, name: r.name, path: r.path, event: r.event, head_branch: r.branch, head_sha: r.head, head_commit: { id: r.head, message: repo.commits.get(r.head)?.message ?? '' }, status: r.status, conclusion: r.conclusion, run_attempt: r.attempt, created_at: r.created, updated_at: r.updated, actor: { login: r.by }, triggering_actor: { login: r.by },
       html_url: `https://github.com/pavedroads/${repo.name}/actions/runs/${r.id}`, referenced_workflows: r.shared.map(s => ({ ...s, sha: sha1(s.path) })), head_repository: { full_name: r.from === repo.name ? `pavedroads/${repo.name}` : r.from, id: r.from === repo.name ? repo.id : 1 }, repository: { full_name: `pavedroads/${repo.name}`, id: repo.id },
+      pull_requests: r.event === 'pull_request' ? repo.pulls.filter(p => p.state === 'open' && p.head === r.branch && p.from === repo.name && r.from === repo.name).map(({ number }) => ({ number })) : [],
     }
   }
 }

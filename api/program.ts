@@ -14,6 +14,7 @@ import { Ours, keptIn } from './ours.ts'
 import { Bucket, compare, sendOutside, type Store } from './outside.ts'
 import { Pave, type Settings } from './pave.ts'
 import { carry } from './papers.ts'
+import { comparePreviews, previewSteps, takePreview } from './preview.ts'
 import type { Checker } from './proofs.ts'
 import { reading } from './read.ts'
 import { Records, openDatabase } from './records.ts'
@@ -40,8 +41,8 @@ function together(...all: Record<string, Handler>[]): Record<string, Handler> {
 /** Everything a Pave needs, without the loops. */
 export function putTogether(parts: Parts): { pave: Pave; news: News } {
   const github = new GitHub(parts.github), records = new Records(openDatabase(parts.database)), pave = new Pave({ settings: parts.settings, records, github, maps: parts.maps, registry: parts.registry, proofs: parts.proofs, ours: new Ours(github, parts.fresh, keptIn(records.sql)), log: parts.log })
-  pave.steps = new Steps(pave.records, together(imageSteps(pave), createSteps(pave), releaseSteps(pave), orderSteps(pave), formSteps(pave), secretSteps(pave), blockSteps(pave), alarmSteps(pave)), line => pave.log(line), parts.pace)
-  return { pave, news: new News(pave, { image: takeImage(pave) }, parts.pace) }
+  pave.steps = new Steps(pave.records, together(imageSteps(pave), createSteps(pave), releaseSteps(pave), orderSteps(pave), formSteps(pave), secretSteps(pave), blockSteps(pave), alarmSteps(pave), previewSteps(pave)), line => pave.log(line), parts.pace)
+  return { pave, news: new News(pave, { image: takeImage(pave), preview: takePreview(pave) }, parts.pace) }
 }
 
 /** Security hears of a record that is missing or was changed, at once. */
@@ -78,6 +79,7 @@ export async function start(parts: Parts): Promise<Program> {
       loop('github', 5, () => news.look()),
       loop('releases', 5, () => pave.maps.all()),
       loop('papers', 5, () => carry(pave)),
+      loop('previews', 60, () => comparePreviews(pave)),
       ...(bucket ? [loop('outside', 5, () => sendOutside(pave, bucket))] : []),
       loop('clock', 60, () => turnClock(pave, bucket ? [{ name: 'records', at: '02:00', work: () => nightly(pave, bucket) }] : [])),
     ])

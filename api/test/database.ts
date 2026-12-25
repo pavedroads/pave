@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import postgres from 'postgres'
 import { makeTables } from '../../tables/tables.ts'
 
-const IMAGE = 'docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5', NAME = 'pave-test-db'
+const IMAGE = 'docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5', NAME = process.env.TEST_DATABASE ?? 'pave-test-db'            // a name of your own when somebody else tests on the same computer
 const docker = async (...args: string[]) => (await promisify(execFile)('docker', args)).stdout.trim()
 const START = 'timeout 1800 docker-entrypoint.sh postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300'
 
