@@ -1,6 +1,7 @@
 // GitHub, for our programs. They sign in as one of our Apps, with a token for one repository, only the rights of one step, and one hour at most.
 // The key of the App never comes here: a key service signs. GitHub never calls us, so we ask, and most answers are "nothing new", which cost nothing.
 // The approval machine has a copy of this file, byte for byte.
+import { AsyncLocalStorage } from 'node:async_hooks'
 
 export type Right = 'read' | 'write'
 export type Rights = Partial<Record<'actions' | 'attestations' | 'checks' | 'contents' | 'deployments' | 'issues' | 'pull_requests' | 'workflows', Right>>
@@ -43,12 +44,25 @@ export function keyService(address: string, key: string, pass: () => Promise<str
 
 type Settings = { app: number; sign: Sign; url?: string; owner?: string }
 type Token = { token: string; until: number }
-type Seen = { mark: string; text: string; data: any }
+type Seen = { mark: string; text: string; next?: string }
+/** One hour of GitHub, as its answers count it. `most`: who asked how often. What did not change since is free. */
+export type Hour = { left: number; of: number; until: number; free: number; most: Map<string, number> }
+
+const asks = new AsyncLocalStorage<string>()
+/** Whatever `work` asks GitHub counts for `who`: a loop, a step, or a call. */
+export const askedBy = <T>(who: string, work: () => Promise<T>): Promise<T> => asks.run(who, work)
+/** Only comfort. It waits when so little of the hour is left, and the rest is for releases, going back, stopping and orders. */
+const COMFORT = ['previews', 'boards', 'dependabot', 'agents'], KEPT = 1500
+const LARGEST_MEMORY = 32 * 1024 * 1024
+const clock = (at: number): string => new Date(Math.ceil(at / 60_000) * 60_000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
 
 export class GitHub {
   readonly settings: Required<Settings>
   readonly tokens = new Map<string, Promise<Token>>()
   readonly seen = new Map<string, Seen>()
+  readonly told = new Map<string, { text: string; data: any }>()
+  hour: Hour | undefined
+  private kept = 0
   installation: Promise<number> | undefined
   quietUntil = 0
 
@@ -91,7 +105,28 @@ export class GitHub {
   }
 
   /** Read by people, so it is London time, and the minute is over when they try again. */
-  private wait(): Silent { return new Silent(`GitHub asks us to wait until ${new Date(Math.ceil(this.quietUntil / 60_000) * 60_000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })}`) }
+  private wait(): Silent { return new Silent(`GitHub asks us to wait until ${clock(this.quietUntil)}`) }
+
+  /** GitHub names the hour of all our tokens together in each answer. An answer that comes late still names the one before. */
+  count(answer: Response): void {
+    const { headers } = answer, until = Number(headers.get('x-ratelimit-reset')) * 1000, left = Number(headers.get('x-ratelimit-remaining') ?? NaN)
+    if (!until || !(left >= 0) || (headers.get('x-ratelimit-resource') ?? 'core') !== 'core' || until < (this.hour?.until ?? 0)) return
+    if (until > (this.hour?.until ?? 0)) this.hour = { left, of: 0, until, free: 0, most: new Map() }
+    const hour = this.hour!, who = asks.getStore() ?? 'nobody named it'
+    hour.left = Math.min(hour.left, left); hour.of = Number(headers.get('x-ratelimit-limit'))
+    if (answer.status === 304) hour.free++; else hour.most.set(who, (hour.most.get(who) ?? 0) + 1)
+  }
+  /** Waits until the hour is over, when it is only comfort and little is left. */
+  spare(): void {
+    if (this.hour && this.hour.until > Date.now() && this.hour.left < KEPT && COMFORT.includes(asks.getStore() ?? '')) throw new Silent(`Little is left of GitHub's hour, so this waits until ${clock(this.hour.until)}`)
+  }
+  /** What GitHub said, with its mark, the newest last. The oldest goes when all of it gets too large. */
+  keep(name: string, one: Seen | undefined): void {
+    const had = this.seen.get(name)
+    if (had) { this.seen.delete(name); this.kept -= had.text.length }
+    if (one) { this.seen.set(name, one); this.kept += one.text.length }
+    for (const [old, { text }] of this.seen) { if (this.kept <= LARGEST_MEMORY) return; this.seen.delete(old); this.kept -= text.length }
+  }
 
   /** Everything goes through here, so nothing is asked while GitHub wants to be left alone. */
   async send(method: string, url: string, headers: Record<string, string>, body?: unknown): Promise<Response> {
@@ -128,9 +163,11 @@ export class Repository {
   }
 
   private async ask(method: string, path: string, headers: Record<string, string> = {}, body?: unknown): Promise<Response> {
+    this.github.spare()
     for (let again = false; ; again = true) {
       const token = await this.github.token(this.name, this.rights)
       const answer = await this.github.send(method, this.address(path), { ...headers, authorization: `Bearer ${token}` }, body)
+      this.github.count(answer)
       if (answer.status !== 401 || again) return answer
       await answer.body?.cancel()
       this.github.forget(this.name, this.rights)           // taken back before its hour was over: one new one, then no more
@@ -147,42 +184,50 @@ export class Repository {
   patch(path: string, body?: unknown): Promise<any> { return this.change('PATCH', path, body) }
   delete(path: string): Promise<any> { return this.change('DELETE', path) }
 
+  /** What GitHub says to a question. It says in one word that it is the same as before, and does not count that. Each token has marks of its own, so the rights stand in the name.
+   *  What hangs on an exact commit never changes, so nobody asks for it twice. */
+  private async known(path: string, accept = 'application/vnd.github+json'): Promise<Seen | undefined> {
+    const address = this.address(path), name = `${JSON.stringify(Object.entries(this.rights).sort())} ${accept} ${address}`, had = this.github.seen.get(name)
+    if (had && /\/git\/(commits|trees|blobs)\/[0-9a-f]{40}(\?|$)|\/contents\/[^?]*\?ref=[0-9a-f]{40}$/.test(address)) return had
+    const answer = await this.ask('GET', path, { accept, ...(had ? { 'if-none-match': had.mark } : {}) })
+    if (answer.status === 304 && had) { this.github.keep(name, had); return had }
+    if (!await this.found(answer, path)) { this.github.keep(name, undefined); return undefined }
+    const now = { mark: answer.headers.get('etag') ?? '', text: await answer.text(), next: answer.headers.get('link')?.match(/<([^>]+)>;\s*rel="next"/)?.[1] }
+    this.github.keep(name, now.mark ? now : undefined)
+    return now
+  }
+
   /** What stands there, or undefined when nothing does. */
   async get(path: string): Promise<any> {
-    const answer = await this.ask('GET', path)
-    return await this.found(answer, path) ? answer.json() : undefined
+    const now = await this.known(path)
+    return now && JSON.parse(now.text)
   }
 
   /** Every page of a list, or an error: half a list counts as none. */
   async all(path: string): Promise<any[]> {
     const list: any[] = []
     for (let next: string | undefined = path; next;) {
-      const answer: Response = await this.ask('GET', next)
-      if (!await this.found(answer, path)) throw new Refused(`${this.name}: GitHub does not know ${path.split('?')[0]}`, 404)
-      const page = await answer.json() as any
+      const now: Seen | undefined = await this.known(next)
+      if (!now) throw new Refused(`${this.name}: GitHub does not know ${path.split('?')[0]}`, 404)
+      const page = JSON.parse(now.text)
       list.push(...(Array.isArray(page) ? page : Object.values(page).find(Array.isArray) as any[] ?? []))
-      next = answer.headers.get('link')?.match(/<([^>]+)>;\s*rel="next"/)?.[1]
+      next = now.next
     }
     return list
   }
 
-  /** The same as `get`, and whether it is new since we asked last. */
+  /** The same as `get`, and whether it is new since somebody asked for the news last. */
   async news(path: string): Promise<{ changed: boolean; data: any }> {
-    const address = this.address(path), had = this.github.seen.get(address)
-    const answer = await this.ask('GET', path, had ? { 'if-none-match': had.mark } : {})
-    if (answer.status === 304 && had) return { changed: false, data: had.data }
-    if (!await this.found(answer, path)) { this.github.seen.delete(address); return { changed: had !== undefined, data: undefined } }
-    const text = await answer.text(), mark = answer.headers.get('etag') ?? ''
-    const data = had?.text === text ? had.data : JSON.parse(text)
-    this.github.seen.set(address, { mark, text, data })
-    return { changed: had?.text !== text, data }
+    const address = this.address(path), now = await this.known(path), { told } = this.github, had = told.get(address)
+    if (now && now.text === had?.text) return { changed: false, data: had.data }
+    if (now) told.set(address, { text: now.text, data: JSON.parse(now.text) }); else told.delete(address)
+    return { changed: !!now || !!had, data: told.get(address)?.data }
   }
 
   /** A file, word for word, or undefined when there is none. */
   async file(path: string, ref = 'main'): Promise<string | undefined> {
     const where = `/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref)}`
-    const answer = await this.ask('GET', where, { accept: 'application/vnd.github.raw+json' })
-    return await this.found(answer, where) ? answer.text() : undefined
+    return (await this.known(where, 'application/vnd.github.raw+json'))?.text
   }
 
   /** What a run left behind. GitHub sends us on to its store, which gets no token of ours. */

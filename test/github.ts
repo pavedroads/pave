@@ -30,6 +30,8 @@ export class StandInGitHub {
   /** Accounts and their numbers, as `GET /users/{name}` tells them. */
   readonly accounts = new Map<string, number>([['a-real-account', 12345678]])
   url = ''
+  left = 5000                          // what the hour still has, and when it is over
+  until = Date.now() + 3600_000
   /** 'off': nobody answers. 'broken': 502 to everything. 'limit': asked too often. */
   mood: 'well' | 'off' | 'broken' | 'limit' = 'well'
   /** Does the work and then loses the answer, once: the worst moment for whoever asks. */
@@ -126,9 +128,12 @@ export class StandInGitHub {
       if (lost && lost.method === ask.method && lost.path.test(path)) { this.loses = undefined; return ask.socket.destroy() }
       if (ask.method !== 'GET' && status < 300 && !path.startsWith('/app/') && this.changed?.(ask.method!, path, text)) return ask.socket.destroy()
       const bytes = Buffer.isBuffer(body) ? body : body === undefined ? Buffer.alloc(0) : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body))
-      const etag = `"${sha1(bytes.toString('latin1'))}"`
-      if (status === 200 && ask.method === 'GET' && ask.headers['if-none-match'] === etag) { this.asked.at(-1)!.status = 304; return answer.writeHead(304, { etag }).end() }
-      answer.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...(status === 200 ? { etag } : {}), ...head }).end(bytes)
+      // As at GitHub, a mark belongs to one token, and an answer that did not change is not counted.
+      const etag = `"${sha1(`${bearer(ask)} ${bytes.toString('latin1')}`)}"`, free = status === 200 && ask.method === 'GET' && ask.headers['if-none-match'] === etag
+      if (!free && !path.startsWith('/app')) this.left--
+      const hour = { 'x-ratelimit-resource': 'core', 'x-ratelimit-limit': '5000', 'x-ratelimit-remaining': String(this.left), 'x-ratelimit-reset': String(Math.floor(this.until / 1000)) }
+      if (free) { this.asked.at(-1)!.status = 304; return answer.writeHead(304, { etag, ...hour }).end() }
+      answer.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...(status === 200 ? { etag } : {}), ...hour, ...head }).end(bytes)
     })
     await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
     this.url = `http://127.0.0.1:${(server.address() as { port: number }).port}`
