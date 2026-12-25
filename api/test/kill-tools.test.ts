@@ -7,7 +7,7 @@ import { world } from './world.ts'
 
 test('Killed after each change: one build, one tag, one version, one pull request for each place that uses it', async t => {
   const w = await world(t), it = tool(w, 'workflows'), commit = w.github.main('workflows').sha, life = await w.lives(), { records } = w.pave().pave, killed = afterEachChange(w, life)
-  it.slow = 900                                                                                  // so Pave is back before it can see that the build runs
+  it.slow = 2                                                                                    // so Pave is back, and looks twice, before it can see that the build runs
   const { body: { record } } = await ask(w, life, 'mateo-ruiz', '/v1/releases', { app: 'workflows' }), entries = () => records.entries(record)
   await w.until('it is compared', async () => (await entries()).some(entry => entry.what === 'compared'), () => it.turn(), 40)
   const waits = async () => (await records.sql`select 1 from steps where record = ${record} and name = 'looked-at' and state = 'done'`).length > 0
