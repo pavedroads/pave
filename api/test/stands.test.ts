@@ -193,6 +193,19 @@ test('When a cluster does not answer, every page says so, and none of them says 
   assert.deepEqual([status, body.message], [503, 'The platform cluster does not answer. It is not you.'])
 })
 
+test('Non-production is off: no page says that a version is healthy there', async t => {
+  const s = await scene(t, 'staging'), read = async () => { const { app, status } = await s.read(); return [...app, ...status] }
+  s.wish(s.v100); s.look(); s.look({}, 31)
+  assert.deepEqual(await read(), ['v1.0.0 well', 'v1.0.0 healthy'])
+  s.look({ engine: false, mainReady: false })
+  assert.deepEqual(await read(), ['v1.0.0 well', 'v1.0.0 healthy'], 'new doors look like that for some seconds')
+  s.look({}, 2)
+  const quiet = 'nobody can say how it is, because OpenRiti hears nothing from its cluster'
+  assert.deepEqual(await read(), [`v1.0.0 "${quiet}"`, `v1.0.0: ${quiet}`])
+  s.look({ engine: true, mainReady: true }); s.look()
+  assert.deepEqual(await read(), ['v1.0.0 well', 'v1.0.0 healthy'])
+})
+
 test('How a release goes: since when it has its calls, how both versions do, and when it goes on', async t => {
   const store = await new StandInStore().listen(), s = await scene(t, 'production', store.url), { sql } = s.program.pave.records
   t.after(() => store.close())
