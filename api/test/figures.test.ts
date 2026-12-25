@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import type { Cell } from '../../cells/cells.ts'
+import { cellNamespace } from '../../cells/names.ts'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { costOf } from '../costs.ts'
 import { StandInStore, ago } from './figures-store.ts'
@@ -17,7 +18,7 @@ async function scene(t: TestContext, environment: 'development' | 'production', 
   w.parts.figures = store.url
   const cell: Cell = cellOf({ app: readApp(file), environment, version: 'v1.2.0', image: IMAGE, record: 'R-1', versions: VERSIONS })
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('clusters', {})
+  w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('clusters', {}); w.github.addRepo('porthos-results', {})
   w.github.commit('deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) })
   w.kube.wish(cell); w.kube.healthy('refunds', environment)
   const program = await w.start(), get = async (path: string, who = 'owen-price') => { const { status, body } = await w.call(program, who, 'GET', path); assert.equal(status, 200, JSON.stringify(body)); return body }
@@ -52,6 +53,23 @@ test('Owen looks at refunds: 99.98% of a goal of 99.9%, the calls of the last 24
   assert.deepEqual(app.parts.map((one: any) => [one.name, one.healthy, one.copies]), [['api', true, 4], ['sender', false, 0], ['tidy', undefined, undefined], ['db', true, undefined], ['refund-asked', true, undefined]])
   assert.equal(app.parts.find((one: any) => one.name === 'db').cost, costOf(cell).parts.find(one => one.name === 'db')!.pounds)
   assert.equal((await get('/v1/teams/checkout')).apps.find((one: any) => one.name === 'refunds').keepsPromise, true)
+})
+
+test("Marta's morning: a message that failed five times stands on the list, and one from last month does not", async t => {
+  const { store, get } = await scene(t, 'production'), counted = (topic: string, before: number, now: number) => store.series.push({ labels: { __name__: 'jetstream_stream_last_seq', cluster: 'production', namespace: cellNamespace('refunds', 'production'), stream_name: 'put-aside', pod: `refunds-${topic}-0` }, points: Array.from({ length: 220 }, (_, i) => [ago((219 - i) * 60) / 1000, i < 200 ? before : now]) })
+  store.arrives('production', { from: ago(60) }); counted('refund-asked', 4, 6); counted('refund-paid', 3, 3)
+  assert.deepEqual((await get('/v1/teams/checkout')).morning.list, [{ kind: 'put-aside', what: '2 messages of refund-asked failed five times in the last 7 days', app: 'refunds' }])
+})
+
+test('payouts is a job that nobody calls: its card never waits for a first call', async t => {
+  for (const environment of ['development', 'production'] as const) {
+    const w = await world(t), file = appFile('refunds', 'checkout', '').replace(/components:[\s\S]*?(?=\nresources:|$)/, 'components:\n  job:\n    type: job\n    schedule: 0 6 * * 1-5\n    objectives: {within: 10 minutes}\n')
+    const cell = cellOf({ app: readApp(file), environment, version: 'v1.0.0', image: IMAGE, record: 'R-1', versions: VERSIONS })
+    w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` }); w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('clusters', {})
+    w.github.commit('deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) })
+    const { status, body } = await w.call(await w.start(), 'owen-price', 'GET', '/v1/apps/refunds')
+    assert.deepEqual([status, body.calls, body.promise.goals ?? body.promise.waitsFor], [200, { waitsFor: 'a component that answers calls' }, environment === 'production' ? 'the figures of this app' : [{ what: 'finished', goal: 600_000 }]])
+  }
 })
 
 test('One call that failed counts, although its counter was never seen at 0', async t => {

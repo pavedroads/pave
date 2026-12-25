@@ -127,8 +127,8 @@ export const commands: Command[] = [
   },
   {
     words: 'access request', says: 'may I look inside for an hour?', changes: 'pave', who: 'whoever is on call too', args: [app],
-    flags: [env('Without it: production'), { name: 'minutes', value: 'MINUTES', what: '60 at most' }],
-    more: 'Somebody else has to agree. Every command inside is recorded, and it closes by itself.', example: 'pave access request refunds --reason "INC-209, stuck refunds"', run: async () => (await people()).access,
+    flags: [env('Without it: production'), { name: 'minutes', value: 'MINUTES', what: '5 to 60. Without it: 60' }],
+    more: 'In production somebody else has to agree. Every word that you type inside is recorded, and it closes by itself.', example: 'pave access request refunds --reason "INC-209, stuck refunds"', run: async () => (await people()).access,
   },
   { words: 'approve', says: 'yes, to anything that waits', who: 'everybody of ours', args: [{ name: 'record', what: 'the number of the ask, such as R-1077', next: 'records' }], more: 'It opens the page where you read all that changes and touch your key. No command can say yes for you.', example: 'pave approve R-1077', run: async () => (await people()).approve },
   {

@@ -38,6 +38,26 @@ Its page: pave app open meals. When customers may have it: pave release promote 
   assert.deepEqual(it.asked.find(a => a.path === '/v1/apps')!.body, { name: 'meals', type: 'api', team: 'checkout', purpose: 'Lunch for all', tier: 'standard', data: 'internal' })
 })
 
+test('Pave or its door starts anew while somebody waits: the command goes on asking, and says so once', async t => {
+  const { it, pave } = await platform(t)
+  it.starter = () => [['app.yaml', 'name: meals\n']]
+  await pave('login')
+  let looks = 0
+  it.says['GET /v1/records/R-1042'] = () => (++looks >= 2 && looks <= 5 ? { status: 503, body: '' } : undefined)
+  const typed = 'app create meals --type api --purpose "Lunch for all" --tier standard --data internal --wait', ran = await pave(typed, { more: { PAVE_LOOK_EVERY: '0.05' } })
+  assert.equal(ran.exit, 0, ran.err)
+  assert.match(ran.out, /^Running in development/m)
+  assert.equal(ran.out.match(/Pave does not answer just now\. R-1042 goes on without us, and I go on asking/g)?.length, 1)
+})
+
+test('Pave stays silent: the command ends after a while, and says that the ask goes on', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  it.says['GET /v1/records/R-1042'] = () => ({ status: 503, body: '' })
+  const ran = await pave('app create meals --type api --purpose "Lunch for all" --tier standard --data internal --wait', { more: { PAVE_LOOK_EVERY: '0.01' } })
+  assert.deepEqual([ran.exit, ran.err], [9, 'Pave does not answer. R-1042 goes on by itself, so do not ask again.\nCome back to it later: pave why R-1042'])
+})
+
 test('A script does not wait, and hears how to look again', async t => {
   const { pave } = await platform(t)
   await pave('login')
@@ -140,6 +160,27 @@ test('Accepted is not ready', async t => {
 Waiting for: the database
 Usually takes: 3 minutes
 Or wait here: pave app status refunds --wait`])
+})
+
+test('A place says what happens there, in the words of the release', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  const places = [{ environment: 'staging', version: 'v1.0.0', healthy: false, waitsFor: 'v1.0.0 starts', says: 'v1.0.0 starts' }, { environment: 'development', version: 'v1.0.0', healthy: false, waitsFor: 'OpenRiti', says: 'OpenRiti says nothing about this app' }, { environment: 'production', waitsFor: 'the first release' }]
+  it.says['GET /v1/apps/refunds'] = () => ({ status: 200, body: { name: 'refunds', team: 'checkout', runs: { places } } })
+  assert.equal((await pave('app status refunds')).out, `production   waits for the first release
+staging      v1.0.0 starts
+development  v1.0.0: OpenRiti says nothing about this app`)
+})
+
+test('A sentence that has ended gets no comma behind it', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  const asked = { person: 'Marta Nowak', at: new Date().toISOString() }, record = { record: 'R-1042', ask: 'create', app: 'refunds', asked, entries: [] as object[], usually: '10 minutes' }
+  const waits = ['pave-approval, which says: Marta asked for it. No yes is needed.', 'the first build']
+  it.says['GET /v1/apps/refunds'] = () => ({ status: 200, body: { name: 'refunds', team: 'checkout', open: waits.length ? [{ record: 'R-1042', waitsFor: waits[0], since: asked.at }] : [] } })
+  it.says['GET /v1/records/R-1042'] = () => { const waitsFor = waits.shift(); return { status: 200, body: { ...record, ...(waitsFor ? { state: 'open', waitsFor } : { state: 'done' }) } } }
+  const ran = await pave('app status refunds --wait')
+  assert.deepEqual([ran.exit, ran.out.split('\n').map(line => line.trim()).filter(Boolean)], [0, ['waiting for: pave-approval, which says: Marta asked for it. No yes is needed. Usually 10 minutes.', 'waiting for: the first build, usually 10 minutes']])
 })
 
 test('In the folder of an app its name can be left out', async t => {

@@ -1,6 +1,7 @@
 // Pave's API. Everything it needs to know comes from its settings, and no key lies on its disk: the key service signs for it.
 import { readFileSync } from 'node:fs'
 import { keyService } from './github.ts'
+import { passFrom } from './logs.ts'
 import { Maps } from './maps.ts'
 import { proofChecker } from './proofs.ts'
 import { start } from './program.ts'
@@ -30,6 +31,7 @@ const program = await start({
   proofs: proofChecker({ trust: new URL('./trusted_root.json', import.meta.url).pathname }),
   signIn: { issuer: `http://login.${base}/${realm}`, inside: `${need('SIGN_IN')}/${realm}`, address: `http://api.${base}`, clusters: json(`${folder}/clusters.json`), approval: json(`${folder}/approval.json`) },
   port: Number(env.PORT ?? 8080), figures: env.FIGURES,
+  ...(env.OBSERVER ? { lines: { url: env.OBSERVER, pass: passFrom(`${need('SIGN_IN')}/${realm}`, env.OBSERVER_PASS ?? '/var/run/secrets/sign-in/token') } } : {}),
   ...(env.OUTSIDE_URL ? { outside: { url: env.OUTSIDE_URL, bucket: env.OUTSIDE_BUCKET ?? 'records', key: need('OUTSIDE_KEY'), secret: need('OUTSIDE_SECRET') } } : {}),
 })
 for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => void program.stop().then(() => process.exit(0)))

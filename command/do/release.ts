@@ -57,7 +57,7 @@ export async function rollback(input: Input): Promise<Output> {
     done: record => [
       `Done in ${Math.max(1, Math.round((Date.now() - start) / 1000))} s.`,
       `No approval needed: ${record.to ?? version ?? 'this version'} ran healthy here before.`,
-      ...(record.team ? [`${title(record.team)} was told.`] : []),
+      ...(record.team && record.entries.some(entry => entry.what === 'told') ? [`${title(record.team)} was told.`] : []),
     ],
   })
 }

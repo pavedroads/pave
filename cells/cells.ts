@@ -217,9 +217,9 @@ export function freeze(cell: Cell, shared: Shared, place: Place): { release: Rel
         cell: cellNamespace(place.project, cell.environment), label: 'pavedroads.dev/resource', value: `${place.project}-${used}`
       })
     }
-    // A preview gets no secret.
-    for (const key of cell.environment === 'preview' ? [] : part.secrets ?? []) {
-      env.push({ key, valueFrom: { secretKeyRef: { name: `${full}-${cell.environment}`, key } } })
+    // A preview gets no secret. As on a laptop, each one has a made-up value, so the program starts, and no partner lets it in.
+    for (const key of part.secrets ?? []) {
+      env.push(cell.environment === 'preview' ? { key, value: 'made-up-for-a-test-copy' } : { key, valueFrom: { secretKeyRef: { name: `${full}-${cell.environment}`, key } } })
     }
     const spec = {
       componentType: { kind: 'ClusterComponentType', name: `${WORKLOAD[stem]}/paved-${stem}`, spec: shared.types[`${stem} ${part.type.split(' ')[1]}`].spec },

@@ -1,0 +1,2 @@
+auth:
+  backstageTokenExpiration: {minutes: 10}
