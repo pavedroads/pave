@@ -53,7 +53,7 @@ function runs(pave: Pave, copy: Preview, commit: string, stand: Stand): string {
   return [
     at.length ? `**Try this change on its test copy: ${list(at)}**` : '**This change runs as a test copy.** It has no address, because no component of this app answers calls.', '',
     ...(at.length ? [open ? 'The address asks you to sign in. Only our own people get in.' : 'Nobody can open it yet: the company sign-in has to stand in front of it, and it is not there. This comment changes when it is.', ''] : []),
-    `It runs commit ${commit.slice(0, 7)} beside development, one copy of each component. Its data is its own and starts empty: only what you make up goes in, and nothing of a customer. It has no secret and no way to a partner.`, '',
+    `It runs commit ${commit.slice(0, 7)} beside development, one copy of each component. Its data is its own and starts empty: only what you make up goes in, and nothing of a customer. It has no secret, only a made-up value for each, and no way to a partner.`, '',
     `It goes away with its data when this pull request is merged or closed, on ${last} at the latest. Each new commit brings a new one.`,
   ].join('\n')
 }
