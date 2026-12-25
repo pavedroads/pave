@@ -14,11 +14,15 @@ type NotMe = (call: Call, more: { told: true; rehearsal?: boolean }) => Promise<
 export async function hurry(call: Call, notMe: NotMe): Promise<Answer | undefined> {
   const { pave, org } = call, said = read(call.body.paper)
   if (said?.aud !== 'pave') return undefined
-  const { order, about, by, reason, app, image, rehearsal } = said, key = `${said.at} ${said.n} ${order}`, team = app && org.repositories.get(app)?.team
+  const { order, about, by, app, image, rehearsal } = said, again = order?.endsWith(' again'), key = `${said.at} ${said.n} ${order}`, team = app && org.repositories.get(app)?.team
   if (![order, about, by, said.at].every(one => typeof one === 'string' && one)) throw wrong('Say what, about whom and who')
   const person = (name: string): Somebody => somebody(org, name) ?? { name, teams: [], onCall: false, security: false, platform: false }
+  // Who let it go on again is not who stopped it: the record names the two, and keeps the first reason as what it is.
+  const people = again && said.people?.length ? said.people : [by], reason = again && said.reason ? `It was stopped because: ${said.reason}` : said.reason
   const write = async (ask: string, { steps = [], ...more }: { team?: string; what: object; steps?: Plan }): Promise<Answer> => {
-    const { record } = await pave.records.begin({ ask, ...(app ? { app } : {}), team: 'security', person: by, ...(reason ? { reason } : {}), caller: 'pave-approval', key, steps: rehearsal ? [] : steps, ...more })
+    const { record } = await pave.records.begin({ ask, ...(app ? { app } : {}), team: 'security', person: people[0]!, ...(reason ? { reason } : {}), caller: 'pave-approval', key, steps: rehearsal ? [] : steps, ...more })
+    const had = people.length > 1 ? await pave.records.entries(record) : []
+    for (const name of people.slice(1)) if (!had.some(entry => entry.what === 'agreed' && entry.who === name)) await pave.records.say(record, name, 'agreed', {})
     void pave.steps.go(record)
     return { status: 202, body: { paper: key, record } }
   }
@@ -31,7 +35,7 @@ export async function hurry(call: Call, notMe: NotMe): Promise<Answer | undefine
   if (order === 'block' || order === 'block again') {
     if (!/^sha256:[0-9a-f]{64}$/.test(about)) throw wrong('An image is sha256 and 64 letters after it')
     const gone = order === 'block again'
-    return write(gone ? 'unblock' : 'block', { ...(team ? { team } : {}), what: { image: about }, steps: [{ name: 'block', input: { image: about, hurry: true, ...(gone ? { gone } : {}) } }] })
+    return write(gone ? 'unblock' : 'block', { ...(team ? { team } : {}), what: { image: about }, steps: [{ name: 'block', input: { image: about, hurry: true, ...(gone ? { gone, people: people.length } : {}) } }] })
   }
   if (order === 'out') {
     // From every team, also where they play an invented person, and out of the list of accounts.
@@ -42,9 +46,9 @@ export async function hurry(call: Call, notMe: NotMe): Promise<Answer | undefine
   if (order === 'out again') return write('person', { what: { person: about, back: true } })
   if (order === 'agent' || order === 'agent again') {
     // The same switch as `pave agent pause` and `resume`. Each of the two touched a key on the page for exactly this.
-    const { goOn, stop } = await import('./agents.ts'), people = order === 'agent' ? [by] : said.people ?? []
+    const { goOn, stop } = await import('./agents.ts')
     let last: { record?: string } = {}
-    for (const name of people) last = (await (order === 'agent' ? stop : (one: Call) => goOn(one, { shown: true }))({ ...call, who: person(name), body: { ...(reason ? { reason } : {}) }, params: [about], plan: false, key: `${key} ${name}`, request: `${order} ${about}` })).body as { record?: string }
+    for (const name of order === 'agent' ? [by] : said.people ?? []) last = (await (order === 'agent' ? stop : (one: Call) => goOn(one, { shown: true }))({ ...call, who: person(name), body: { ...(reason ? { reason } : {}) }, params: [about], plan: false, key: `${key} ${name}`, request: `${order} ${about}` })).body as { record?: string }
     if (!last.record) throw wrong('Say who agreed')
     return { status: 202, body: { paper: key, record: last.record } }
   }
