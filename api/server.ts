@@ -30,7 +30,7 @@ export function door(pave: Pave, whoAsks: WhoAsks, routes: Route[]): Server {
         who = caller.kind === 'person' ? caller.account : caller.kind === 'program' ? `${caller.cluster}/${caller.name}` : 'pave-approval'
         said = await askedBy(`${ask.method} ${url.pathname.split('/').map((part, i) => (i === 3 ? '*' : part)).slice(0, 5).join('/')}`, () => one(pave, routes, ask, url, body, caller))
       }
-    } catch (error: any) { said = no(pave, error) }
+    } catch (error: any) { said = no(pave, error, ask.method === 'POST') }
     const text = JSON.stringify(said.body)
     answer.writeHead(said.status ?? 200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(text)
     if (url.pathname !== '/health') pave.log({ level: 'info', call: `${ask.method} ${url.pathname}`, who, status: said.status ?? 200, ms: Date.now() - began })
@@ -79,7 +79,8 @@ async function heartbeat(pave: Pave): Promise<Record<string, string | null>> {
   return { api: new Date(Date.now()).toISOString(), steps: at('steps'), github: at('github'), releases: at('releases'), clock: at('clock'), papers: at('papers'), outside: at('outside'), database }
 }
 
-function no(pave: Pave, error: any): Answer {
+/** `asked`: somebody wanted something done. Whoever is silent stopped it before the first line was written, so they have to come again. Once there is a record, the answer has its number and goes another way. */
+function no(pave: Pave, error: any, asked = false): Answer {
   const page = (word: string) => (word.startsWith('http') ? word : `${pave.settings.handbook}${word}`)
   const dot = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`)
   if (error instanceof No) return { status: error.status, body: { message: dot(error.message), page: page(error.page), ...error.more } }
@@ -87,5 +88,5 @@ function no(pave: Pave, error: any): Answer {
   if (error?.status === 401) return { status: 401, body: { message: dot(error.message), page: page('/no/sign-in-again/') } }
   const silent = error instanceof Silent || error?.status === 503
   pave.log({ level: silent ? 'warn' : 'error', text: String(silent ? error.message : error?.stack ?? error) })
-  return { status: 503, body: { message: silent ? `${error.message.replace(/\.? It is not you\.?$/, '')}. It is not you.` : 'Something of ours does not work. It is not you.', page: page('/no/our-turn/') } }
+  return { status: 503, body: { message: silent ? `${error.message.replace(/\.? It is not you\.?$/, '')}. It is not you.${asked ? ' Nothing is written down yet, so ask again in a minute.' : ''}` : 'Something of ours does not work. It is not you.', page: page('/no/our-turn/') } }
 }

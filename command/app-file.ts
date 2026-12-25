@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parse } from 'yaml'
 import { no, yours } from './ends.ts'
+import { plain } from './say.ts'
 
 export type Component = {
   type: string, schedule?: string, calls?: string[], uses?: string[], settings?: Record<string, string>, secrets?: string[]
@@ -42,6 +43,8 @@ export function appHere(): { folder: string, file: string, text: string, app: Ap
 
 /** The app that a command is about: the name that was typed, or the app of this folder. */
 export function appName(typed: string | undefined, forExample: string): string {
+  // Anything else can't be in an address, and Pave would answer that it knows no such call.
+  if (typed && !/^[\w/-]+$/.test(typed)) throw yours(`${plain(typed)} is not the name of an app.`, `A name has small letters, digits and hyphens. For example: ${forExample}`)
   if (typed) return typed
   const folder = appFolder()
   const name = folder && textOf(join(folder, 'app.yaml')).match(/^name:\s*["']?([a-z0-9-]+)/m)?.[1]

@@ -45,11 +45,14 @@ export async function provenBuild(pave: Pave, app: string, { image, commit, buil
   if (built.commit !== commit) throw Object.assign(new Error('The build record names another commit than the run'), { status: 422 })
   return beside.image
 }
-export async function registry<T>(ask: () => Promise<T>): Promise<T> {
-  try { return await ask() } catch (error: any) {
+/** The client waits ten minutes for each answer, because it is made for layers too. Pave reads only small documents: an image with all its proofs in half a minute, and one alone, for which somebody waits, in ten seconds. */
+export async function registry<T>(ask: () => Promise<T>, seconds = 30): Promise<T> {
+  let late: NodeJS.Timeout | undefined
+  const patience = new Promise<never>((_, no) => { late = setTimeout(() => no(new Silent("GitHub's store for images does not answer")), seconds * 1000) })
+  try { return await Promise.race([ask(), patience]) } catch (error: any) {
     if (error?.name === 'TypeError' || error?.name === 'TimeoutError' || /\b5\d\d\b/.test(error?.message ?? '')) throw new Silent("GitHub's store for images does not answer")
     throw error
-  }
+  } finally { clearTimeout(late) }
 }
 
 export type Ready = { until: string; exceptions: string[] }
@@ -58,7 +61,7 @@ const until = (bundle: any): string => { try { return (bundle.predicate ?? JSON.
 export async function lastReady(pave: Pave, app: string, image: string): Promise<Ready | undefined> {
   const said = await pave.github.with('porthos', { attestations: 'read' }).get(`/attestations/${image}?per_page=100&predicate_type=${encodeURIComponent(READY)}`), bundles = (said?.attestations ?? []).map((one: any) => one.bundle).filter(Boolean)
   if (bundles.length === 0) return undefined
-  const what = await registry(() => pave.registry.document(`pavedroads/${app}`, image))
+  const what = await registry(() => pave.registry.document(`pavedroads/${app}`, image), 10)
   for (const bundle of bundles.sort((a: any, b: any) => (until(a) < until(b) ? 1 : -1))) {
     try {
       const { predicate } = await pave.proofs(what, [bundle], { type: READY, signers: [workflow('porthos', 'look.yml', 'main')], repository: 'porthos', branch: 'main' })
