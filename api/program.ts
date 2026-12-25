@@ -27,6 +27,7 @@ import { releaseSteps } from './release.ts'
 import { secretSteps } from './secrets.ts'
 import { door } from './server.ts'
 import { Steps, onlyOne, type Handler } from './steps.ts'
+import { whereItRuns } from './where.ts'
 import { whoAsks, type Settings as SignIn } from './who-asks.ts'
 import { agentRoutes, agentSteps } from './agents.ts'
 
@@ -82,6 +83,7 @@ export async function start(parts: Parts): Promise<Program> {
     const bucket = parts.outside && new Bucket(parts.outside)
     await Promise.all([
       loop('steps', 2, async () => { await lock.alive(); await pave.steps.look() }),
+      loop('where', 5, whereItRuns(pave, pace)),
       loop('github', 5, () => news.look()),
       loop('releases', 5, async () => afterTheKey(pave, await pave.maps.all())),
       loop('troubles', 60, () => lookAtTroubles(pave)),
