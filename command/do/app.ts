@@ -116,7 +116,7 @@ export async function status(input: Input): Promise<Output> {
   const waits = brings(app), beside = app.open?.filter(one => !BRINGS.includes(one.ask ?? 'image')) ?? []
   return {
     body: app, exit: waits ? 10 : 0,
-    lines: [...statusLines(app), ...(waits ? waitingLines(waits, `pave app status ${name} --wait`) : []), ...beside.map(one => dim(`Also open: ${one.record} waits for ${one.waitsFor}. The app does not wait for it.`))],
+    lines: [...statusLines(app), ...(waits ? waitingLines(waits, `pave app status ${name} --wait`) : []), ...beside.map(one => dim(`Also open: ${one.record} waits for ${one.waitsFor.replace(/\.$/, '')}. The app does not wait for it.`))],
   }
 }
 /** These bring something to run. An app is as ready as it can be while somebody looks inside, or Security reads an ask for a partner. */

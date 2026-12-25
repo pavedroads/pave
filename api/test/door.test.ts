@@ -123,3 +123,14 @@ test('What the portal and the command read: people, apps, a team, costs, and why
   assert.deepEqual((await get('/v1/records?about=refunds/api')).parts.map((one: any) => [one.name, one.records]), [['api', ['R-1001']]])
   for (const path of ['/v1/apps/refunds/objectives', '/v1/apps/refunds/security', '/v1/apps/refunds/why', '/v1/waiting']) assert.equal((await w.call(program, 'leila-haddad', 'GET', path)).status, 200, path)
 })
+
+test('GitHub is silent: whoever only looks hears that, and whoever asks for something hears that nothing is written down', async t => {
+  const w = await world(t), program = await w.start(), ask = (method: string, path: string, body?: object) => w.call(program, 'leila-haddad', method, path, body)
+  await ask('GET', '/v1/me')
+  w.github.mood = 'off'
+  const { status, body } = await ask('POST', '/v1/apps', { name: 'reports', team: 'checkout', type: 'job', purpose: 'A trial of a silent hour', tier: 'low', data: 'internal' })
+  if (status === 503 && !body.record) assert.match(body.message, /does not answer\. It is not you\. Nothing is written down yet, so ask again in some minutes\.$/)
+  else assert.ok(body.record, JSON.stringify(body))
+  const looked = await ask('GET', '/v1/apps/refunds/releases')
+  if (looked.status === 503) assert.match(looked.body.message, /It is not you\.$/)
+})

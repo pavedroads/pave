@@ -76,6 +76,14 @@ export function runsInShort(stand: Stand, copies?: Map<string, number>): Runs {
   return { ...first, ...(other ? { says: other.says ?? `${other.version} gets ${other.share} of 100 calls${other.healthy === false ? ', and is not healthy' : ''}` } : {}) }
 }
 
+/** When a step ends at the earliest. Whoever watches a release asks that first, and the release controller never goes on sooner. */
+const NEXT: Record<string, [minutes: number, then: string]> = { ten: [10, '50 of 100 calls'], fifty: [10, 'every call'], all: [30, 'Latest'] }
+export function goesOn(state: State | undefined, says: string): string {
+  const [minutes, then] = NEXT[state?.step ?? ''] ?? []
+  if (!state?.main || !state.next || !minutes || !/ gets (\d+ of 100|every) calls?$/.test(says) || age(state.since) > minutes * MINUTE) return says
+  return `${says}. ${then![0]!.toUpperCase()}${then!.slice(1)} from ${clock(Date.parse(state.since) + minutes * MINUTE)} on at the earliest, if it does no worse than ${state.main.version}`
+}
+
 /** How many of 100 calls each version gets in production. A version that is not here gets none. */
 export function sharesOf(stand: Stand | undefined): Map<string, number> {
   const all = new Map<string, number>()

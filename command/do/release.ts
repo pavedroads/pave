@@ -51,7 +51,7 @@ export async function status(input: Input): Promise<Output> {
     body: said,
     lines: [
       ...(tool ? [now ? `${now.version} is the newest version, since ${day(now.live)}` : `${app} has no version yet. A person makes the first one by hand.`] : having(app, said.versions)),
-      ...(next ? [`${next.version}: ${next.says}`] : []),
+      ...(next ? [next.says.startsWith(`${next.version} `) ? next.says : `${next.version}: ${next.says}`] : []),
       ...(tool && now && next && !next.record ? [`Ask for it: pave release promote ${app}`] : []),
       ...(next && /waits for calls|fewer than \d+ calls/.test(next.says) ? [`Too few call it? Another approver of your team can let it go on: pave release promote ${app} --few-calls`] : []),
       ...(next?.record ? [`Run record ${next.record}${next.yes ? `, decide at ${next.yes}` : ''}`, `Wait here: pave release status ${app} --wait`] : []),

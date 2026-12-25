@@ -8,7 +8,7 @@ import { statusLines } from '../../command/do/app.ts'
 import { ask, elsewhere, production, type Calls, type Facts } from '../../releases/releases.ts'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { nameOf } from '../maps.ts'
-import { runsNow } from '../stands.ts'
+import { goesOn, runsNow } from '../stands.ts'
 import { appFile, world } from './world.ts'
 
 const image = (letter: string) => `sha256:${letter.repeat(64)}`, MINUTE = 60_000
@@ -201,4 +201,14 @@ test('The tables above know every step that the release controller knows', () =>
   const file = readFileSync(new URL('../../releases/releases.ts', import.meta.url), 'utf8'), steps = new Set([...file.matchAll(/case '(\w+)':/g), ...file.matchAll(/\bgo\(state, facts, '(\w+)'/g), ...file.matchAll(/step: '(\w+)'/g)].map(([, step]) => step!))
   assert.ok(steps.size >= 16, `found ${[...steps]}`)
   assert.deepEqual([...steps].filter(step => !seen.has(step) && step !== 'new'), [], 'a step without a row')
+})
+
+test('Whoever watches a release reads when it goes on', () => {
+  const state = (step: string, minutes: number, more: object = {}) => ({ ...firstState(new Date(Date.now() - minutes * MINUTE).toISOString()), step, main: { id: 'a', version: 'v1.0.0' }, next: { id: 'b', version: 'v1.1.0' }, ...more }) as State
+  const at = (minutes: number) => new Date(Date.now() + minutes * MINUTE).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
+  assert.equal(goesOn(state('ten', 3), 'v1.1.0 gets 10 of 100 calls'), `v1.1.0 gets 10 of 100 calls. 50 of 100 calls from ${at(7)} on at the earliest, if it does no worse than v1.0.0`)
+  assert.equal(goesOn(state('fifty', 1), 'v1.1.0 gets 50 of 100 calls'), `v1.1.0 gets 50 of 100 calls. Every call from ${at(9)} on at the earliest, if it does no worse than v1.0.0`)
+  assert.equal(goesOn(state('all', 10), 'v1.1.0 gets every call'), `v1.1.0 gets every call. Latest from ${at(20)} on at the earliest, if it does no worse than v1.0.0`)
+  // Its time is over, it waits for something else, or nothing starts beside it: then the sentence of the controller is all there is to say.
+  for (const [now, says] of [[state('ten', 11), 'v1.1.0 gets 10 of 100 calls'], [state('ten', 3), 'v1.1.0 waits for calls: it got 40 of the 200 that a step needs'], [state('latest', 3, { next: null }), 'v1.0.0 is Latest'], [undefined, 'Waits for a yes from Sofia']] as const) assert.equal(goesOn(now, says), says)
 })
