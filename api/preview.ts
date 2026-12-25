@@ -110,7 +110,7 @@ export function previewSteps(pave: Pave, room = ROOM): Record<string, Handler> {
     if (copy && runsHere(stand, image)) {
       const [address] = addresses(pave, copy)
       await tell(pave, app, number, runs(pave, copy, commit, stand!))
-      job.say('pave-releases', 'healthy', { environment: 'preview', version: `pr-${number}`, ...(address ? { address } : {}) })
+      job.say('pave-releases', 'healthy', { environment: 'preview', version: `pr-${number}`, ...(address ? { address, says: `its test copy runs: ${address}` } : { says: 'its test copy runs' }) })
       return { done: {} }
     }
     const why = (await pave.maps.troubles())[`pave-preview-${name}`] ?? stand?.says?.text ?? 'OpenRiti', since: number = job.kept?.since ?? Date.now()

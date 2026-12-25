@@ -1,7 +1,9 @@
 // Everything timed starts here, because GitHub's own timer can come hours late. Each run once, also after a night without Pave, and never when the timer began it already.
+import { cardSteps } from './card.ts'
 import type { Pave } from './pave.ts'
 import { called, type Org } from './rights.ts'
 import type { Handler } from './steps.ts'
+import { siteSteps } from './site.ts'
 
 export type Timed = {
   name: string
@@ -17,6 +19,7 @@ export const TIMED: Timed[] = [
   { name: 'settings', every: 'hour', repository: 'org', event: 'settings', workflow: 'settings.yml' },
   { name: 'porthos', every: 'day', at: '05:00', repository: 'porthos', event: 'look', workflow: 'look.yml', payload: { all: true } },
   { name: 'tests of agents', every: 'week', on: 1, at: '04:00', repository: 'agents', event: 'tests', workflow: 'tests.yml' },
+  { name: 'site', every: 'day', at: '04:00', repository: 'handbook', event: 'site', workflow: 'site.yml' },
 ]
 const HOUR = 3600_000
 
@@ -139,5 +142,6 @@ export function alarmSteps(pave: Pave): Record<string, Handler> {
       const issue = await issues().get(`/issues/${job.results.alarm.issue}`)
       return issue?.state === 'open' ? { wait: 300, for: 'somebody to close the alarm' } : { done: {} }
     },
+    ...cardSteps(pave), ...siteSteps(pave),       // a card for a team, and the site after a change in a wiki
   }
 }

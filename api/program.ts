@@ -16,6 +16,7 @@ import { orderSteps } from './orders.ts'
 import { Ours, keptIn } from './ours.ts'
 import { Bucket, compare, sendOutside, type Store } from './outside.ts'
 import { Pave, type Settings } from './pave.ts'
+import { keepBoards } from './org-news.ts'
 import { carry } from './papers.ts'
 import { comparePreviews, previewSteps, takePreview } from './preview.ts'
 import type { Checker } from './proofs.ts'
@@ -85,7 +86,7 @@ export async function start(parts: Parts): Promise<Program> {
       loop('alarms', 60, () => numberAlarms(pave)),
       loop('papers', 5, () => carry(pave)),
       loop('previews', 60, () => comparePreviews(pave)),
-      ...(bucket ? [loop('outside', 5, () => sendOutside(pave, bucket))] : []),
+      ...(bucket ? [loop('outside', 5, () => sendOutside(pave, bucket)), loop('boards', 900, () => keepBoards(pave, bucket))] : []),
       loop('clock', 60, () => turnClock(pave, bucket ? [{ name: 'records', at: '02:00', work: () => nightly(pave, bucket) }] : [])),
     ])
     await lock.release()
