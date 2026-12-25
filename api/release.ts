@@ -8,7 +8,7 @@ import { Refused } from './github.ts'
 import { agreed, halted, request, whoSaysYes } from './halt.ts'
 import { askPorthos, lastReady, lasts, late, readyOf, versions, type Draft } from './image.ts'
 import { healthyFor } from './maps.ts'
-import { PAGE, findingsOf, inWords, ruleOf, saidOf } from './porthos.ts'
+import { PAGE, findingsOf, inWords, notSigned, ruleOf, saidOf } from './porthos.ts'
 import { limit, No } from './no.ts'
 import { cellPath, isPractice, type Pave } from './pave.ts'
 import { called, list, short, type Org } from './rights.ts'
@@ -33,9 +33,9 @@ export async function candidate(pave: Pave, org: Org, app: string): Promise<Cand
   const [made] = await pave.records.sql<{ record: string; input: any; looked: Date | null }[]>`
     select r.record, s.input, (select max(e.at) from entries e where e.record = r.record and e.what = 'asked-porthos') as looked from records r join steps s using (record) where r.ask = 'image' and r.app = ${app} and s.name = 'proofs' and s.input->>'image' = ${image} order by r.asked_at desc limit 1`
   if (!made) throw no(`Pave did not bring ${staging.version} to staging, so it does not know its build. Run the build again`)
-  const last = await lastReady(pave, app, image), ready = last && lasts(last.until) ? last : undefined, said = ready ? undefined : await saidOf(pave, app, image), silent = said?.answer === 'not-looked' || (made.looked !== null && Date.now() - made.looked.getTime() > 30 * 60_000)
+  const last = await lastReady(pave, app, image), ready = last && lasts(last.until) ? last : undefined, said = ready ? undefined : await saidOf(pave, app, image), silent = (said?.answer === 'not-looked' && !notSigned(said)) || (made.looked !== null && Date.now() - made.looked.getTime() > 30 * 60_000)
   if (said?.answer === 'holds') {
-    const all = (await findingsOf(pave, app)).filter(one => one.holds.includes(image)), [first] = all
+    const all = (await findingsOf(pave, app, image)).filter(one => one.holds.includes(image)), [first] = all
     if (!first) throw no(`Porthos holds ${staging.version} up. Security can read why`, '/no/nobody-looked-at-it/', { ask: 'security' })
     throw no(`${ruleOf(first.kind)}: ${inWords(first)}${all.length > 1 ? `, and ${all.length - 1} more` : ''}. Porthos holds ${staging.version} up`, PAGE[first.kind], { rule: ruleOf(first.kind), ...(first.lastDay ? { limit: `Its last day was ${first.lastDay}` } : {}), ...(first.fix ? { fix: `Take ${first.package} ${first.fix}, then merge` } : {}), ask: 'security' })
   }
@@ -104,8 +104,8 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     if (yes && lasts(yes.until, HOURS)) return { done: { until: yes.until } }
     if (said?.answer === 'holds') throw new End('refused', 'Porthos looked once more, and holds this version up. The page of the app says why')
     if (!asked) { job.say('pave', 'asked-porthos', {}); return { ...wait, wait: 0, keep: { asked: Date.now() } } }
-    if (!sent) { await askPorthos(pave, job); return { ...wait, keep: { asked, sent: true } } }
-    return said?.answer === 'not-looked' || Date.now() - asked > 30 * 60_000 ? { done: { until: yes?.until } } : { ...wait, keep: job.kept }
+    if (!sent || (notSigned(said || undefined) && Date.now() - sent > 5 * 60_000)) { await askPorthos(pave, job); return { ...wait, keep: { asked, sent: Date.now() } } }
+    return (said?.answer === 'not-looked' && !notSigned(said)) || Date.now() - asked > 30 * 60_000 ? { done: { until: yes?.until } } : { ...wait, keep: job.kept }
   }
   const freeze: Handler = async job => { if (!await hold(job)) throw new End('refused', newer); return { done: {} } }
   const unfreeze = async (job: Job): Promise<void> => {

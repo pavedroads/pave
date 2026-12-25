@@ -10,7 +10,7 @@ import type { Take } from './news.ts'
 import { cellPath, type Pave } from './pave.ts'
 import { BUILD_RECORD, PARTS_LIST, READY, besideImage, workflow } from './proofs.ts'
 import { called } from './rights.ts'
-import { saidOf } from './porthos.ts'
+import { notSigned, saidOf } from './porthos.ts'
 import { End, type Handler, type Job, type Turn } from './steps.ts'
 
 const MINUTE = 60_000
@@ -138,7 +138,11 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
     // A no is an answer too, and so is "I could not look". The clocks of GitHub and ours may differ by a moment.
     const asked = Date.parse(job.results.look.at ?? new Date(Date.now()).toISOString()), said = await saidOf(pave, job.row.app!, job.input.image, asked - MINUTE)
     if (said?.answer === 'holds') { job.say('porthos', 'holds', {}); return { done: { holds: true } } }
-    if (said?.answer !== 'not-looked' && Date.now() - asked < 30 * MINUTE) return { wait: 15, for: 'Porthos' }
+    if (Date.now() - asked < 30 * MINUTE) {
+      const sent: number = job.kept?.sent ?? asked
+      if (notSigned(said) && Date.now() - sent > 5 * MINUTE) { await askPorthos(pave, job); return { wait: 15, for: 'Porthos, which looks once more', keep: { sent: Date.now() } } }
+      if (notSigned(said) || said?.answer !== 'not-looked') return { wait: 15, for: 'Porthos', keep: { sent } }
+    }
     job.say('pave', 'waits', { for: `Porthos ${said ? 'could not look' : 'does not answer'}. Two people may sign in its place, one of them from Security` })
     return { done: { silent: true } }
   }
