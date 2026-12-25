@@ -1,0 +1,8 @@
+# What we count for each thing, in pounds a month. Platform keeps this list, and a past month never changes.
+# It counts production. What an app uses in development and staging is in its share of the platform.
+copy: {small: 4.6, medium: 9.2, large: 18.4}
+job: {small: 1, medium: 2, large: 4}
+database: {small: 5, medium: 9, large: 18}
+files: 2
+topic: 0
+shared: {critical: 6, standard: 5, low: 4}

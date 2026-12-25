@@ -1,0 +1,83 @@
+// The door: who asks, what they send, and how a no looks. The calls themselves stand in `calls.ts` and `read.ts`.
+import { createServer, type IncomingMessage, type Server } from 'node:http'
+import { Silent } from './github.ts'
+import { No } from './no.ts'
+import type { Pave } from './pave.ts'
+import { OtherAsk } from './records.ts'
+import { called, somebody, type Org, type Somebody } from './rights.ts'
+import type { Caller } from './who-asks.ts'
+
+export type Call = { pave: Pave; org: Org; who: Somebody; signedInAt: number; body: any; plan: boolean; key: string; query: URLSearchParams; params: string[] }
+export type Answer = { status?: number; body: unknown }
+export type Route = [method: string, path: RegExp, who: 'person' | 'guest' | 'approval' | 'letterbox', handle: (call: Call, caller: Caller) => Promise<Answer>]
+type WhoAsks = (authorization: string | undefined, call: { method: string; path: string; body: Uint8Array | string }) => Promise<Caller>
+
+const MOST = 200_000
+/** The parts of a path: letters, digits and single hyphens. Nothing else reaches a handler. */
+export const path = (text: string): RegExp => new RegExp(`^${text.replace(/\{version\}/g, '(v[0-9.]+)').replace(/\{\w+\}/g, '([A-Za-z0-9][A-Za-z0-9-]{0,59})')}$`)
+
+export function door(pave: Pave, whoAsks: WhoAsks, routes: Route[]): Server {
+  return createServer(async (ask, answer) => {
+    const began = Date.now(), url = new URL(ask.url ?? '/', 'http://x')
+    let said: Answer, who = ''
+    try {
+      const body = await read(ask)
+      if (ask.method === 'GET' && url.pathname === '/health') said = { body: { ok: true } }
+      else if (ask.method === 'GET' && url.pathname === '/v1/heartbeat') said = { body: await heartbeat(pave) }
+      else {
+        const caller = await whoAsks(ask.headers.authorization, { method: ask.method!, path: ask.url!, body })
+        who = caller.kind === 'person' ? caller.account : caller.kind === 'program' ? `${caller.cluster}/${caller.name}` : 'pave-approval'
+        said = await one(pave, routes, ask, url, body, caller)
+      }
+    } catch (error: any) { said = no(pave, error) }
+    const text = JSON.stringify(said.body)
+    answer.writeHead(said.status ?? 200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(text)
+    if (url.pathname !== '/health') pave.log({ level: 'info', call: `${ask.method} ${url.pathname}`, who, status: said.status ?? 200, ms: Date.now() - began })
+  })
+}
+
+async function read(ask: IncomingMessage): Promise<string> {
+  const pieces: Buffer[] = []
+  let size = 0
+  for await (const piece of ask) { size += piece.length; if (size > MOST) throw new No(400, 'That is too much at once', '/no/not-a-word/'); pieces.push(piece) }
+  return Buffer.concat(pieces).toString('utf8')
+}
+
+async function one(pave: Pave, routes: Route[], ask: IncomingMessage, url: URL, text: string, caller: Caller): Promise<Answer> {
+  const here = routes.filter(([, form]) => form.test(url.pathname)), route = here.find(([method]) => method === ask.method)
+  if (!route) throw new No(here.length ? 400 : 404, here.length ? `${url.pathname} does not take ${ask.method}` : 'There is no such address', '/no/not-found/')
+  const [method, form, kind, handle] = route, params = form.exec(url.pathname)!.slice(1)
+  let body: any = {}
+  if (text) try { body = JSON.parse(text) } catch { throw new No(400, 'This is not JSON', '/no/not-a-word/') }
+  const key = String(ask.headers['idempotency-key'] ?? ''), plan = url.searchParams.get('plan') === 'yes'
+  if (method === 'POST' && kind === 'person' && !plan && !/^[\w.:-]{8,100}$/.test(key)) throw new No(400, 'Each ask needs a key of its own in the header Idempotency-Key', '/no/not-a-word/')
+  const org = await pave.org(), call = { pave, org, signedInAt: 0, body, plan, key, query: url.searchParams, params }
+  if (kind === 'approval' || kind === 'letterbox') {
+    if (caller.kind !== (kind === 'approval' ? 'approval' : 'program')) throw new No(403, 'This address is for one of our programs', '/no/not-your-role/')
+    return handle({ ...call, who: { name: 'pave-approval', teams: [], onCall: false, security: false, platform: false } }, caller)
+  }
+  if (caller.kind !== 'person') throw new No(403, 'This address is for people', '/no/not-your-role/')
+  const who = somebody(org, caller.account)
+  if (!who) throw new No(403, `Pave knows nobody called ${called(caller.account)}. A line in org/teams opens the doors`, '/no/not-your-role/')
+  if (who.guest && who.guest < new Date(Date.now()).toISOString().slice(0, 10)) throw new No(403, `Your time as a guest ended on ${day(who.guest)}. Ask Security`, '/no/not-your-role/', { ask: 'security' })
+  if (who.guest && kind !== 'guest') throw new No(403, 'A guest reads run records, and nothing else', '/no/not-your-role/', { ask: 'security' })
+  return handle({ ...call, who, signedInAt: caller.signedInAt * 1000 }, caller)
+}
+export const day = (date: string): string => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' })
+
+/** Times only: when each loop last did its work. */
+async function heartbeat(pave: Pave): Promise<Record<string, string | null>> {
+  const at = (name: string) => { const good = pave.good.get(name); return good ? new Date(good).toISOString() : null }
+  const database = await pave.records.sql`select 1`.then(() => new Date(Date.now()).toISOString(), () => null)
+  return { api: new Date(Date.now()).toISOString(), steps: at('steps'), github: at('github'), releases: at('releases'), clock: at('clock'), database }
+}
+
+function no(pave: Pave, error: any): Answer {
+  const page = (word: string) => `${pave.settings.handbook}${word}`
+  if (error instanceof No) return { status: error.status, body: { message: error.message, page: page(error.page), ...error.more } }
+  if (error instanceof OtherAsk) return { status: 409, body: { message: error.message, page: page('/no/already-under-way/') } }
+  if (error?.status === 401) return { status: 401, body: { message: error.message, page: page('/no/sign-in-again/') } }
+  const silent = error instanceof Silent || error?.status === 503
+  pave.log({ level: silent ? 'warn' : 'error', text: String(silent ? error.message : error?.stack ?? error) })
+  return { status: 503, body: { message: silent ? `${error.message.replace(/\. It is not you$/, '')}. It is not you` : 'Something of ours does not work. It is not you', page: page('/no/our-turn/') } }
+}

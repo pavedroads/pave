@@ -14,12 +14,13 @@ export type Change = {
   files: (main: Read) => Promise<Record<string, string | null>>            // each file as it has to be, made from `main` of now. null takes it out
   message?: () => Promise<string>                                          // what the merge leaves in Git
   waits?: string                                                           // whom we wait for, when the check does not say it
+  hold?: boolean                                                           // let in, and not merged yet: another request has to be let in too
 }
 
 /** One step from the first look to the merge. `done.number` is the pull request, `done.nothing` says that main had it already. */
 export async function bring(github: GitHub, job: Job, change: Change): Promise<Turn> {
   const repo = github.with(change.repository, { contents: 'write', pull_requests: 'write', checks: 'read' }), branch = `pave/${job.record}`
-  const ours = (await repo.all(`/pulls?state=all&head=pavedroads:${encodeURIComponent(branch)}&per_page=100`)).filter(pull => pull.title === change.title)
+  const ours = (await pullsOf(repo, branch)).filter(pull => pull.title === change.title)
   const merged = ours.find(pull => pull.merged_at), open = ours.find(pull => pull.state === 'open')
   if (merged) { await drop(repo, branch); return { done: { number: merged.number, commit: merged.merge_commit_sha } } }
   if (!open) {
@@ -34,9 +35,10 @@ export async function bring(github: GitHub, job: Job, change: Change): Promise<T
     return { wait: 0, for: `${change.repository} moved on. Pave asks again` }
   }
   if (await isOld(repo, sha, change)) return again()
-  const [check] = (await repo.get(`/commits/${sha}/check-runs?check_name=${APPROVAL.check}&app_id=${APPROVAL.app}&filter=latest`))?.check_runs ?? []
-  const wait: Turn = { wait: 5, for: check?.output?.title ?? change.waits ?? `the check ${APPROVAL.check} on pull request ${number}`, keep: { number, sha } }
+  const [check] = (await repo.news(`/commits/${sha}/check-runs?check_name=${APPROVAL.check}&app_id=${APPROVAL.app}&filter=latest`)).data?.check_runs ?? []
+  const wait: Turn = { wait: 10, for: check?.output?.title ?? change.waits ?? `the check ${APPROVAL.check} on pull request ${number}`, keep: { number, sha } }
   if (!LET_IN.includes(check?.conclusion)) return wait
+  if (change.hold) return { wait: 5, for: 'the other half', keep: { number, sha, ready: true } }
   try {
     const done = await repo.put(`/pulls/${number}/merge`, { sha, merge_method: 'squash', commit_title: `${change.title} (#${number})`, commit_message: `${change.message ? await change.message() : ''}\n\nRun record: ${job.record}`.trim() })
     await drop(repo, branch)
@@ -46,6 +48,16 @@ export async function bring(github: GitHub, job: Job, change: Change): Promise<T
     return /conflict|not mergeable/i.test(error.message) ? again() : wait
   }
 }
+
+/** The ask ended without a merge: its requests are closed, and nothing of it stays behind. */
+export async function close(github: GitHub, record: string, repository: string): Promise<void> {
+  const repo = github.with(repository, { contents: 'write', pull_requests: 'write' }), branch = `pave/${record}`
+  for (const pull of await pullsOf(repo, branch)) if (pull.state === 'open') await repo.patch(`/pulls/${pull.number}`, { state: 'closed' })
+  await drop(repo, branch)
+}
+
+// The same question again costs nothing at GitHub while nothing changed.
+const pullsOf = async (repo: Repository, branch: string): Promise<any[]> => (await repo.news(`/pulls?state=all&head=pavedroads:${encodeURIComponent(branch)}&per_page=100`)).data ?? []
 
 async function begin(repo: Repository, branch: string, job: Job, change: Change): Promise<Turn> {
   const top = (await repo.get('/git/ref/heads/main')).object.sha as string, main: Read = path => repo.file(path, top), files = await change.files(main)

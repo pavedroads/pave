@@ -10,6 +10,7 @@ export type Org = {
   guests: Map<string, { until: string }>
   first?: string; second?: string                                     // on call, and the second call
   owners: Set<string>
+  accounts: Map<string, string>                                       // a real account and the person behind it. A second account leads to the first
 }
 
 const ROLES = ['engineer', 'approver', 'product', 'platform', 'security']
@@ -35,6 +36,7 @@ export function orgOf({ commit, files }: Tree, now = new Date(Date.now())): Org 
     repositories: new Map(Object.entries<any>(read('repositories.yaml')).map(([name, line]) => [name, typeof line === 'string' ? { team: line } : { ...line, ...(line.retired ? { retired: day(line.retired) } : {}) }])),
     guests: new Map(Object.entries<any>(read('guests.yaml')).map(([name, line]) => [name, { until: day(line?.until) }])),
     first: typeof week === 'object' ? week?.first : week, second: week?.second,
+    accounts: new Map(Object.entries<any>(read('accounts.yaml')).map(([login, line]) => [login.toLowerCase(), String(line?.person ?? login).toLowerCase()])),
     owners: new Set(Object.values<any>(read('strong-accounts.yaml').github ?? {}).filter(name => /^[a-z0-9][a-z0-9-]*$/i.test(String(name))).map(String)),
   }
 }
