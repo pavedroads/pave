@@ -31,6 +31,7 @@ test('refunds starts: one line in org, one commit of starter code, and it runs i
   const read = await w.call(program, 'leila-haddad', 'GET', '/v1/records/R-1001')
   assert.equal(read.body.address, 'http://refunds.development.pavedroads.localhost:7080')
   assert.deepEqual(read.body.entries.map((entry: any) => entry.what), ['asked', 'name-is-yours', 'repository-ready', 'first-files', 'runs', 'done'])
+  assert.deepEqual(read.body.entries.slice(1, -1).map((entry: any) => entry.data.says), ['the name is yours', 'repository ready: https://github.com/pavedroads/refunds', 'first files are in it, and the first build begins', 'v1.0.0 runs in development'])
   const [image] = await program.pave.records.sql<any[]>`select person from records where ask = 'image'`
   assert.equal(image.person, 'leila-haddad', 'behind the first commit of Pave stands whoever asked')
 })

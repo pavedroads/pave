@@ -1,0 +1,64 @@
+// What happened to an ask, in words. The command, the portal and `pave why` show this sentence, so nobody reads a word of ours such as `name-is-yours`.
+// It is written together with the entry, as the contract of `specs` shows it (data.says), and never changed afterwards.
+import { called } from './rights.ts'
+
+type Data = Record<string, any>
+type Say = (data: Data, who: string) => string | undefined
+
+/** What the release controller calls its steps, and what a person reads. */
+const CALLS: Record<string, (data: Data) => string> = {
+  new: ({ version }) => `${version} is on its way to the cluster`,
+  closed: ({ version }) => `${version} runs in production, and no call gets to it for ten minutes`,
+  starting: ({ version }) => `${version} starts beside the version that customers use`,
+  ten: () => '10 of 100 calls', fifty: () => '50 of 100 calls', all: () => 'every call',
+  settling: ({ version }) => `every call goes to ${version}, and it stays under watch`,
+  moving: ({ version }) => `${version} takes the place of the old version`,
+  latest: ({ version }) => `${version} has every call for good`,
+  silent: () => 'nobody calls it now, so nothing can be compared yet',
+  back: () => 'every call goes back to the version before', returning: () => 'every call goes back to the version before', returned: () => 'every call is back at the version before', retired: () => 'nothing of it runs any more',
+}
+
+export const SAYS: Record<string, Say> = {
+  // a new app
+  'name-is-yours': () => 'the name is yours',
+  'repository-ready': ({ repository }) => `repository ready: ${repository}`,
+  'first-files': () => 'first files are in it, and the first build begins',
+  runs: ({ version }) => `${version} runs in development`,
+  // a merged change on its way to staging
+  'proofs-count': () => 'built and signed by our own build',
+  'asked-for-development': ({ version }) => `${version} goes to development`,
+  'asked-for-staging': ({ version }) => `${version} goes to staging`,
+  healthy: ({ version, environment }) => `${version} runs in ${environment} and is healthy`,
+  'asked-for-preview': () => 'its test copy starts',
+  'asked-porthos': () => 'Porthos looks at the image',
+  ready: () => 'Porthos found nothing that holds it up',
+  holds: () => 'Porthos found something that holds it up',
+  // a person
+  agreed: ({ note }, who) => `${called(who)} said yes${note ? ` (${note})` : ''}`,
+  'said-no': ({ reason }, who) => `${called(who)} said no${reason ? `: ${reason}` : ''}`,
+  'took-back': (_, who) => `${called(who)} took it back`,
+  'not-me': (_, who) => `${called(who)} says it was not them`,
+  // a release, and the way back
+  'agreed-and-merged': ({ version }) => `Git names ${version} for production`,
+  published: ({ version }) => `${version} has its tag and its page`,
+  calls: data => CALLS[data.step]?.(data) ?? data.text,
+  latest: ({ version }) => `${version} is Latest`,
+  ordered: ({ do: what }) => ({ rollback: 'the release controller has the order to go back', 'go-on': 'the release controller has the order to go on' } as Data)[what] ?? 'the order is given',
+  'calls-went-back': ({ to }) => `every call goes to ${to} again`,
+  'git-names-it': () => 'Git names it too',
+  'stays-stopped': ({ environment }) => `it stays stopped in ${environment}`,
+  'goes-on': ({ environment }) => `it goes on in ${environment}`,
+  // a secret
+  taken: ({ environment }) => `the letterbox of ${environment} has it, and nobody else could open it`,
+  // files, rights and doors
+  merged: () => 'it is on main', moved: ({ from, to }) => `it moved from ${called(from)} to ${called(to)}`, retired: () => 'it is retired, and its name is never given again',
+  blocked: () => 'no cluster starts this image any more', told: () => 'whoever answers for it was told', closed: () => 'no call gets in any more',
+  waits: ({ for: what }) => `waits for ${what}`,
+}
+
+/** The sentence for one entry. Nothing when the ask itself says it, or when somebody wrote a sentence already. */
+export function saysOf(what: string, data: Data, who: string): string | undefined {
+  if (data.says) return data.says
+  const say = SAYS[what]?.(data, who) ?? data.text
+  return typeof say === 'string' && !/\bundefined\b/.test(say) ? say : undefined
+}

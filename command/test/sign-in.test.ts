@@ -61,10 +61,11 @@ test('The sign-in is down at noon', async t => {
   assert.match(ran.err, /The sign-in does not answer\. It is not you\./)
 })
 
-test('Signing out ends it here and there', async t => {
+test('Signing out ends the sign-in of this computer, and says no more than that', async t => {
   const { it, pave, folder } = await platform(t)
   await pave('login')
-  assert.equal((await pave('logout')).exit, 0)
+  const ran = await pave('logout')
+  assert.deepEqual([ran.exit, ran.out], [0, 'Signed out on this computer. A sign-in on another one stays until it ends there.'])
   assert.equal(it.signedIn, false)
   assert.equal(existsSync(join(folder, '.pave', 'pass')), false)
   assert.equal((await pave('app list')).exit, 4)
