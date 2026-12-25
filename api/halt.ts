@@ -34,6 +34,11 @@ export const aYes = (pave: Pave): Handler => async job => {
   return yes ? { done: { by: yes.who, ...yes.data } } : { wait: 60, for: job.input.waits ?? 'a yes' }
 }
 
+/** For a secret or one more run it is enough that somebody else of the team, who works on the code, agrees (`other` in guardrails/approval/asks.ts). */
+export const somebodyElse = (org: Org, team: string, but: string): string => {
+  const names = Object.entries(org.teams.get(team)?.members ?? {}).filter(([name, { role, away }]) => name !== but && !away && !org.people.get(name)?.away && ['engineer', 'approver', team].includes(role)).map(([name]) => firstName(name))
+  return names.length > 0 ? `a yes from ${list(names, 'or')}` : `a yes from somebody else in ${called(team)}`
+}
 /** "a yes from Sofia or Yuki". Whoever asks never counts. */
 export function whoSaysYes(org: Org, team: string, but: string): string {
   const names = approversOf(org, team).filter(name => name !== but)

@@ -166,6 +166,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     if (state?.held && state.main && state.main.image !== image) {
       const [byHand] = await pave.records.sql<{ record: string }[]>`select record from records where ask = 'rollback' and app = ${app} and asked_at > ${job.row.asked_at} order by asked_at desc limit 1`
       if (byHand) throw new End('gone-back', `${called(app)} went back to ${state.main.version}`, { record: byHand.record, to: state.main.version })
+      if (Date.parse(state.key ?? '') > job.row.asked_at.getTime()) return { wait: 5, for: 'Pave, which writes down what the emergency key did', keep: { ...kept, now } }
       const turn = await bring(pave.github, job, await goBack(pave, app, state.main, [`${version} did worse than ${state.main.version}, so every call went back by itself.`]))
       if ('wait' in turn) return { ...turn, keep: { ...kept, now } }
       await wentBack(pave, app, version, job.record)

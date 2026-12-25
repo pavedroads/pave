@@ -103,3 +103,32 @@ test('The platform cluster does not answer: the order is kept, and the answer sa
   const said = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/payouts/pause', { reason: 'INC-209' })
   assert.deepEqual([said.status, said.body.message], [503, 'The platform cluster does not answer. It is not you.'])
 })
+
+test('The emergency key stopped an app: the line comes into Git, and only once', async t => {
+  const { w, program, obey } = await scene(t), stops = async () => (await program.pave.records.sql`select record, person, state from records where ask = 'pause'`).map(row => ({ ...row }))
+  w.kube.state('payouts', 'production', { paused: ['*'], key: new Date(Date.now()).toISOString() }, 'every part stops (chloe-dubois)')
+  await w.until('the line is there', () => file(w).paused !== undefined, () => w.approve())
+  await w.until('the record ends', async () => (await stops())[0]!.state === 'done', () => w.approve())
+  const [one] = await stops()
+  assert.deepEqual([one!.person, file(w).paused], ['chloe-dubois', one!.record])
+  // Starting it again is a person's ask, and the old use of the key stops nothing any more.
+  const on = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/resume', {})
+  assert.equal(on.status, 202, JSON.stringify(on.body))
+  await w.until('it runs again', () => file(w).paused === undefined, obey)
+  await new Promise(done => setTimeout(done, 300))
+  assert.equal((await stops()).length, 1)
+})
+
+test('A secret or one more run needs somebody else of the team, not only an approver', async t => {
+  const { w, program } = await scene(t), said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start', { component: 'payout-file', reason: 'The bank lost the file' })
+  assert.equal(said.status, 202, JSON.stringify(said.body))
+  assert.match(said.body.waitsFor, /^a yes from /)
+  const names = [...said.body.waitsFor.matchAll(/[A-Z][a-z]+/g)].map(([name]: string[]) => name)
+  assert.ok(names.length > 1 && !names.includes('Ravi'), said.body.waitsFor)
+  const others = Object.entries<any>(parse(w.github.file('org', 'teams/settlement.yaml')!).members).filter(([name, line]) => name !== 'ravi-shah' && ['engineer', 'approver'].includes(line.role ?? line)).map(([name]) => name)
+  for (const who of others) assert.ok((await w.call(program, who, 'GET', '/v1/waiting')).body.waits.some((one: any) => one.record === said.body.record), `${who} sees that it waits`)
+
+  // The one who asked changes their mind: that is no "no" of somebody else.
+  assert.equal((await w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record: said.body.record, answer: 'no', by: ['ravi-shah'], reason: 'The bank found it' })).status, 200)
+  await w.until('it ended', async () => (await program.pave.records.row(said.body.record))!.state === 'taken-back')
+})

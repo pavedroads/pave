@@ -1,5 +1,6 @@
 // Puts the pieces together: the door for calls, and the loops that go on by themselves. `main.ts` starts it with the real addresses, the tests with stand-ins.
 import type { Server } from 'node:http'
+import { afterTheKey } from './by-key.ts'
 import { routes } from './calls.ts'
 import { alarm, alarmSteps, lookAtTroubles, turnClock } from './clock.ts'
 import { createSteps } from './create.ts'
@@ -76,7 +77,7 @@ export async function start(parts: Parts): Promise<Program> {
     await Promise.all([
       loop('steps', 2, async () => { await lock.alive(); await pave.steps.look() }),
       loop('github', 5, () => news.look()),
-      loop('releases', 5, () => pave.maps.all()),
+      loop('releases', 5, async () => afterTheKey(pave, await pave.maps.all())),
       loop('troubles', 60, () => lookAtTroubles(pave)),
       loop('papers', 5, () => carry(pave)),
       ...(bucket ? [loop('outside', 5, () => sendOutside(pave, bucket))] : []),

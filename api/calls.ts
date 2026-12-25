@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { alarm } from './clock.ts'
 import { costLine, mayCreate, newApp } from './create.ts'
 import { numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
-import { whoSaysYes } from './halt.ts'
+import { somebodyElse, whoSaysYes } from './halt.ts'
 import { mayStart, missed, target, whereBack } from './orders.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
 import { versions } from './image.ts'
@@ -97,7 +97,7 @@ const orderCall = (what: 'pause' | 'resume' | 'start' | 'stop') => async (call: 
   if (what === 'start' && isJob && !stand.wish.paused.includes(part!) && !stand.state?.paused.includes(part!)) {
     const last = stand.state?.runs[part!], extra = environment === 'production' && !await missed(pave, app, environment, part!, cell?.components[part!]?.schedule)
     if (last?.once) throw new No(409, `${thing} runs by hand already`, '/no/already-under-way/')
-    const waits = whoSaysYes(org, team, who.name), input = { do: 'run', environment, part, waits, kind: 'run' }
+    const waits = somebodyElse(org, team, who.name), input = { do: 'run', environment, part, waits, kind: 'run' }
     return begin(call, { ask: 'start', app, team, reason, what: { part, environment }, steps: steps(...(extra ? ['yes'] : []), 'order', 'heard')(input), usually: '3 minutes', yes: extra, would: [`one run of ${thing} in ${environment}`, ...(extra ? [`needs ${waits}`] : [])] })
   }
   if (!stops) await mayStart(pave, app, cell, part, who.security)
@@ -199,7 +199,7 @@ async function secret(call: Call): Promise<Answer> {
   mine(call, team, app)
   const file = await pave.appFile(app, 'main')
   if (!file) throw notThere(`${app} has no app.yaml on main yet`)
-  const ask = readSecret(app, file, call.body), seal = sealOf(ask.sealed), live = ask.environment === 'production', waits = whoSaysYes(org, team, who.name), thing = `${ask.component}/${ask.name}`
+  const ask = readSecret(app, file, call.body), seal = sealOf(ask.sealed), live = ask.environment === 'production', waits = somebodyElse(org, team, who.name), thing = `${ask.component}/${ask.name}`
   const { sealed, ...open } = ask, what = { ...open, sealed: seal }
   const text = `${called(who.name)} sets ${ask.name} of ${app}/${ask.component} in ${ask.environment}. The number of the seal is ${numberOf(seal)}`
   return begin(call, {
@@ -229,7 +229,7 @@ async function approvalAnswers({ pave, body }: Call): Promise<Answer> {
   const row = await pave.records.row(String(body.record ?? ''))
   if (!row) throw notThere(`There is no record ${body.record}`)
   if (!['yes', 'no'].includes(body.answer)) throw wrong('answer is yes or no')
-  const by: string[] = [body.by].flat().map(String), what = body.answer === 'yes' ? 'agreed' : 'said-no', had = await pave.records.entries(row.record)
+  const by: string[] = [body.by].flat().map(String), what = body.answer === 'yes' ? 'agreed' : by.every(who => who === row.person) ? 'took-back' : 'said-no', had = await pave.records.entries(row.record)
   for (const who of by) if (!had.some(entry => entry.what === what && entry.who === who)) await pave.records.say(row.record, who, what, { ...(body.note ? { note: body.note } : {}), ...(body.reason ? { reason: body.reason } : {}), ...(body.commit ? { commit: body.commit } : {}), ...(body.permit ? { permit: body.permit } : {}) })
   void pave.steps.go(row.record, true)
   return { body: { record: row.record, state: row.state } }

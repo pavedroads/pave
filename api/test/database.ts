@@ -8,8 +8,8 @@ import { makeTables } from '../../tables/tables.ts'
 
 const IMAGE = 'docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5', NAME = 'pave-test-db'
 const docker = async (...args: string[]) => (await promisify(execFile)('docker', args)).stdout.trim()
-// Everything lies in memory, so what PostgreSQL would keep for a crash is kept small.
-const START = 'timeout 1800 docker-entrypoint.sh postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 -c max_wal_size=64MB -c min_wal_size=32MB -c max_connections=300'
+// Everything lies in memory, so what PostgreSQL would keep for a crash is kept small. It ends when nobody used it for ten minutes, never in the middle of a run.
+const START = 'docker-entrypoint.sh postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c wal_level=minimal -c max_wal_senders=0 -c max_wal_size=64MB -c min_wal_size=32MB -c max_connections=300 & quiet=0; while [ $quiet -lt 20 ]; do sleep 30; [ "$(psql -U postgres -Atc "select count(*) from pg_stat_activity where datname like \'t\\_%\'")" = 0 ] && quiet=$((quiet + 1)) || quiet=0; done'
 
 async function server(): Promise<string> {
   for (let tries = 0; ; tries++) {
