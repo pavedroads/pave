@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readApp } from '../app-file.ts'
+import { addBlock, readApp } from '../app-file.ts'
 import { changes } from '../changes.ts'
 import { inWords, nextInWords } from '../clock.ts'
 import { checkDockerfile } from '../dockerfile.ts'
+import { addressesIn } from '../do/decide.ts'
+import { dayToCome } from '../questions.ts'
 import { startCommand } from '../run/program.ts'
 
 const digest = `sha256:${'a'.repeat(64)}`
@@ -23,6 +25,26 @@ test('A Dockerfile has three kinds of lines', () => {
   assert.match(wrong.hint!, /^Use node-26\./)
   assert.deepEqual(checkDockerfile(good.replace('COPY build/app /app/', 'RUN npm install\nCOPY build/app /app/'), []).map(w => [w.line, w.message]), [[2, 'RUN has no place here.']])
   assert.match(checkDockerfile('FROM eclipse-temurin:25\nCOPY build/app /app/\nENTRYPOINT ["java"]', ['node-26', 'java-25'])[0].hint!, /^Use java-25\./)
+})
+
+test('Git for Windows ends lines with two letters, and a right file stays right', () => {
+  const good = `FROM ghcr.io/pavedroads/images/node-26:2026.12.25@${digest}\nCOPY build/app /app/\nENTRYPOINT ["/nodejs/bin/node", "/app/main.ts"]\n`.replaceAll('\n', '\r\n')
+  assert.deepEqual(checkDockerfile(good, ['node-26', 'java-25']), [])
+  assert.deepEqual(startCommand(good), ['node', 'build/app/main.ts'])
+  assert.deepEqual(checkDockerfile(good.replace('COPY', 'RUN x\r\nCOPY'), []).map(w => w.line), [2])
+  const app = 'name: refunds\r\ncomponents:\r\n  api:\r\n    type: api\r\n', more = addBlock(app, 'components', ['sender:', '  type: worker'])
+  assert.equal(more, `${app}  sender:\r\n    type: worker\r\n`)
+})
+
+test('A day that somebody types is in the calendar, and still to come', () => {
+  assert.equal(dayToCome('2099-01-04'), '2099-01-04')
+  for (const wrong of ['2027-13-45', '2027-02-30', 'tomorrow', '04.01.2027']) assert.throws(() => dayToCome(wrong), { message: `${wrong} is not a day.` })
+  for (const over of ['2020-01-01', Temporal.Now.plainDateISO('Europe/London').toString()]) assert.throws(() => dayToCome(over), ({ message }) => message.startsWith(`${over} is not a day to come. Today is `))
+})
+
+test('Where we reach a new partner, for each place', () => {
+  assert.deepEqual(addressesIn('staging=test.bank.example, production=https://api.bank.example/ production=api2.bank.example'), { staging: ['test.bank.example'], production: ['api.bank.example', 'api2.bank.example'] })
+  for (const wrong of ['test.bank.example', 'live=api.bank.example', 'staging=', 'staging=bank']) assert.throws(() => addressesIn(wrong), { message: `${wrong} is not a place with an address.` })
 })
 
 test('The start command of the image, on a laptop', () => {

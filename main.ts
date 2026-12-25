@@ -8,4 +8,6 @@ if (!PROGRAMS.includes(name)) {
   process.exit(3)
 }
 process.env.PATH = `${import.meta.dirname}/gh:${process.env.PATH}`      // GitHub's own command lies beside us in the image, see build.ts
+// In the container this is process 1, and there a signal does nothing until somebody listens. A program that has to finish something first listens itself.
+for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => { if (process.listenerCount(signal) === 0) process.exit(0) })
 await import(`./${name}/main.ts`)

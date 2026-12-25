@@ -33,6 +33,8 @@ import { secretSteps } from './secrets.ts'
 import { door } from './server.ts'
 import { Steps, onlyOne, type Handler } from './steps.ts'
 import { whereItRuns } from './where.ts'
+import { takeVersion, toolSteps } from './tools.ts'
+import { userSteps } from './tool-users.ts'
 import { whoAsks, type Settings as SignIn } from './who-asks.ts'
 import { agentRoutes, agentSteps } from './agents.ts'
 
@@ -53,8 +55,8 @@ function together(...all: Record<string, Handler>[]): Record<string, Handler> {
 export function putTogether(parts: Parts): { pave: Pave; news: News } {
   const github = new GitHub(parts.github), records = new Records(openDatabase(parts.database)), pave = new Pave({ settings: parts.settings, records, github, maps: parts.maps, registry: parts.registry, proofs: parts.proofs, ours: new Ours(github, parts.fresh, keptIn(records.sql)), figures: parts.figures ? new Figures(parts.figures, parts.fresh) : undefined, lines: parts.lines, log: parts.log })
   pave.steps = new Steps(pave.records, together(imageSteps(pave), createSteps(pave), releaseSteps(pave), orderSteps(pave), formSteps(pave), secretSteps(pave), lookSteps(pave), blockSteps(pave), alarmSteps(pave), alarmNumberSteps(pave), previewSteps(pave)), line => pave.log(line), parts.pace)
-  Object.assign(pave.steps.handlers, together(pave.steps.handlers, agentSteps(pave)))
-  return { pave, news: new News(pave, { image: takeImage(pave), preview: takePreview(pave), copy: takeCopy(pave) }, parts.pace) }
+  Object.assign(pave.steps.handlers, together(pave.steps.handlers, agentSteps(pave), toolSteps(pave), userSteps(pave)))
+  return { pave, news: new News(pave, { image: takeImage(pave), preview: takePreview(pave), copy: takeCopy(pave), version: takeVersion(pave) }, parts.pace) }
 }
 
 /** Security hears of a record that is missing or was changed, at once. */

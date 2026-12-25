@@ -38,10 +38,11 @@ export const takePreview = (pave: Pave): Take => async (asked, from) => {
 
 /** One comment for each pull request, changed when there is something new to say, never a second one. */
 const MARK = '<!-- pave: test copy -->', told = new Map<string, string>()
-async function tell(pave: Pave, app: string, number: number, text: string): Promise<void> {
+async function tell(pave: Pave, app: string, number: number, text: string, first = true): Promise<void> {
   const key = `${pave.github.settings.url} ${app} ${number}`, body = `${text}\n\n${MARK}`
   if (told.get(key) === body) return
   const repo = pave.github.with(app, { pull_requests: 'write', issues: 'write' }), had = (await repo.all(`/issues/${number}/comments?per_page=100`)).find(one => one.user?.login === 'pavedroads-pave[bot]' && one.body?.includes(MARK))
+  if (!had && !first) return
   if (!had) await repo.post(`/issues/${number}/comments`, { body })
   else if (had.body !== body) await repo.patch(`/issues/comments/${had.id}`, { body })
   told.set(key, body)
@@ -132,7 +133,7 @@ export async function comparePreviews(pave: Pave): Promise<void> {
         continue
       }
       // First the words and then the end: once its time is over the copy goes, and nobody would come back to say so.
-      await tell(pave, app, number, `**The test copy is gone, with its data.** ${why}.${pull?.state === 'open' ? ' The next commit brings a new one.' : ''}`)
+      await tell(pave, app, number, `**The test copy is gone, with its data.** ${why}.${pull?.state === 'open' ? ' The next commit brings a new one.' : ''}`, false)      // merged before it was up: nobody was told an address, so nobody hears that it is gone
       if (said.length > 0 && !said.some(entry => entry.what === 'gone')) await pave.records.say(cell.record, 'pave', 'gone', { text: why })
       await pave.maps.keep({ ...copy, until: new Date(Date.now()).toISOString() })
     } catch (error: any) { pave.log({ level: 'warn', copy: name, text: error.message }) }

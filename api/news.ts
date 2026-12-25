@@ -22,7 +22,8 @@ export function mayAsk(run: any, repository: string, accepted: Record<string, st
   const file = String(run.path).replace('.github/workflows/', '').split('@')[0], onMain = run.head_branch === 'main' && run.event !== 'pull_request'
   if (file === 'ci.yml' && build('app')) return onMain && run.event === 'push' ? { ask: 'image', build: build('app')! } : run.event === 'pull_request' ? { ask: 'preview', build: build('app')! } : undefined
   if (!onMain) return undefined
-  if (file === 'ci.yml' && TOOLS.includes(repository) && build('tool')) return { ask: 'version', build: build('tool')! }
+  // A version is asked for only by the build that Pave itself began. Whoever starts one by hand gets signatures, and no version.
+  if (file === 'ci.yml' && TOOLS.includes(repository) && build('tool')) return run.event === 'repository_dispatch' && run.actor?.login === 'pavedroads-pave[bot]' ? { ask: 'version', build: build('tool')! } : undefined
   if (file === 'copy.yml' && repository === 'images') return { ask: 'copy', build: '' }
   if (repository === 'org' && ['people.yml', 'settings.yml'].includes(file!)) return { ask: 'news', build: '' }
   if (repository.startsWith('team-')) return { ask: 'site', build: '' }

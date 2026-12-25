@@ -83,6 +83,8 @@ export async function world(t: TestContext) {
       const run = github.run(name, { head: commit, by: more.by ?? 'a-real-account', event: more.event ?? (pull ? 'pull_request' : 'push'), branch: more.branch ?? pull?.head ?? 'main', artifacts: { 'pave-request': { 'pave-request.json': JSON.stringify({ apiVersion: 'pavedroads.dev/v1', kind: 'Request', ask: pull || more.event === 'pull_request' ? 'preview' : 'image', image }) } } })
       return { image, commit, run }
     },
+    /** Puts one more signed statement beside an image. */
+    sign: (name: string, image: string, statement: object) => attach(name, image, statement),
     /** Porthos looked at every image that Pave asked about. */
     porthos: (until = new Date(Date.now() + 48 * 3600_000).toISOString()) => {
       const repo = github.repo('porthos')
