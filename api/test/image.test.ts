@@ -103,3 +103,20 @@ test('A request whose record has ended does not stay open for ever, and one of a
   assert.match(left.body, /Closed: R-1001 has ended, and nothing waits for this any more\.$/)
   assert.equal(deployments.refs.has('heads/pave/R-1001-by-hand'), true)
 })
+
+test('Two merges side by side, and the build of the newer one is ready first: it goes on, and the older one ends at once', async t => {
+  const w = await world(t)
+  withRefunds(w)
+  const { pave } = await w.start(), repo = w.github.repo('refunds'), seven = w.github.main('refunds').sha, rows = () => pave.records.sql<{ record: string; state: string }[]>`select record, state from records where ask = 'image' order by asked_at`
+  w.github.commit('refunds', { 'src/main.ts': 'eight' }, 'Eight')
+  const eight = w.build('refunds'), draft = repo.releases.find(one => one.draft)!
+  await w.until('Pave heard of 8', async () => (await rows()).length === 1)
+  // The build of 7 leaves the draft of 8 alone, and asks Pave all the same.
+  const old = w.build('refunds', 'v1.0.0', { commit: seven })
+  repo.releases = [draft, ...repo.releases.filter(one => !one.draft)]
+  Object.assign(old.run, { id: eight.run.id - 1 })
+  await w.until('both end', async () => (await rows()).length === 2 && (await rows()).every(row => row.state !== 'open'), turn(w))
+  const [first, late] = await rows()
+  assert.deepEqual([first!.state, late!.state, image(w, 'staging')], ['done', 'taken-back', eight.image])
+  assert.equal((await pave.records.entries(late!.record)).at(-1)!.data.text, `A newer build came: ${first!.record}`)
+})
