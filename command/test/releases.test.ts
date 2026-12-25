@@ -24,6 +24,23 @@ test('A quiet Sunday', async t => {
   assert.deepEqual([it.asked.at(-1)!.path, it.asked.at(-1)!.body], ['/v1/apps/refunds/go-on', { reason: 'A quiet Sunday' }])
 })
 
+test('How far is the next version of one of our own tools?', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  const out = { version: 'v1.0.1', word: 'Latest', what: 'Give Maven more time', wrote: 'Owen', asked: '', live: '2027-09-14T01:12:00Z', share: 100 }, answers = (body: object) => { it.says['GET /v1/apps/workflows/releases'] = () => ({ status: 200, body }) }
+  answers({ versions: [out], next: { version: 'v1.0.2', says: 'Nobody has asked for it yet' } })
+  assert.equal((await pave('release status workflows')).out, 'v1.0.1 is the newest version, since 14 September 2027\nv1.0.2: Nobody has asked for it yet\nAsk for it: pave release promote workflows')
+  assert.equal((await pave('release list workflows')).out, 'v1.0.1  Latest  14 September 2027  Give Maven more time  by hand')
+  answers({ versions: [out], next: { version: 'v1.0.2', says: 'Waits for a yes from Tom', record: 'R-1085', yes: 'http://approve.pavedroads.localhost:7080/requests/R-1085' } })
+  const waits = await pave('release status workflows')
+  assert.deepEqual([waits.exit, waits.out.split('\n').slice(1)], [10, ['v1.0.2: Waits for a yes from Tom', 'Run record R-1085, decide at http://approve.pavedroads.localhost:7080/requests/R-1085', 'Wait here: pave release status workflows --wait']])
+  answers({ versions: [], next: { version: 'v1.0.0', says: 'Nobody has asked for it yet' } })
+  assert.equal((await pave('release status workflows')).out, 'workflows has no version yet. A person makes the first one by hand.\nv1.0.0: Nobody has asked for it yet')
+  // What it brings may be long, so each change has a line of its own.
+  it.says['POST /v1/releases'] = () => ({ status: 202, body: { record: 'R-1085', page: 'http://approve.pavedroads.localhost:7080/requests/R-1085', waitsFor: 'a second look at the draft', usually: '10 minutes', version: 'v1.0.2', changes: ['Give Maven more time (#11)', 'Ask GitHub again (#14)'], asked: ['Tom'] } })
+  assert.match((await pave('release promote workflows')).out, /^Give Maven more time \(#11\)\nAsk GitHub again \(#14\)\nTom is asked\.\n/)
+})
+
 test('A rule says no', async t => {
   const { it, pave } = await platform(t)
   await pave('login')

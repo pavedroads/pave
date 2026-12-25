@@ -22,6 +22,7 @@ import { secretsOf } from './secrets.ts'
 import { path, type Answer, type Call, type Route } from './server.ts'
 import { agentSays, agentsWait } from './agents.ts'
 import { tasksWait } from './tasks.ts'
+import { isTool, newest } from './tools.ts'
 
 const now = () => new Date(Date.now()).toISOString()
 const name = (who: string | undefined) => (who === undefined ? undefined : called(who))
@@ -143,23 +144,30 @@ async function asksForYes(pave: Pave, record: string, entries: Entry[]): Promise
 /** What the release controller says is a sentence already. Everything else is a thing to wait for. */
 const sentence = (waits?: { step: string; for: string }): string => (waits?.step === 'calls' && waits.for !== 'OpenRiti' ? waits.for : `Waits for ${waits?.for || 'Pave'}`)
 
+/** One of our own tools has no cell and no customers: its newest version is the one that others install, and the next one waits for a person who asks for it. */
 async function releases({ pave, org, params }: Call): Promise<Answer> {
-  const app = params[0]!, team = teamOf(org, app), all = await versions(pave, app), rows = await pave.records.sql<Row[]>`select * from records where app = ${app} and ask = 'release' order by asked_at desc limit 50`
+  const app = params[0]!, tool = isTool(app), team = teamOf(org, app), all = await versions(pave, app), rows = await pave.records.sql<Row[]>`select * from records where app = ${app} and ask = ${tool ? 'version' : 'release'} order by asked_at desc limit 50`
   const told = await Promise.all(rows.map(async row => ({ row, entries: await pave.records.entries(row.record) }))), byVersion = (version: string) => told.find(({ entries, row }) => entries[0]!.data.version === version && row.state !== 'refused')
-  const out = all.filter(one => !one.draft), live = (await pave.maps.read(app, 'production'))?.state, next = all.filter(one => one.draft).sort((a, b) => (a.image === undefined ? 1 : 0) - (b.image === undefined ? 1 : 0))[0], staging = await pave.cell(app, 'staging')
+  const out = all.filter(one => !one.draft), live = tool ? undefined : (await pave.maps.read(app, 'production'))?.state, latest = tool ? newest(all)?.version : live?.main?.version, next = all.filter(one => one.draft).sort((a, b) => (a.image === undefined ? 1 : 0) - (b.image === undefined ? 1 : 0))[0], staging = tool ? undefined : await pave.cell(app, 'staging')
   const label = (version: string) => (/\.0\.0$/.test(version) ? 'major' : /\.0$/.test(version) ? 'minor' : 'patch')
   const older = (from: Draft | undefined, to: string | undefined) => (to && (!from || from.commit) ? changesOf(pave, org, app, from?.commit, to) : []), news = new Map(await Promise.all(out.slice(0, 10).map(async (one, i) => [one.version, await older(out[i + 1], one.commit)] as const)))
   const show = (one: Draft) => {
-    const had = byVersion(one.version), entries = had?.entries ?? [], row = had?.row, back = entries.find(entry => entry.what === 'gone-back')
+    const had = byVersion(one.version), entries = had?.entries ?? [], row = had?.row, record = one.record ?? row?.record, back = entries.find(entry => entry.what === 'gone-back')
     return {
-      version: one.version, word: one.pre ? 'Pre-release' : live?.main?.version === one.version ? 'Latest' : 'Older', label: label(one.version), what: one.body.split('\n').find(line => line && !/^(Image|Commit|Run record|#)/.test(line)) ?? '', wrote: ((entries[0]?.data.wrote ?? []) as string[]).map(called).join(', ') || names(news.get(one.version) ?? [], 'wrote'), ...(names(news.get(one.version) ?? [], 'read') ? { read: names(news.get(one.version)!, 'read') } : {}),
-      ...(row ? yesOf(row, entries) : { asked: '' }), live: one.at ?? '', share: live?.main?.version === one.version ? !live.open ? 0 : 100 - (live.next ? live.share : 0) : live?.next?.version === one.version ? live.share : 0, record: one.record ?? row?.record ?? '', page: one.page,
+      version: one.version, word: one.pre ? 'Pre-release' : latest === one.version ? 'Latest' : 'Older', label: label(one.version), what: one.body.split('\n').find(line => line && !/^(What is new since|Image|Commit|Run record|#)/.test(line))?.replace(/^- /, '') ?? '', wrote: ((entries[0]?.data.wrote ?? []) as string[]).map(called).join(', ') || names(news.get(one.version) ?? [], 'wrote'), ...(names(news.get(one.version) ?? [], 'read') ? { read: names(news.get(one.version)!, 'read') } : {}),
+      ...(row ? yesOf(row, entries) : { asked: '' }), live: one.at ?? '', share: latest === one.version ? live && !live.open ? 0 : 100 - (live?.next ? live.share : 0) : live?.next?.version === one.version ? live.share : 0, ...(record ? { record } : {}), page: one.page,
       ...(back ? { back: { at: back.at, by: called(back.who), record: back.data.record ?? row!.record } } : {}),
     }
   }
-  const asked = told.find(({ row }) => row.state === 'open'), version = asked?.entries[0]?.data.version ?? next?.version, runs = all.find(one => one.version === live?.main?.version)
+  const asked = told.find(({ row }) => row.state === 'open'), version = asked?.entries[0]?.data.version ?? next?.version, runs = all.find(one => one.version === latest), commit = asked?.entries[0]?.data.commit ?? next?.commit
+  /** Where the next version is while nobody asks for it. A tool runs nowhere first, so only the last try has something to say. */
+  const waits = (): string => {
+    if (!tool) return staging?.image === next?.image ? 'Runs in staging' : 'On its way to staging, by itself'
+    const tried = told.find(({ entries }) => entries[0]!.data.version === version && entries[0]!.data.commit === commit)
+    return tried ? `${tried.entries.at(-1)!.data.text ?? tried.row.state} (${tried.row.record})` : 'Nobody has asked for it yet'
+  }
   return { body: { asOf: now(), versions: out.map(show), ...(version ? { next: {
-    version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, asked?.entries[0]?.data.commit ?? next?.commit), says: asked ? sentence(await pave.steps.waitsFor(asked.row.record)) : staging?.image === next?.image ? 'Runs in staging' : 'On its way to staging, by itself',
+    version, label: label(version), changes: live?.main && !runs ? [] : await older(runs, commit), says: asked ? sentence(await pave.steps.waitsFor(asked.row.record)) : waits(),
     ...(asked ? { record: asked.row.record, ...(await asksForYes(pave, asked.row.record, asked.entries) ? { yes: pave.yesPage(asked.row.record) } : {}) } : {}), team,
   } } : {}) } }
 }
