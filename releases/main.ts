@@ -4,12 +4,14 @@ import type { State, Thing, Wish } from '../cells/cells.ts'
 import { callsOf, cronOf, figuresCome, runOf, standingOf } from './facts.ts'
 import type { Seen } from './facts.ts'
 import { apply, list, why } from '../cells/kube.ts'
+import { showPromises } from './promises.ts'
 import { prometheus } from './prometheus.ts'
 import { ask, elsewhere, fromGit, production } from './releases.ts'
 import type { Ask, Facts } from './releases.ts'
 
 const ME = 'pave-releases', SPACE = 'pavedroads', API = 'openriti.dev/v1alpha1'
 const figures = prometheus(process.env.PROMETHEUS_URL!)
+let wishes: Wish[] = []
 
 /** The state was never written, or it is gone. When the app runs what Git says, we take that as Latest and close no door. */
 function begin(wish: Wish, seen: Seen, now: Date): State {
@@ -21,6 +23,15 @@ function begin(wish: Wish, seen: Seen, now: Date): State {
     throw new Error('the state is gone, and the app does not run what Git says. Restore the ConfigMap from the copy')
   }
   return { ...first, step: 'latest', open: true, main: wish.release, healthy: [wish.release] }
+}
+
+/** A spoiled order must not stop a way back. So it counts as one that nobody understands, and that is said once. */
+function orderIn(text: string): Ask {
+  try {
+    const order = JSON.parse(text)
+    if (order.id) return order
+  } catch { /* the same as an order without an id */ }
+  return { id: text, do: text as Ask['do'], by: 'nobody' }
 }
 
 async function one(map: Thing, seen: Seen, alive: (cluster: string) => Promise<boolean>): Promise<void> {
@@ -35,7 +46,7 @@ async function one(map: Thing, seen: Seen, alive: (cluster: string) => Promise<b
     calls: come && busy && (state.step !== 'starting' || state.next?.record === 'none') ? await callsOf(state, wish, now, figures) : {},
     runs: Object.fromEntries(Object.entries(state.runs).map(([name, run]) => [name, runOf(now, run.asked, wish.goals[name] ?? 3600, cronOf(wish, name, seen))]))
   }
-  const asked = map.data.ask ? JSON.parse(map.data.ask) as Ask : undefined
+  const asked = map.data.ask ? orderIn(map.data.ask) : undefined
   const turn = asked && asked.id !== state.asked ? ask(state, asked, facts)
     : live ? production(state, wish.release, facts) : elsewhere(state, wish.release, facts, wish.environment !== 'preview')
   // The last thing it said stands beside the state, so that Pave can say why a release waits.
@@ -55,6 +66,7 @@ async function round(): Promise<void> {
     bindings: new Map(bindings.map(b => [b.metadata.name, b])), doors: new Map(doors.map(d => [d.metadata.name, d])),
     rendered: new Map(rendered.filter(r => r.spec?.targetPlane !== 'observabilityplane').flatMap(r => (r.metadata.ownerReferences ?? []).map((o: { uid: string }) => [o.uid, r])))
   }
+  wishes = maps.flatMap(map => { try { return [JSON.parse(map.data.wish) as Wish] } catch { return [] } })
   const asked = new Map<string, Promise<boolean>>()
   const alive = (cluster: string) => asked.get(cluster) ?? asked.set(cluster, comes(cluster)).get(cluster)!
   for (const map of maps) {
@@ -75,6 +87,7 @@ async function comes(cluster: string): Promise<boolean> {
   }
 }
 
+if (process.env.FIGURES_PORT) showPromises(Number(process.env.FIGURES_PORT), () => wishes)
 while (true) {
   try { await round() } catch (error) { console.error(`round: ${why(error)}`) }
   await new Promise(done => setTimeout(done, Number(process.env.EVERY_SECONDS ?? 5) * 1000))

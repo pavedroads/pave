@@ -392,13 +392,14 @@ export function shareOf(state: State, name: string): number {
   return linesOf(state, name).changes ? state.share : 0
 }
 
-/** What the maker tells the release controller about one place. `goals` in seconds, `doors` with the component behind each, `paused` as the file says. */
-export type Wish = { app: string; project: string; environment: string; release: Release; goals: Record<string, number>; doors: Record<string, string>; paused: string[] }
+/** What the maker tells the release controller about one place. `goals` in seconds, `promises` as the file says them, `doors` with the component behind each, `paused` as the file says. */
+export type Wish = { app: string; project: string; environment: string; release: Release; goals: Record<string, number>; promises?: Record<string, NonNullable<Part['objectives']>>; doors: Record<string, string>; paused: string[] }
 export function wishOf(cell: Cell, release: Release, place: Place): Wish {
   const parts = Object.entries(cell.components)
   return {
     app: cell.app, project: place.project, environment: cell.environment, release,
     goals: Object.fromEntries(parts.map(([name, part]) => [name, seconds(part.objectives?.within ?? '1 hour')])),
+    promises: Object.fromEntries(parts.flatMap(([name, { objectives }]) => (objectives ? [[name, objectives]] : []))),
     doors: Object.fromEntries(parts.flatMap(([name, part]) => doorsOf(name, part, place).map(door => [door.name, name]))),
     paused: pausedIn(cell)
   }
