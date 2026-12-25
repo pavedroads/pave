@@ -369,7 +369,7 @@ test('Each line of the map touches its own two boxes and no other, and no box le
 
 test('Pave runs since today, and knows no figures yet', async () => {
   await moment('first-day')
-  has(await look('Leila Haddad', refunds, 'Runs now'), 'v1.2.0 gets 10 of 100 calls. Run record R-1088.', 'Waits for the figures of this app', 'Card processor no figures yet', '£38 a month')
+  has(await look('Leila Haddad', refunds, 'Runs now'), 'v1.2.0 gets 10 of 100 calls. Run record R-1088.', 'Waits for the figures of this app', 'Card processor not counted yet', '£38 a month')
   assert.doesNotMatch(await look('Leila Haddad', refunds, 'Partners, last 24 hours'), /Cost a month/, 'a column in which no partner has a figure')
   has(await look('Leila Haddad', '/catalog/pavedroads/component/refunds-api', 'Runs now'), 'No figures yet')
   has(await look('Leila Haddad', `${refunds}/cost`, 'What costs how much'), 'Agents, this month No figures yet')
