@@ -96,6 +96,27 @@ createServer(async (q, a) => {
   assert.equal(spawnSync('docker', ['ps', '--quiet', '--filter', `label=dev.pavedroads.app=${name}`], { encoding: 'utf8' }).stdout, '', 'nothing runs on')
 })
 
+test('A page asks the api of its own app, and comes with a pass of that app', async t => {
+  const { until, write } = await platform(t)
+  write('app.yaml', 'name: pair\nowner: checkout\ncomponents:\n  web:\n    type: web\n    uses: [api]\n  api:\n    type: api\n    openTo: {pair: [read]}\n')
+  write('Dockerfile', dockerfile)
+  write('build/app/package.json', '{"type":"module"}')
+  write('build/app/main.js', `import { createServer } from 'node:http'
+const { API_URL, CALLER_KEYS, PORT } = process.env
+createServer(async (q, a) => {
+  if (q.url === '/health') return a.end()
+  if (API_URL) return a.end(await (await fetch(API_URL + '/x', { method: 'POST', body: 'soup' })).text())
+  let body = ''
+  for await (const part of q) body += part
+  a.end(JSON.stringify({ path: q.url, body, pass: q.headers.authorization, keys: !!CALLER_KEYS }))
+}).listen(PORT)`)
+  const run = await until('app run', /Stop it with/)
+  const got = await asked(/running web (\S+)/.exec(run.said())![1]), pass = JSON.parse(Buffer.from(got.pass.split('.')[1], 'base64url').toString())
+  assert.deepEqual([got.path, got.body, got.keys], ['/x', 'soup', true])
+  assert.deepEqual([pass.aud, pass['kubernetes.io'].serviceaccount.name], [['pair'], 'pair.api'])
+  await run.stop()
+})
+
 test('An app that stops by itself says why', async t => {
   const { pave, write } = await platform(t)
   write('app.yaml', file('breaks', ''))
@@ -151,8 +172,9 @@ test('An app gets a job, a worker and a page, and all of it runs', { skip: !dock
 
 test('An app that keeps files finds a place for them', { skip: !docker && 'needs Docker', timeout: 60_000 }, async t => {
   const { until, write } = await platform(t)
-  t.after(() => forget('try-files', 'papers'))
-  write('app.yaml', file('try-files', '    uses: [papers]\nresources:\n  papers: {type: files, purpose: Try, keep: 1 day}\n'))
+  const name = `pave-try-f${process.pid}`
+  t.after(() => forget(name, 'papers'))
+  write('app.yaml', file(name, '    uses: [papers]\nresources:\n  papers: {type: files, purpose: Try, keep: 1 day}\n'))
   write('Dockerfile', dockerfile)
   write('build/app/package.json', '{"type":"module"}')
   write('build/app/main.js', `import { createServer } from 'node:http'

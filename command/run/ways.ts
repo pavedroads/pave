@@ -2,7 +2,7 @@
 // Nothing leaves the laptop. For those who call the app there is a pass that is good for this one run.
 import { createPrivateKey, createSign, generateKeyPairSync, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { onLaptop } from '../ends.ts'
@@ -39,6 +39,16 @@ export function play(folder: string, name: string): Promise<Way> {
   return new Promise(done => server.listen(0, '127.0.0.1', () => done({
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, stop: () => { server.close(); server.closeAllConnections() }, played: list.length,
   })))
+}
+
+/** Another component of the same app. In our clusters the caller finds a pass of its own app in a file. Here we add it on the way. */
+export function inside(port: number, pass: string): Promise<Omit<Way, 'played'>> {
+  const server = createServer((call, answer) => {
+    const on = request({ host: '127.0.0.1', port, method: call.method, path: call.url, headers: { authorization: `Bearer ${pass}`, ...call.headers } }, got => { answer.writeHead(got.statusCode!, got.headers); got.pipe(answer) })
+    on.on('error', () => answer.destroy())
+    call.pipe(on)
+  })
+  return new Promise(done => server.listen(0, '127.0.0.1', () => done({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, stop: () => { server.close(); server.closeAllConnections() } })))
 }
 
 /** The names under openTo that are apps. The others come without a pass: public, staff, agents, team/… and partner/… */

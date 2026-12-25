@@ -10,7 +10,7 @@ import { home, writeAlone } from '../kept.ts'
 import { front, type Front } from '../run/front.ts'
 import { build, dockerfileOf, start, startCommand, type Running } from '../run/program.ts'
 import * as stores from '../run/stores.ts'
-import { callers, cluster, play } from '../run/ways.ts'
+import { callers, cluster, inside, play } from '../run/ways.ts'
 import { bold, dim, green, list, red } from '../say.ts'
 
 type Ends = (() => unknown)[]
@@ -31,12 +31,19 @@ export async function run({ flags, say }: Input): Promise<Output> {
     const { keys, pass } = cluster()
     const running: Running[] = [], fronts: Front[] = []
     ends.push(async () => { await Promise.all(running.map(it => it.stop())); for (const it of fronts) it.close() })
+    for (const [name] of chosen) {
+      const { behind } = fronts[fronts.push(await front(8080 + fronts.length)) - 1]
+      if (!usedInside(app, name)) continue
+      const way = await inside(behind, pass(app.name, app.name))
+      ends.push(way.stop)
+      ways.set(name, way.url)
+    }
     let waiting = flags.component ? [] : kept
     for (const [name, component] of chosen) {
-      const { port, behind } = fronts[fronts.push(await front(8080 + running.length)) - 1]
+      const { port, behind } = fronts[running.length]
       const it = start(folder, name, [...command, name], {
         PORT: String(behind), LISTEN_ON: '127.0.0.1', ...addresses(app.name, name, component, kept, ways), ...component.settings, ...component.environments?.development?.settings, ...madeUp(component),
-        ...(callers(component.openTo).length ? { CALLER_KEYS: keys } : {}),
+        ...(callers(component.openTo).length || usedInside(app, name) ? { CALLER_KEYS: keys } : {}),
       }, line => say(`${dim(name)} ${readable(line)}`))
       running.push(it)
       if (component.type === 'job') continue
@@ -67,6 +74,8 @@ function choose(app: App, name: string | undefined): [string, Component][] {
   return now
 }
 const answers = (component: Component) => component.type !== 'worker'
+/** Does another component of this app use this one? */
+const usedInside = (app: App, name: string) => Object.values(app.components).some(other => other.uses?.includes(name))
 
 async function theStores(app: App, chosen: [string, Component][], fresh: boolean, say: Say, ends: Ends): Promise<stores.Store[]> {
   const names = [...new Set(chosen.flatMap(([, c]) => c.uses ?? []))].filter(name => app.resources?.[name])
@@ -107,7 +116,7 @@ function readyCalls(app: App, component: Component, port: number, pass: (caller:
 
 const capitals = (name: string) => name.replaceAll('-', '_').toUpperCase()
 const addresses = (app: string, part: string, component: Component, kept: stores.Store[], ways: Map<string, string>) => Object.fromEntries([
-  ...(component.uses ?? []).map(name => [name, stores.addressFor(kept.find(store => store.name === name), `${app}-${part}`)]),
+  ...(component.uses ?? []).map(name => [name, ways.get(name) ?? stores.addressFor(kept.find(store => store.name === name), `${app}-${part}`)]),
   ...(component.calls ?? []).map(name => [name.replace(/^partner\//, ''), ways.get(name)]),
 ].filter(([, url]) => url).map(([name, url]) => [`${capitals(name!)}_URL`, url!]))
 
