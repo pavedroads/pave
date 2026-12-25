@@ -11,7 +11,7 @@ import { Ours } from './ours.ts'
 import type { Checker } from './proofs.ts'
 import type { Records } from './records.ts'
 import type { Registry } from './registry.ts'
-import { orgOf, type Org } from './rights.ts'
+import { full, orgOf, type Org } from './rights.ts'
 import type { Steps } from './steps.ts'
 
 export type Settings = {
@@ -57,7 +57,11 @@ export class Pave {
   /** Where a person can open this app, or its test copy for a pull request, the best address first. Empty: it has no page there. Whoever shows an address of an app asks here. */
   opensAt(cell: Opens, pullRequest?: number): string[] { return pagesOf(cell, placeOf(cell, pullRequest)).map(name => this.address(name)) }
 
-  async org(newest = false): Promise<Org> { return orgOf(await this.ours.main('org', newest)) }
+  async org(newest = false): Promise<Org> {
+    const org = orgOf(await this.ours.main('org', newest))
+    this.records.named = who => full(org, who)
+    return org
+  }
   /** Every app and every repository of ours, with the name that GitHub has for it. */
   async owned(newest = false): Promise<List> { return ownedIn(await this.ours.main('org', newest)) }
   /** How GitHub calls the repository of an app now: app-api-payments. */

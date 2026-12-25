@@ -94,8 +94,8 @@ export const commands: Command[] = [
   },
   { words: 'app open', says: 'its page in the portal, or its address', who: 'everybody', args: [app], flags: [env('open the app itself in this place')], example: 'pave app open refunds\npave app open refunds --env development', run: async () => (await apps()).open },
   {
-    words: 'app start', says: 'a job by hand, or an app that was stopped', changes: 'pave', who: 'whoever is on call too', args: [{ name: 'app', what: 'the app, or one job of it: payouts/payout-file', next: 'apps' }],
-    flags: [env('which place. Without it: production')],
+    words: 'app start', says: 'one run of a job, by hand', changes: 'pave', who: 'whoever is on call too', args: [{ name: 'app', what: 'the app and its job: payouts/payout-file', next: 'apps' }],
+    flags: [env('which place. Without it: production')], more: 'What somebody stopped goes on with resume.',
     example: 'pave app start payouts/payout-file --reason "The bank asked for it again"\npave app start payouts/payout-file --env staging', run: async () => (await apps()).start,
   },
   {

@@ -10,9 +10,9 @@ export type RunRecord = {
   app?: string
   team?: string
   state: 'open' | 'done' | 'refused' | 'taken-back' | 'failed' | 'gone-back'
-  asked: { person: string, at: string }
+  asked: { person: string, number?: string, at: string }
   reason?: string
-  agreed?: { person: string, at: string, note?: string }[]
+  agreed?: { person: string, number?: string, at: string, note?: string }[]
   waitsFor?: string
   since?: string
   usually?: string

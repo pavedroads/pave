@@ -39,7 +39,7 @@ export async function world(t: TestContext) {
   registry.registry.document = async (repo, ref) => { if (!packages.has(repo)) throw new Error(`no token for ${repo}: 403`); return document(repo, ref) }
   const doors = await door(), parts: Parts = {
     settings: { base: 'pavedroads.localhost:7080', handbook: 'https://handbook', images: 'ghcr.io/pavedroads', people: 'http://127.0.0.1:1', doors: { development: doors.url, staging: doors.url } }, database: database_, github: { app: app.number, url: github.url, sign: keyService(keys.url, 'pave', async () => 'let-me-sign') },
-    maps: new Maps(kube.url, () => 'of-the-pod'), registry: registry.registry, proofs: fakeProofs, signIn: signIn.settings, port: 0, fresh: 0, pace: 0.02, log: line => { if (process.env.LOUD) console.log(JSON.stringify(line)) },
+    maps: new Maps(kube.url, () => 'of-the-pod'), registry: registry.registry, proofs: fakeProofs, signIn: signIn.settings, port: 0, host: '127.0.0.1', fresh: 0, pace: 0.02, log: line => { if (process.env.LOUD) console.log(JSON.stringify(line)) },
   }
   ends.push(() => Promise.all([github, kube, registry, signIn, keys, doors].map(one => one.close())), async () => { for (const one of made) { await one.steps.stop(); await one.records.sql.end({ timeout: 1 }) } }, async () => { for (const one of programs) await one.stop() })
 
@@ -53,7 +53,7 @@ export async function world(t: TestContext) {
     start: async (): Promise<Program> => { const one = await start(parts); programs.push(one); return one },
     /** The whole program as a process of its own. Whenever it is killed it starts again, as in the cluster. */
     lives: async (): Promise<Life> => {
-      const { settings, database, signIn, fresh, pace, outside } = parts, about = JSON.stringify({ settings, database, signIn, fresh, pace, outside, port: 0, github: { app: app.number, url: github.url }, keys: keys.url, kube: kube.url, registry: registry.url })
+      const { settings, database, signIn, fresh, pace, outside, host } = parts, about = JSON.stringify({ settings, database, signIn, fresh, pace, outside, port: 0, host, github: { app: app.number, url: github.url }, keys: keys.url, kube: kube.url, registry: registry.url })
       let child: ChildProcess, over = false
       const life: Life = { port: 0, kills: 0, kill: () => { life.kills++; life.port = 0; child.kill('SIGKILL') } }
       const begin = () => new Promise<void>(done => {

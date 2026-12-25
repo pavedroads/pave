@@ -141,7 +141,7 @@ pave app open refunds --env development
 
 ### pave app start
 
-A job by hand, or an app that was stopped. For whoever is on call too.
+One run of a job, by hand. What somebody stopped goes on with resume. For whoever is on call too.
 
 ```sh
 pave app start payouts/payout-file --reason "The bank asked for it again"
@@ -150,7 +150,7 @@ pave app start payouts/payout-file --env staging
 
 | | |
 |---|---|
-| `app` | the app, or one job of it: payouts/payout-file |
+| `app` | the app and its job: payouts/payout-file |
 | `--env PLACE` | which place. Without it: production. One of: development, staging, production |
 
 ### pave app pause

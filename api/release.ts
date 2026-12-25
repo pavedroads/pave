@@ -1,6 +1,7 @@
 // To every customer: Pave checks, freezes the draft, asks for the yes with a pull request, puts the tag on what was agreed, and watches the calls move.
 import { parse } from 'yaml'
 import type { Cell } from '../cells/cells.ts'
+import { changesOf, readersOf, type Named } from './changed.ts'
 import { bring, type Change, close } from './changes.ts'
 import { cellOf, cellText, differences } from './cell.ts'
 import { costOf } from './costs.ts'
@@ -12,12 +13,12 @@ import { PAGE, findingsOf, inWords, notSigned, ruleOf, saidOf } from './porthos.
 import { limit, No } from './no.ts'
 import { nobodyCalls, reached } from './reach.ts'
 import { cellPath, isPractice, type Pave } from './pave.ts'
-import { called, list, short, type Org } from './rights.ts'
+import { called, full, list, short, type Org } from './rights.ts'
 import { told } from './stands.ts'
 import { End, type Handler, type Job } from './steps.ts'
-import { tellBack, tellFew, tellSteps } from './tell.ts'
+import { tellBack, tellFew, tellSteps, tookBack } from './tell.ts'
 
-export type Candidate = { image: string; version: string; commit: string; build: string; draft: Draft; next: Cell; live?: Cell; changes: string[]; money: string; ready?: string; again: boolean; people: string[]; early: string[] }
+export type Candidate = { image: string; version: string; commit: string; build: string; draft: Draft; next: Cell; live?: Cell; changes: string[]; money: string; ready?: string; again: boolean; people: string[]; read: Named[]; early: string[] }
 
 /** Somebody has to read and agree, so the yes of Porthos has to last a while longer. */
 const HOURS = 4
@@ -61,7 +62,7 @@ export async function candidate(pave: Pave, org: Org, app: string, plan = false)
   const next = cellOf({ app: file, environment: 'production', version: draft.version, image, record: 'R-0', versions: await pave.types(build), before: live }), change = costOf(next).total - (live ? costOf(live).total : 0)
   return {
     image, version: draft.version, commit, build, draft, next, live, changes: [...differences(live, next).filter(line => !/^(version|image|components|resources)\b/.test(line)), ...[nobodyCalls(next)].filter(line => line !== undefined)], ready: ready?.until, again: !!last && !lasts(last.until, HOURS), early,
-    money: change === 0 ? 'It costs as much as before' : `It costs about £${Math.abs(change)} a month ${change > 0 ? 'more' : 'less'}`, people: await wrote(pave, org, app, live, commit),
+    money: change === 0 ? 'It costs as much as before' : `It costs about £${Math.abs(change)} a month ${change > 0 ? 'more' : 'less'}`, ...await hands(pave, org, app, live, commit),
   }
 }
 
@@ -83,12 +84,16 @@ async function doors(pave: Pave, app: string, cell: Cell, no: (message: string, 
   }
 }
 
-/** Who wrote what is new since the version that runs. */
-async function wrote(pave: Pave, org: Org, app: string, live: Cell | undefined, commit: string): Promise<string[]> {
+/** Who wrote what is new since the version that runs, and who read it. Of a first version we only say who read it. */
+async function hands(pave: Pave, org: Org, app: string, live: Cell | undefined, commit: string): Promise<{ people: string[]; read: Named[] }> {
   const old = live && (await versions(pave, app)).find(one => one.version === live.version)?.commit
-  if (!old) return []
+  // A no of GitHub to this question holds no release up: then nobody is named.
+  const read = live && !old ? [] : readersOf(org, await changesOf(pave, org, app, old, commit).catch(error => { if (error instanceof Refused) return []; throw error }))
+  if (!old) return { people: [], read }
   const said = await pave.github.with(app, { contents: 'read' }).get(`/compare/${old}...${commit}`), logins: string[] = (said?.commits ?? []).map((one: any) => String(one.author?.login ?? '').toLowerCase())
-  return [...new Set(logins.map(login => org.accounts.get(login)).filter(person => person !== undefined))]
+  const people = [...new Set(logins.map(login => org.accounts.get(login)).filter(person => person !== undefined))]
+  // Two of us may each have read what the other wrote. A record never names one person as both, so there each of them stands as a writer.
+  return { people, read: read.filter(one => !people.includes(org.accounts.get(one.person) ?? one.person)) }
 }
 
 export function releaseSteps(pave: Pave): Record<string, Handler> {
@@ -126,11 +131,11 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
   }
 
   const production: Handler = async job => {
-    const app = job.row.app!, { image, version, commit, build } = job.input, path = cellPath(app, 'production'), [file, types] = [(await pave.appFile(app, commit))!, await pave.types(build)]
+    const app = job.row.app!, { image, version, commit, build } = job.input, path = cellPath(app, 'production'), [file, types, org] = [(await pave.appFile(app, commit))!, await pave.types(build), await pave.org()]
     const turn = await request(pave, job, {
       repository: 'deployments', title: title(job), waits: job.input.waits,
       text: [
-        `${called(job.row.person)} asks to give ${app} ${version} to every customer.`, '', ...(job.input.changes as string[]).map(line => `- ${line}`), `- ${job.input.money}`,
+        `${full(org, job.row.person)} asks to give ${app} ${version} to every customer.`, '', ...(job.input.changes as string[]).map(line => `- ${line}`), `- ${job.input.money}`,
         ...(job.input.people.length ? [`- written by ${list(job.input.people)}`] : []), ...(job.results['look-once-more']?.until ? [] : ['- Porthos did not answer, so two people have to agree, one of them from Security']), '', `Image ${image}, from commit ${commit}.`,
       ],
       files: async main => {
@@ -141,7 +146,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
         // pave-approval sets the check first and says who agreed right after. The merge waits a moment for the name.
         let yes = await agreed(pave, job.record)
         for (let tries = 0; !yes && tries < 20 && !isPractice(app); tries++) { await new Promise(done => setTimeout(done, 500 * pave.steps.pace)); yes = await agreed(pave, job.record) }
-        return `Asked by ${called(job.row.person)}. ${yes ? `Read and approved by ${called(yes.who)}${yes.data.note ? ` (${yes.data.note})` : ''}. ` : ''}Image ${image}. Run record ${job.record}.`
+        return `Asked by ${full(org, job.row.person)}. ${yes ? `Read and approved by ${full(org, yes.who)}${yes.data.note ? ` (${yes.data.note})` : ''}. ` : ''}Image ${image}. Run record ${job.record}.`
       },
     }, () => unfreeze(job))
     if ('done' in turn) { job.say('pave', 'agreed-and-merged', { version, ...turn.done }); return turn }
@@ -183,14 +188,16 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     if (state?.step === 'latest' && state.main?.image === image) return { done: {} }
     const mine = ours || kept.mine, over = mine && !ours && stand!.wish.release.image !== image
     if (state?.main && state.main.image !== image && (state.held || over)) {
-      const [byHand] = await pave.records.sql<{ record: string }[]>`select record from records where ask = 'rollback' and app = ${app} and asked_at > ${job.row.asked_at} order by asked_at desc limit 1`
-      if (byHand) throw new End('gone-back', `${called(app)} went back to ${state.main.version}`, { record: byHand.record, to: state.main.version })
+      const [byHand] = await pave.records.sql<{ record: string; person: string }[]>`select record, person from records where ask = 'rollback' and app = ${app} and asked_at > ${job.row.asked_at} order by asked_at desc limit 1`
+      if (byHand) throw new End('gone-back', tookBack(await pave.org(), byHand, state.main.version), { record: byHand.record, to: state.main.version })
       if (Date.parse(state.key ?? '') > job.row.asked_at.getTime()) return { wait: 5, for: 'Pave, which writes down what the emergency key did', keep: { ...kept, now, mine } }
-      if (!kept.told) await tellBack(pave, job, version, state.main.version, stand?.says?.text)
+      // Since when every call is back, as the cluster says it. Pave may hear of it later, and it writes the rest down when Git is right again.
+      const back: string = kept.back ?? state.since
+      if (!kept.told) await tellBack(pave, job, version, state.main.version, back, stand?.says?.text)
       const turn = await bring(pave.github, job, await goBack(pave, app, state.main, [`${version} did worse than ${state.main.version}, so every call went back by itself.`]))
-      if ('wait' in turn) return { ...turn, keep: { ...kept, now, mine, told: true } }
-      await wentBack(pave, app, version, job.record)
-      throw new End('gone-back', stand?.says?.text ?? `${version} did worse than ${state.main.version}`, { to: state.main.version }, 'pave-releases')
+      if ('wait' in turn) return { ...turn, keep: { ...kept, now, mine, told: true, back } }
+      await wentBack(pave, app, version, job.record, back)
+      throw new End('gone-back', stand?.says?.text ?? `${version} did worse than ${state.main.version}`, { to: state.main.version, since: back }, 'pave-releases')
     }
     const few = !!state?.main && state.next?.image === image && / calls in a day\. An approver has to say/.test(stand?.says?.text ?? '')
     if (few && kept.few !== state.step) await tellFew(pave, job, version, state.main!.version, state.step, stand!.says!.text)
@@ -212,10 +219,10 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
   return { 'look-once-more': lookOnceMore, freeze, production, publish, calls, latest, ...tellSteps(pave) }
 }
 /** One line on the page of a version that went back, and it is no longer Latest. The notes of the next one begin with it. The reason stays in the record. */
-export async function wentBack(pave: Pave, app: string, version: string, record: string): Promise<void> {
+export async function wentBack(pave: Pave, app: string, version: string, record: string, since: string | number = Date.now()): Promise<void> {
   const page = (await versions(pave, app)).find(one => one.version === version && !one.draft)
   if (!page || page.body.includes(`, ${record}`)) return
-  const at = new Date(Date.now()).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
+  const at = new Date(since).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' })
   await pave.github.with(app, { contents: 'write' }).patch(`/releases/${page.id}`, { prerelease: true, make_latest: 'false', body: `${page.body.trimEnd()}\nWent back: ${at}, ${record}` })
 }
 const bare = (body: string): string => body.replace(/\n*^Run record: .*$/gm, '').trimEnd()

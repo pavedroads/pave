@@ -11,7 +11,7 @@ import type { Stand } from './maps.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
 import { cellPath, type Pave } from './pave.ts'
 import { goBack, wentBack } from './release.ts'
-import { called } from './rights.ts'
+import { full } from './rights.ts'
 import { End, type Handler, type Job } from './steps.ts'
 
 export const orderId = (job: Job): string => `${job.record}-${job.n}`
@@ -64,7 +64,7 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
 
   /** The line `paused: R-1101` in the cell file: it keeps a new version from starting what somebody stopped. */
   const line: Handler = async job => {
-    const { environment, part, do: what } = job.input, app = job.row.app!, thing = part ? `${app}/${part}` : app
+    const { environment, part, do: what } = job.input, app = job.row.app!, thing = part ? `${app}/${part}` : app, who = full(await pave.org(), job.row.person)
     // The clusters did each order at once, and here the lines follow one after the other. So the last word is what stays in Git.
     const [before] = await pave.records.sql`
       select 1 from records r join steps s on s.record = r.record and s.name = 'paused-line' and s.state in ('waiting', 'running')
@@ -72,7 +72,7 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
     if (before) return { wait: 2, for: 'the line of the order before it' }
     const change: Change = {
       repository: 'deployments', title: `${what === 'pause' ? 'Pause' : 'Resume'} ${thing} in ${environment}`, waits: 'the check of pave-approval',
-      text: [`${called(job.row.person)} ${what === 'pause' ? 'stopped' : 'started'} ${thing} in ${environment}.`],
+      text: [`${who} ${what === 'pause' ? 'stopped' : 'started'} ${thing} in ${environment}.`],
       files: async main => {
         const path = cellPath(app, environment), text = await main(path)
         if (text === undefined) return {}
@@ -110,7 +110,7 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
     return { done: {} }
   }
   const git: Handler = async job => {
-    const { from, to } = job.input, turn = await bring(pave.github, job, await goBack(pave, job.row.app!, to, [`${called(job.row.person)} took ${job.row.app} back from ${from} to ${to.version}. Why stands in the run record.`]))
+    const { from, to } = job.input, turn = await bring(pave.github, job, await goBack(pave, job.row.app!, to, [`${full(await pave.org(), job.row.person)} took ${job.row.app} back from ${from} to ${to.version}. Why stands in the run record.`]))
     if ('done' in turn) job.say('pave', 'git-names-it', turn.done)
     return turn
   }

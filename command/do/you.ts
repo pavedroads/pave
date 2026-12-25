@@ -73,8 +73,8 @@ async function record(number: string): Promise<Output> {
       `${title(it.ask)} ${number}${it.app ? `, ${it.app}` : ''}: ${ends[it.state]}`, '',
       ...columns([
         ...(it.reason ? [['Why', it.reason]] : []),
-        ['Asked', `${person(it.asked.person)}, ${day(it.asked.at)} ${clock(it.asked.at)}`],
-        ...(it.agreed ?? []).map(yes => ['Agreed', `${person(yes.person)}, ${day(yes.at)} ${clock(yes.at)}${yes.note ? `, ${yes.note}` : ''}`]),
+        ['Asked', `${person(it.asked)}, ${day(it.asked.at)} ${clock(it.asked.at)}`],
+        ...(it.agreed ?? []).map(yes => ['Agreed', `${person(yes)}, ${day(yes.at)} ${clock(yes.at)}${yes.note ? `, ${yes.note}` : ''}`]),
       ]), '',
       ...it.entries.filter(entry => entry.what !== 'asked').map(entry => `${sinceStart(Date.parse(entry.at) - start)} ${step(entry)}`),
     ],

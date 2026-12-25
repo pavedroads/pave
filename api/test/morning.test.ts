@@ -5,7 +5,7 @@ import { cellOf, cellText, readApp } from '../cell.ts'
 import { changesOf, names, whoDid } from '../changed.ts'
 import { APPROVAL } from '../changes.ts'
 import { morningBefore, yesFrom } from '../morning.ts'
-import { appFile, world } from './world.ts'
+import { appFile, world, type World } from './world.ts'
 
 const OUTSIDE = 'pavedroads-pave-approval[bot]', PORTHOS = 'pavedroads-porthos[bot]', image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
 async function scene(t: TestContext) {
@@ -53,6 +53,42 @@ test("Marta's morning: what rings, what has a last day, which update waits and w
   assert.deepEqual((await get(program, '/v1/teams/checkout')).morning.list.map((one: any) => one.kind), ['finding', 'update'], 'what is over is gone from the list')
 })
 
+/** A finding as Porthos writes it down. `images`: each place that has it, with its own last day. */
+const finds = (w: World, key: string, kind: string, images: Record<string, string | null | object>, more: object = {}) => w.github.issue('porthos-results', { title: key, labels: ['finding'], by: PORTHOS, body: `For people.\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify({
+  key, kind, what: null, id: null, package: null, serious: false, attacked: false, fix: null, lastDay: null, holds: [], exceptions: {}, ...more,
+  images: Object.fromEntries(Object.entries(images).map(([name, one], i) => [name.startsWith('code/') ? name : `${name}@${String(i).repeat(12)}`, { version: '3.5.1', holds: false, exception: null, ...(typeof one === 'object' && one ? one : { fix: one && '3.5.2', lastDay: one }) }])),
+})}\n\`\`\`\n` })
+
+test("Tom's and Amara's morning: what is open in our own images and programs, one line for all that others made, and what only Security can answer. Nobody else sees it", async t => {
+  const { w, get } = await scene(t), program = await w.start(), flaw = (id: string) => ({ id, package: 'openssl', serious: true }), list = async (team: string, who: string) => (await get(program, `/v1/teams/${team}`, who)).morning
+  // The day of refunds comes first, and it is nothing to Platform.
+  const late = finds(w, 'CVE-2026-1 openssl', 'flaw', { refunds: '2027-01-02', 'images/node-26': '2027-01-12', 'images/java-25': '2027-01-08' }, { ...flaw('CVE-2026-1'), lastDay: '2027-01-02' }), used = finds(w, 'CVE-2026-2 openssl', 'flaw', { people: { fix: '3.5.2', lastDay: null, attacked: true, holds: true } }, { ...flaw('CVE-2026-2'), attacked: true })
+  // The program that asks for each yes belongs to Security. Platform reads only that `portal` has it too.
+  const both = finds(w, 'CVE-2026-5 openssl', 'flaw', { 'pave-approval': '2027-01-05', portal: '2027-01-15' }, { ...flaw('CVE-2026-5'), lastDay: '2027-01-05' })
+  finds(w, 'CVE-2026-3 openssl', 'flaw', { payments: '2027-01-02' }, flaw('CVE-2026-3')); finds(w, 'CVE-2026-4 openssl', 'flaw', { 'images/node-26': null }, flaw('CVE-2026-4'))      // of one app, and without a fix yet
+  for (const [image, attacked] of [['quay.io/keycloak/keycloak', false], ['quay.io/cilium/cilium', true], ['docker.io/library/registry', false]] as const) finds(w, `others ${image}`, 'others', { [`${image}:1.2.3`]: {} }, { what: image, serious: true, attacked, team: 'platform' })
+  finds(w, 'blind others', 'blind', { 'ghcr.io/somebody/else:7': {}, 'ghcr.io/somebody/more:7': {} }, { team: 'platform' })
+  const proof = finds(w, 'proof refunds', 'proof', { refunds: { holds: true } }), key = finds(w, 'key code/clusters github-token 1a2b', 'key', {}, { what: 'github-token', at: 'old/notes.md:7 in commit 1a2b3c' }), app = finds(w, 'key code/app-api-refunds aws-key 3c4d', 'key', {}, { what: 'aws-key' })
+  finds(w, 'CVE-2026-6 openssl', 'flaw', { portal: '2027-01-03', 'pave-approval': '2027-01-03' }, flaw('CVE-2026-6')).by = 'a-stranger'      // only Porthos can say what it found
+  const base = finds(w, 'blocked base node-26', 'blocked', { 'images/node-26': { holds: true } }, { what: 'base' }), moved = finds(w, 'moved pave 111111111111', 'moved', { pave: {} }, { what: 'sha256:22' }), blind = finds(w, 'blind code', 'blind', { 'code/clusters': {}, 'code/ledger': {} })
+
+  const link = ({ number }: { number: number }) => `https://github.com/pavedroads/porthos-results/issues/${number}`, lines = async (team: string, who: string) => (await list(team, who)).list.map((one: any) => [one.app, one.what, one.link])
+  assert.deepEqual(await lines('platform', 'tom-fischer'), [
+    [undefined, 'people: CVE-2026-2 in openssl, and attackers use it. Nothing new goes live with it', link(used)],
+    [undefined, '3 images that others made need a newer version, and attackers use a flaw in 1 of them. 2 could not be looked at', 'https://github.com/pavedroads/porthos-results/issues?q=is%3Aopen+label%3Aplatform'],
+    [undefined, 'images/java-25 and images/node-26: CVE-2026-1 in openssl, a serious flaw. Last day 8 January', link(late)],
+    [undefined, 'portal: CVE-2026-5 in openssl, a serious flaw. Last day 15 January', link(both)],
+  ])
+  const [first, ...answers] = await lines('security', 'amara-nwosu')
+  assert.deepEqual(first, [undefined, 'pave-approval: CVE-2026-5 in openssl, a serious flaw. Last day 5 January', link(both)])
+  assert.deepEqual(new Set(answers), new Set([
+    ['refunds', 'nobody can prove where the image comes from', link(proof)], [undefined, 'images/node-26: Security blocked it', link(base)], [undefined, 'pave: its name leads to another image now', link(moved)],
+    [undefined, 'clusters: a key or a password lies in the code: github-token', link(key)], ['refunds', 'a key or a password lies in the code: aws-key', link(app)], [undefined, 'Porthos could not look for keys everywhere: clusters and ledger', link(blind)],
+  ]))
+  assert.deepEqual([await list('platform', 'leila-haddad'), await list('security', 'tom-fischer')], [{ no: 'Only Platform sees its morning list' }, { no: 'Only Security sees its morning list' }])
+  assert.deepEqual((await lines('checkout', 'yuki-tanaka')).map(([app]: string[]) => app), ['payments', 'refunds'], 'a team with apps reads what it read before')
+})
+
 test("Whose yes a request waits for: each on its own, never one long name", () => {
   assert.deepEqual(yesFrom('a yes from Security and from Sofia or Yuki'), ['Security', 'Sofia or Yuki'])
   assert.deepEqual(yesFrom('a yes from Sofia'), ['Sofia'])
@@ -81,7 +117,7 @@ test('What is new in the next version, who wrote it and who read it, and no door
   const { sql } = program.pave.records, waits = 'a yes from Sofia Marques or Yuki Tanaka'
   // Who wrote it comes from the changes. The accounts in the run record count only when nobody knows a change.
   await program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.0.0', wrote: ['pave', 'org-admin'] }, caller: 'leila-haddad', key: 'first', steps: [] } as any)
-  assert.equal((await get(program, '/v1/apps/refunds/releases')).versions[0].wrote, 'A Real Account')
+  assert.equal((await get(program, '/v1/apps/refunds/releases')).versions[0].wrote, 'a-real-account')
   await sql`update records set state = 'done', ended_at = now()`
   const { record } = await program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.1.0', image: image('b'), commit: w.github.main('refunds').sha }, caller: 'leila-haddad', key: 'k', steps: [{ name: 'production', input: { waits } }] })
   await sql`update steps set not_before = now() + interval '1 hour', result = ${sql.json({ for: waits })} where record = ${record}`
@@ -98,6 +134,7 @@ test('Who wrote and who read a change, in the words of the approval page', async
   for (const [title, wrote, read] of [
     ['Leila wrote it. Owen read the rest, Yuki read the line that opens api to partner/card-processor (reply).', 'Leila Haddad', 'Owen Price, Yuki Tanaka'],
     ['Rehearsal: Leila and Owen wrote it, Yuki read it.', 'Leila Haddad (rehearsal), Owen Price (rehearsal)', 'Yuki Tanaka (rehearsal)'],
+    ['a-real-account wrote it, owen-price read it.', 'a-real-account', 'owen-price'], ['a-real-account wrote it, a-real-account said yes. No second person.', 'a-real-account', ''],
     ['Pave asked for it. No yes is needed.', 'Pave', ''], ['Somebody from outside wrote it. Yuki or Owen can say yes.', '', ''], ['', '', ''],
   ] as const) { const said = whoDid(org, title); assert.deepEqual([said.wrote.join(', '), said.read.join(', ')], [wrote, read], title) }
 })
@@ -120,6 +157,6 @@ test('A first version: the starter code comes from no person, and the last chang
   const { lastChange } = await get(program, '/v1/apps/refunds')
   assert.deepEqual([lastChange.version, lastChange.record, lastChange.asked], ['v1.0.0', asked, 'Leila Haddad'])
   const news = await changesOf(program.pave, await program.pave.org(), 'refunds', undefined, w.github.main('refunds').sha)
-  assert.deepEqual(news.slice(0, 2).map(one => [one.what, one.wrote]), [['Give a customer their money back', 'A Real Account'], ['The starter code', undefined]])
-  assert.equal(names(news, 'wrote'), 'A Real Account', 'and neither Pave nor the App that made the repository')
+  assert.deepEqual(news.slice(0, 2).map(one => [one.what, one.wrote]), [['Give a customer their money back', 'a-real-account'], ['The starter code', undefined]])
+  assert.equal(names(news, 'wrote'), 'a-real-account', 'and neither Pave nor the App that made the repository')
 })

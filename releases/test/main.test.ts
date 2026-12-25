@@ -1,5 +1,5 @@
 // The release controller as a whole: the real program, against a small stand-in for Kubernetes, and one for Prometheus that knows no call.
-import { deepEqual, equal, match } from 'node:assert/strict'
+import { deepEqual, equal, match, rejects } from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
@@ -27,7 +27,7 @@ async function start(t: TestContext, env: Record<string, string> = {}, prometheu
     reply.end(JSON.stringify({ data: { result: value === null ? [] : [{ metric: {}, value: [0, String(value)] }] } }))
   }), port = await listen(figures), free = createServer(), shown = await listen(free)
   await new Promise(done => free.close(done))
-  const program = spawn(process.execPath, [fileURLToPath(new URL('../../main.ts', import.meta.url)), 'releases'], { env: { KUBE_URL: kube.address, PROMETHEUS_URL: `http://127.0.0.1:${port}`, EVERY_SECONDS: '0.05', FIGURES_PORT: String(shown), USES_OF_THE_KEY: `http://127.0.0.1:${port}/v1/uses`, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const program = spawn(process.execPath, [fileURLToPath(new URL('../../main.ts', import.meta.url)), 'releases'], { env: { KUBE_URL: kube.address, PROMETHEUS_URL: `http://127.0.0.1:${port}`, EVERY_SECONDS: '0.05', FIGURES_PORT: String(shown), LISTEN_ON: '127.0.0.1', USES_OF_THE_KEY: `http://127.0.0.1:${port}/v1/uses`, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
   let said = ''
   for (const stream of [program.stdout, program.stderr]) stream.on('data', text => { said += text })
   t.after(() => { program.kill(); kube.close(); figures.close() })
@@ -36,7 +36,7 @@ async function start(t: TestContext, env: Record<string, string> = {}, prometheu
     said: () => said, data, kube,
     /** What the emergency key says about its last use for each app. */
     key: (...said: object[]) => { uses = said },
-    metrics: async () => (await fetch(`http://127.0.0.1:${shown}/metrics`)).text(),
+    metrics: async (at = '127.0.0.1') => (await fetch(`http://${at}:${shown}/metrics`)).text(),
     state: (app: string) => JSON.parse(data(app).state ?? '{}') as State,
     says: (app: string) => (JSON.parse(data(app).says ?? '{}') as { text?: string }).text ?? '',
     /** What the cell maker writes, and what Pave asks. */
@@ -81,6 +81,7 @@ test('The alarms compare with what the app file promises, and with nothing that 
     'pave_goal_seconds{app="refunds",component="refunds-sender",environment="production"} 300',
     'pave_goal_availability{app="refunds",component="refunds-api",environment="production"} 0.999'
   ])
+  await rejects(world.metrics('127.0.0.2'), 'LISTEN_ON names the one address that answers')
 })
 
 test('Yuki went back with the emergency key while Pave was off: Pave takes it over, and no call moves twice', async t => {

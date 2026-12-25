@@ -35,7 +35,8 @@ const isStart = (one: any, app: string): boolean => /\[bot\]$/.test(one.author?.
  */
 export function whoDid(org: Org, title: string): { wrote: string[]; read: string[] } {
   const [, played = '', said = ''] = /^(?:(Rehearsal|Practice): )?(.*)$/s.exec(title) ?? [], mark = played && ` (${played.toLowerCase()})`
-  const NAME = String.raw`\p{Lu}[\p{L}'-]*(?: \p{Lu}[\p{L}'-]*)*`, ALL = String.raw`(${NAME}(?:, ${NAME})*(?: and ${NAME})?)`
+  // Somebody in a team goes by a name there, and a real account that is in none by itself.
+  const NAME = `(?:${[String.raw`\p{Lu}[\p{L}'-]*(?: \p{Lu}[\p{L}'-]*)*`, ...org.accounts.keys()].join('|')})`, ALL = String.raw`(${NAME}(?:, ${NAME})*(?: and ${NAME})?)`
   const who = (did: string): string[] => [...said.matchAll(new RegExp(String.raw`(?:^|[.,] )${ALL} ${did}`, 'gu'))].flatMap(([, names]) => names!.split(/, | and /)).map(name => `${inFull(org, name)}${mark}`)
   return { wrote: [...new Set(who('(?:wrote it|asked for it)'))], read: [...new Set(who('read (?:it|the)\\b'))] }
 }
@@ -44,10 +45,16 @@ function inFull(org: Org, short: string): string {
   const all = [...org.teams.values()].flatMap(team => Object.keys(team.members ?? {})), same = [...new Set(all.map(called).filter(name => name === short || name.startsWith(`${short} `)))]
   return same.length === 1 ? same[0]! : short
 }
-/** The name for people. An account that stands in no team keeps its own. */
+/** The name for people. An account keeps its own, and a second one leads to the first. */
 const person = (org: Org, login = ''): string => {
   const one = org.accounts.get(login.toLowerCase()), bot = /^(?:pavedroads-)?(.+)\[bot\]$/.exec(login)?.[1]
-  return one ? called(one) : bot ? called(bot) : login
+  return one ?? (bot ? called(bot) : login)
 }
 /** All names once: "Leila Haddad, Owen Price". */
 export const names = (all: Change[], which: 'wrote' | 'read'): string => [...new Set(all.flatMap(one => one[which]?.split(', ') ?? []))].join(', ')
+export type Named = { person: string; note?: string }
+/** Who read them, for a run record: "Owen Price (rehearsal)" is owen-price there, with a note. A name that nobody in `org` has is left out. */
+export const readersOf = (org: Org, all: Change[]): Named[] => names(all, 'read').split(', ').flatMap(one => {
+  const [, name, note] = /^(.*?)(?: \((?:(rehearsal)|.+)\))?$/.exec(one)!, person = [...org.people.keys()].find(id => id === name || called(id) === name)
+  return person ? [{ person, ...(note ? { note } : {}) }] : []
+})

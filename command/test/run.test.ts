@@ -19,12 +19,12 @@ const head = (name: string, owner = 'checkout') => `apiVersion: pavedroads.dev/v
 const file = (name: string, more: string) => `${head(name)}  api:\n    type: api\n${more}`
 // Answers with all that it got, and with what the others say.
 const shows = `import { createServer } from 'node:http'
-const { PORT, PAYMENTS_URL, CARD_PROCESSOR_URL, ...env } = process.env
+const { PORT, LISTEN_ON, PAYMENTS_URL, CARD_PROCESSOR_URL, ...env } = process.env
 const ask = async (url, more) => { const a = await fetch(url, more); return { status: a.status, body: await a.json() } }
 createServer(async (q, a) => {
   if (q.url === '/health') return a.end()
-  a.end(JSON.stringify({ part: process.argv[2], key: env.CARD_PROCESSOR_KEY, on: env.LISTEN_ON, days: env.REFUND_WINDOW_DAYS, keys: env.CALLER_KEYS, hold: await ask(PAYMENTS_URL + '/holds/17?x=1'), card: await ask(CARD_PROCESSOR_URL + '/charges', { method: 'POST' }), pass: q.headers.authorization }))
-}).listen(PORT)`
+  a.end(JSON.stringify({ part: process.argv[2], key: env.CARD_PROCESSOR_KEY, port: PORT, days: env.REFUND_WINDOW_DAYS, keys: env.CALLER_KEYS, hold: await ask(PAYMENTS_URL + '/holds/17?x=1'), card: await ask(CARD_PROCESSOR_URL + '/charges', { method: 'POST' }), pass: q.headers.authorization }))
+}).listen(PORT, LISTEN_ON)`
 const quiet = (...args: string[]) => spawnSync('docker', args, { stdio: 'ignore' }).status === 0
 /** Docker takes a moment to let go of what a container had. */
 async function forget(app: string, ...stores: string[]) {
@@ -48,7 +48,8 @@ test('Every call goes to a stand-in, every secret is made up, and whoever may ca
   assert.equal(got.part, 'api')
   assert.equal(got.days, '120', 'the setting of development counts')
   assert.match(got.key, /^made-up-/)
-  assert.equal(got.on, '127.0.0.1', 'nobody else in this network reaches it')
+  // 127.0.0.2 is this laptop too. Whatever answers there answers everybody in the same network.
+  for (const port of [got.port, new URL(address).port]) await assert.rejects(fetch(`http://127.0.0.2:${port}/health`), 'nobody else in this network reaches it')
   assert.deepEqual(got.hold, { status: 200, body: { state: 'held' } })
   assert.equal(got.card.status, 503)
   assert.match(got.card.body.message, /^Nobody plays card-processor for POST \/charges\. Write the answer into tests\/stand-ins\/card-processor\.json$/)
@@ -80,7 +81,7 @@ createServer(async (q, a) => {
   if (q.url === '/health') return a.end()
   if (q.method === 'POST') await db\`insert into refunds values ('asked by Yuki')\`
   a.end(JSON.stringify((await db\`select what from refunds\`).map(r => r.what)))
-}).listen(process.env.PORT)`)
+}).listen(process.env.PORT, process.env.LISTEN_ON)`)
   symlinkSync(join(import.meta.dirname, '../../node_modules'), join(folder, 'build/app/node_modules'))
   write('tables/test-data.sql', "insert into refunds values ('from the test data')")
   const first = await until('app run', /Stop it with/)
@@ -103,14 +104,14 @@ test('A page asks the api of its own app, and comes with a pass of that app', as
   write('Dockerfile', dockerfile)
   write('build/app/package.json', '{"type":"module"}')
   write('build/app/main.js', `import { createServer } from 'node:http'
-const { API_URL, CALLER_KEYS, PORT } = process.env
+const { API_URL, CALLER_KEYS, LISTEN_ON, PORT } = process.env
 createServer(async (q, a) => {
   if (q.url === '/health') return a.end()
   if (API_URL) return a.end(await (await fetch(API_URL + '/x', { method: 'POST', body: 'soup' })).text())
   let body = ''
   for await (const part of q) body += part
   a.end(JSON.stringify({ path: q.url, body, pass: q.headers.authorization, keys: !!CALLER_KEYS }))
-}).listen(PORT)`)
+}).listen(PORT, LISTEN_ON)`)
   const run = await until('app run', /Stop it with/)
   const got = await asked(/running web (\S+)/.exec(run.said())![1]), pass = JSON.parse(Buffer.from(got.pass.split('.')[1], 'base64url').toString())
   assert.deepEqual([got.path, got.body, got.keys], ['/x', 'soup', true])
@@ -123,7 +124,7 @@ test('A page for one team knows who sits there', async t => {
   write('app.yaml', `${head('desk', 'settlement')}  web:\n    type: web\n    openTo: [team/settlement]\n  shop:\n    type: web\n    openTo: [public]\n`)
   write('Dockerfile', dockerfile)
   write('build/app/package.json', '{"type":"module"}')
-  write('build/app/main.js', "import { createServer } from 'node:http'\ncreateServer((q, a) => a.end(q.url === '/health' ? '' : JSON.stringify({ person: q.headers['x-pavedroads-person'] ?? null }))).listen(process.env.PORT)")
+  write('build/app/main.js', "import { createServer } from 'node:http'\ncreateServer((q, a) => a.end(q.url === '/health' ? '' : JSON.stringify({ person: q.headers['x-pavedroads-person'] ?? null }))).listen(process.env.PORT, process.env.LISTEN_ON)")
   const who = async (more = {}) => {
     const run = await until('app run', /Stop it with/), at = (name: string) => new RegExp(`running ${name} (\\S+)`).exec(run.said())![1]
     const said = [(await asked(at('web'), more)).person, (await asked(at('shop'))).person, /you are (\S+) there/.exec(run.said())?.[1]]
@@ -198,7 +199,7 @@ test('An app that keeps files finds a place for them', { skip: !docker && 'needs
   write('build/app/package.json', '{"type":"module"}')
   write('build/app/main.js', `import { createServer } from 'node:http'
 const url = new URL(process.env.PAPERS_URL)
-createServer(async (q, a) => { if (q.url === '/health') return a.end(); const got = await fetch(url.origin + url.pathname); a.end(JSON.stringify({ path: url.pathname, status: got.status })) }).listen(process.env.PORT)`)
+createServer(async (q, a) => { if (q.url === '/health') return a.end(); const got = await fetch(url.origin + url.pathname); a.end(JSON.stringify({ path: url.pathname, status: got.status })) }).listen(process.env.PORT, process.env.LISTEN_ON)`)
   const run = await until('app run', /Stop it with/)
   // 403 and not 404: the place is there, and nobody reads it without the login.
   let got = { path: '', status: 0 }
@@ -218,7 +219,7 @@ test('Small things of the run', () => {
 
 const isThere = (container: string) => spawnSync('docker', ['inspect', '--format', '{{.Id}}', container], { encoding: 'utf8' }).stdout.trim()
 const gone = async (pid: number) => { for (let tries = 0; tries < 40; tries++) { try { process.kill(pid, 0) } catch { return true } await new Promise(done => setTimeout(done, 100)) } return false }
-const simple = "import { createServer } from 'node:http'\ncreateServer((q, a) => a.end(String(process.pid))).listen(process.env.PORT)"
+const simple = "import { createServer } from 'node:http'\ncreateServer((q, a) => a.end(String(process.pid))).listen(process.env.PORT, process.env.LISTEN_ON)"
 
 test('With --fresh a second run touches nothing of the first one', { skip: !docker && 'needs Docker', timeout: 60_000 }, async t => {
   const { pave, until, write } = await platform(t), name = `pave-try-s${process.pid}`

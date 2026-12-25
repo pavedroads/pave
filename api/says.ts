@@ -20,7 +20,8 @@ const CALLS: Record<string, (data: Data) => string> = {
   moving: ({ version }) => `${version} takes the place of the old version`,
   latest: ({ version }) => `${version} has every call for good`,
   silent: () => 'nobody calls it now, so nothing can be compared yet',
-  back: () => 'every call goes back to the version before', returning: () => 'every call goes back to the version before', returned: () => 'every call is back at the version before', retired: () => 'nothing of it runs any more',
+  // Where the calls go, and why, stands in the line that ends the release.
+  back: ({ version }) => `no call goes to ${version} any more`, returning: () => 'every call goes back to the version before', returned: () => 'every call is back at the version before', retired: () => 'nothing of it runs any more',
 }
 
 export const SAYS: Record<string, Say> = {
@@ -40,10 +41,10 @@ export const SAYS: Record<string, Say> = {
   ready: () => 'Porthos found nothing that holds it up',
   holds: () => 'Porthos found something that holds it up',
   // a person
-  agreed: ({ note }, who) => `${called(who)} said yes${note ? ` (${note})` : ''}`,
-  'said-no': ({ reason }, who) => `${called(who)} said no${reason ? `: ${reason}` : ''}`,
-  'took-back': (_, who) => `${called(who)} took it back`,
-  'not-me': (_, who) => `${called(who)} says it was not them`,
+  agreed: ({ note }, who) => `${who} said yes${note ? ` (${note})` : ''}`,
+  'said-no': ({ reason }, who) => `${who} said no${reason ? `: ${reason}` : ''}`,
+  'took-back': (_, who) => `${who} took it back`,
+  'not-me': (_, who) => `${who} says it was not them`,
   // a release, and the way back
   'agreed-and-merged': ({ version }) => `Git names ${version} for production`,
   published: ({ version }) => `${version} has its tag and its page`,
@@ -70,9 +71,9 @@ export const SAYS: Record<string, Say> = {
   'card-written': ({ repository, issue }) => `a card about it stands in ${repository}, number ${issue}`,
 }
 
-/** The sentence for one entry. Nothing when the ask itself says it, or when somebody wrote a sentence already. */
-export function saysOf(what: string, data: Data, who: string): string | undefined {
+/** The sentence for one entry. Nothing when the ask itself says it, or when somebody wrote a sentence already. `named`: what people call whoever did it. */
+export function saysOf(what: string, data: Data, who: string, named: (who: string) => string = called): string | undefined {
   if (data.says) return data.says
-  const say = SAYS[what]?.(data, who) ?? data.text
+  const say = SAYS[what]?.(data, named(who)) ?? data.text
   return typeof say === 'string' && !/\bundefined\b/.test(say) ? say : undefined
 }

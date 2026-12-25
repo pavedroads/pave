@@ -9,7 +9,7 @@ import { runsHere } from './maps.ts'
 import type { Take } from './news.ts'
 import { cellPath, type Pave } from './pave.ts'
 import { BUILD_RECORD, PARTS_LIST, READY, besideImage, workflow } from './proofs.ts'
-import { called } from './rights.ts'
+import { full } from './rights.ts'
 import { notSigned, saidOf } from './porthos.ts'
 import { told } from './stands.ts'
 import { End, type Handler, type Job, type Turn } from './steps.ts'
@@ -118,7 +118,7 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
     if (file.name !== app || file.owner !== team) throw new End('refused', `app.yaml says ${file.name} of ${file.owner}, and org says ${app} of ${team}. Both have to say the same`)
     const turn = await bring(pave.github, job, {
       repository: 'deployments', title: `Release ${app} ${draft.version} to ${environment}`, waits: 'the check of pave-approval',
-      text: [`${job.row.person === 'pave' ? 'Pave' : called(job.row.person)} merged this change, and the build is signed.`, `Image ${image}, from commit ${commit.slice(0, 7)}.`],
+      text: [`${full(org, job.row.person)} merged this change, and the build is signed.`, `Image ${image}, from commit ${commit.slice(0, 7)}.`],
       files: async main => {
         const text = await main(cellPath(app, environment)), before = text === undefined ? undefined : parse(text)
         return { [cellPath(app, environment)]: before?.image === image ? text! : cellText(cellOf({ app: file, environment, version: draft.version, image, record: job.record, versions: types, before })) }

@@ -29,8 +29,8 @@ export const pounds = (n: number) => `£${Number.isInteger(n) ? n.toLocaleString
 
 /** checkout is Checkout. */
 export const title = (name: string) => name.charAt(0).toUpperCase() + name.slice(1)
-/** leila-haddad is Leila Haddad. */
-export const person = (account: string) => account.split('-').map(title).join(' ')
+/** Whoever stands in a run record: leila-haddad is Leila Haddad. One with a number is a real account, and that is shown as it is. */
+export const person = ({ person: name, number }: { person: string, number?: string }) => number ? name : name.split('-').map(title).join(' ')
 
 /** "a", "a and b", "a, b and c" */
 export const list = (names: readonly string[], word = 'and') => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${word} ${names[names.length - 1]}`
