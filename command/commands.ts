@@ -53,10 +53,10 @@ export const commands: Command[] = [
   {
     words: 'app create', says: 'a new app, running in development in about ten minutes', changes: 'pave', who: 'engineers and approvers',
     args: [{ name: 'name', what: 'lower case, digits and hyphens, at most 20. It is for good', optional: true }],
-    flags: [type, { name: 'language', value: 'LANGUAGE', words: ['node', 'java'], what: 'node or java. Without it: Node for a web page, Java for the rest' }, team('who owns it. Needed only when you are in several teams'),
+    flags: [type, { name: 'language', value: 'LANGUAGE', words: ['node', 'java'], what: 'the language of the starter code. Without it: node' }, team('who owns it. Needed only when you are in several teams'),
       { name: 'purpose', value: 'TEXT', what: 'what it is for, in one sentence' }, { name: 'tier', value: 'TIER', words: ['critical', 'standard', 'low'], what: 'how long it may be down: 4 hours, 1 working day or 3 days' },
       { name: 'data', value: 'DATA', words: ['confidential', 'internal', 'public'], what: 'who may look inside: its team, all of us, or anybody' }],
-    more: 'It asks what you leave out, shows the plan and waits for your yes. In a folder that holds code already, it opens a pull request with two files and changes nothing else.',
+    more: 'It asks what you leave out, shows the plan and waits for your yes.',
     example: 'pave app create refunds --type api\npave app create refunds --type api --plan', run: async () => (await apps()).create,
   },
   {

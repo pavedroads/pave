@@ -1,8 +1,13 @@
 // Plays the platform for the tests, and for whoever wants to try the command: the sign-in, Pave and one app, behind one door.
-//   node command/test/stand-in.ts 7090        then: PAVE_ADDRESS=pavedroads.localhost:7090 pave login
+//   node command/test/stand-in.ts 7090 /tmp/repositories        it says what to type in the other terminal
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { starter } from './starter.ts'
 
 export type Asked = { method: string, path: string, body: any, person?: string, headers: IncomingMessage['headers'] }
 type Reply = { status: number, body: any }
@@ -36,15 +41,21 @@ export class StandIn {
   life = 600
   signedIn = true
   strong = true
+  gitHub = true
   person = 'leila-haddad'
+  /** A folder that plays GitHub: each new app gets its repository there, with the files that `starter` makes from the answers. */
+  repositories = ''
+  starter: (answers: any) => Iterable<[string, string]> = () => []
+  private apps = { ...apps }
   private proof = ''
   private stories = new Map<string, Story>()
   private keys = new Map<string, Reply>()
 
-  constructor() { this.server = createServer((request, response) => { void this.answer(request).then(({ status, body, headers }) => response.writeHead(status, { 'content-type': 'application/json', connection: 'close', ...headers }).end(typeof body === 'string' ? body : JSON.stringify(body))) }) }
+  constructor() { this.server = createServer((request, response) => { void this.answer(request).then(({ status, body, headers }) => response.writeHead(status, { 'content-type': 'application/json', connection: 'close', ...headers }).end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body))) }) }
   listen(port = 0): Promise<this> { return new Promise(done => this.server.listen(port, '127.0.0.1', () => { this.port = (this.server.address() as AddressInfo).port; done(this) })) }
   stop(): void { this.server.close(); this.server.closeAllConnections() }
   get address() { return `pavedroads.localhost:${this.port}` }
+  get gitHubAt() { return `http://127.0.0.1:${this.port}/pavedroads` }
   get issuer() { return `http://login.${this.address}/realms/pavedroads` }
 
   private async answer(request: IncomingMessage): Promise<{ status: number, body: any, headers?: Record<string, string> }> {
@@ -53,6 +64,7 @@ export class StandIn {
     const url = new URL(request.url!, 'http://x'), place = request.headers.host!.split('.pavedroads.')[0]
     if (place === 'login') return this.signIn(url, new URLSearchParams(text))
     if (place === 'api') return this.pave(request, url, text)
+    if (url.pathname.startsWith('/pavedroads/')) return this.gitHub ? this.gitHubSays(url.pathname.slice(12)) : { status: 503, body: '' }
     return { status: 200, body: { from: place, person: request.headers['x-pavedroads-person'] ?? null, pass: 'authorization' in request.headers } }
   }
 
@@ -83,7 +95,7 @@ export class StandIn {
   private pave(request: IncomingMessage, url: URL, text: string): Reply {
     const method = request.method!, body = text ? JSON.parse(text) : undefined, path = url.pathname
     if (path === '/health') return { status: 200, body: {} }
-    if (path === '/v1/heartbeat') return { status: 200, body: { api: ago(0), steps: ago(5000), github: ago(20_000), releases: ago(4000), clock: ago(30_000), database: ago(1000) } }
+    if (path === '/v1/heartbeat') return this.says['GET /v1/heartbeat']?.(undefined, '') ?? { status: 200, body: { api: ago(0), steps: ago(5000), github: ago(20_000), releases: ago(4000), clock: ago(30_000), database: ago(1000) } }
     const pass = /^Bearer .+\.(.+)\./.exec(request.headers.authorization ?? '')?.[1]
     if (!pass) return { status: 401, body: { message: 'Your sign-in has ended.', page: `${site}/no/sign-in-again/` } }
     const person = JSON.parse(Buffer.from(pass, 'base64url').toString()).preferred_username as string
@@ -107,15 +119,25 @@ export class StandIn {
     if (what === 'records' && name) return this.next(name)
     if (what === 'records') return this.why(ask.get('about') ?? '', ask.get('environment') ?? 'production')
     if (what === 'teams') return name === 'checkout' ? good({ name, purpose: 'Takes payments and gives money back', buddy: 'settlement', people: [{ name: 'Sofia Marques', role: 'approver', lead: true }, { name: 'Leila Haddad', role: 'engineer' }, { name: 'Owen Price', role: 'engineer', onCall: true }, { name: 'Yuki Tanaka', role: 'approver', accepted: false }], budget: { used: 84, limit: 200 }, apps: [{ name: 'payments' }, { name: 'refunds' }], links: { board: 'https://github.com/orgs/pavedroads/projects/3', wiki: 'https://github.com/pavedroads/team-checkout' } }) : missing(`There is no team ${name}.`)
-    if (what === 'apps' && !name) return good({ apps: Object.entries(apps).map(([name, app]) => ({ name, ...app })) })
-    if (what !== 'apps' || !apps[name]) return missing(`There is no app ${name}. pave app list shows them all.`)
+    if (what === 'apps' && !name) return good({ apps: Object.entries(this.apps).map(([name, app]) => ({ name, ...app })) })
+    if (what !== 'apps' || !this.apps[name]) return missing(`There is no app ${name}. pave app list shows them all.`)
     if (more === 'logs') return good({ lines: [{ at: '2026-12-24T09:41:00', component: 'api', environment: 'production', text: 'called payments: blocked' }], hidden: 'names and accounts are hidden' })
+    if (more === 'releases' && !apps[name]) return good(this.firstRelease(name))
     if (more === 'releases') return good({ next: { version: 'v1.2.0', says: 'waits for a yes', record: 'R-1077' }, versions: [{ version: 'v1.1.0', word: 'Latest', what: 'Tell the ledger', wrote: 'Owen', asked: 'Leila', agreed: 'Sofia', live: ago(6 * day), share: 100, record: 'R-1063' }, { version: 'v1.0.0', word: 'Before', what: 'First version', wrote: 'Leila', asked: 'Leila', agreed: 'Sofia', live: ago(20 * day), share: 0, record: 'R-1042' }] })
+    if (!apps[name]) return good({ name, ...this.apps[name], runs: { places: [{ environment: 'production', version: this.firstRelease(name).versions.length ? 'v1.0.0' : undefined, healthy: true }, { environment: 'staging', version: 'v1.0.0', healthy: true }, { environment: 'development', version: 'v1.0.0', healthy: true }] }, lastChange: { version: 'v1.0.0', at: ago(minute), asked: 'Leila Haddad' } })
     return good({
       name, ...apps[name], runs: { places: ['development', 'staging', 'production'].map(environment => ({ environment, version: 'v1.2.0', healthy: true, share: 100 })) },
       promise: { goals: [{ what: 'answered', goal: 99.9, allowed: 1000, used: 180 }] }, cost: { total: 38, lines: [{ what: 'database', pounds: 9 }, { what: 'shared', pounds: 6 }] },
       lastChange: { version: 'v1.2.0', at: ago(day), asked: 'Owen Price', record: 'R-1071' },
     })
+  }
+
+  /** The first release of an app that was made here: it waits for somebody, and later every customer has it. */
+  private firstRelease(app: string) {
+    const story = this.stories.get('R-1077'), mine = story?.record.app === app ? story : undefined, next = { version: 'v1.0.0', says: 'runs in staging' }
+    if (!mine) return { next, versions: [] }
+    if (mine.shown <= mine.record.entries.length) return { next, versions: [], open: [{ record: 'R-1077', waitsFor: 'Sofia or Yuki', since: mine.asked.at }] }
+    return { versions: [{ version: 'v1.0.0', word: 'Latest', what: 'First version', wrote: 'Leila', asked: 'Leila', agreed: 'Sofia', live: ago(minute), share: 100, record: 'R-1077' }] }
   }
 
   private why(about: string, environment: string): Reply {
@@ -131,16 +153,45 @@ export class StandIn {
     if (what === 'records') return { status: 200, body: { page: `http://approve.${this.address}/requests/${name}` } }
     if (what === 'agents' && !this.strong) return { status: 401, body: { again: true, message: 'Touch your key once more, then it stops.', page: `${site}/no/sign-in-again/` } }
     if (what === 'apps' && !name) {
-      const owner = apps[body.name]?.team
+      const owner = this.apps[body.name]?.team
       if (owner) return { status: 409, body: { message: `${body.name} belongs to ${owner[0].toUpperCase()}${owner.slice(1)}. A name is never given twice.`, page: `${site}/no/name-is-taken/` } }
       if (plan) return would(`repository pavedroads/${body.name}`, `owner ${body.team} (approvers: Sofia, Yuki)`, 'pipeline build, tests, scans, signature', 'environments development, staging, production', 'cost about £14 a month')
+      this.apps[body.name] = { team: body.team, purpose: body.purpose }
+      if (this.repositories) this.repository(body)
       return this.tell('R-1042', 'create', person, { app: body.name, address: `http://${body.name}.development.${this.address}` }, [[9, 'asked'], [31, 'repository ready'], [298, 'first version built and signed'], [466, 'done']])
     }
-    if (verb === 'rollback') return plan ? would('v1.2.0 back to v1.1.0, for every call') : this.tell('R-1080', 'rollback', person, { app: name, from: 'v1.2.0', to: 'v1.1.0', team: apps[name].team }, [[1, 'asked'], [41, 'done']])
+    if (what === 'releases' && !apps[body.app] && !plan) {
+      return this.tell('R-1077', 'release', person, { app: body.app, version: 'v1.0.0', waitsFor: 'Sofia or Yuki', changes: ['first version for customers', 'read by Sofia'], asked: ['Sofia', 'Yuki'] }, [[1, 'asked'], [140, 'Sofia said yes'], [201, 'starts beside the old version, closed for ten minutes'], [812, 'done']])
+    }
+    if (verb === 'rollback') return plan ? would('v1.2.0 back to v1.1.0, for every call') : this.tell('R-1080', 'rollback', person, { app: name, from: 'v1.2.0', to: 'v1.1.0', team: this.apps[name]?.team }, [[1, 'asked'], [41, 'done']])
     if (what === 'releases') return plan ? would('copies 2 to 3', 'REFUND_WINDOW_DAYS 90 to 120') : this.tell('R-1077', 'release', person, { app: body.app, version: 'v1.2.0', waitsFor: 'Sofia or Yuki', usually: 'half an hour', changes: ['copies 2 to 3', 'REFUND_WINDOW_DAYS 90 to 120', 'read by Sofia', 'error budget 82% left'], asked: ['Sofia', 'Yuki'] }, [[1, 'asked'], [600, 'Sofia said yes'], [900, 'done']])
     if (verb === 'retire' && name === 'fees') return { status: 422, body: { message: 'Not yet: payouts still calls it.', hint: 'Remove that line, then ask again.', page: `${site}/no/still-called/` } }
     if (plan) return would(`${verb ?? what} ${name ?? body.app ?? ''}`.trim())
     return this.tell(what === 'partners' ? 'P-17' : what === 'exceptions' ? 'E-9' : 'R-1090', verb ?? what, person, { app: name ?? body.app, owner: 'Security', until: ago(-60 * minute) }, [[1, 'asked'], [2, 'done']])
+  }
+
+  /** What the command asks GitHub: the versions of itself, and the files of others on main. They are those of the example company in specs. */
+  private gitHubSays(path: string): { status: number, body: any } {
+    const company = join(import.meta.dirname, '../../node_modules/@pavedroads/specs/company'), [repository, what, , file] = path.split('/')
+    const mine = join(this.repositories, `${repository}.git`)
+    if (what === 'info') return { status: 200, body: ['v1.0.0', 'v1.1.0', 'v1.2.0'].map(tag => `003d${'a'.repeat(40)} refs/tags/${tag}\n`).join('') }
+    if (what === 'main') return existsSync(mine) ? { status: 200, body: execFileSync('git', ['--git-dir', mine, 'show', 'main:app.yaml']) } : existsSync(join(company, repository, 'app.yaml')) ? { status: 200, body: readFileSync(join(company, repository, 'app.yaml')) } : { status: 404, body: '' }
+    if (what !== 'tar.gz' || !existsSync(join(company, repository))) return { status: 404, body: `${file} is not here` }
+    const work = mkdtempSync(join(tmpdir(), 'pave-company-'))
+    cpSync(join(company, repository), join(work, repository), { recursive: true })
+    if (repository === 'org') appendFileSync(join(work, 'org/repositories.yaml'), Object.entries(this.apps).filter(([name]) => !apps[name]).map(([name, app]) => `${name}: ${app.team}\n`).join(''))
+    const packed = execFileSync('tar', ['-cz', '-C', work, repository])
+    rmSync(work, { recursive: true, force: true })
+    return { status: 200, body: packed }
+  }
+
+  private repository(body: any): void {
+    const bare = join(this.repositories, `${body.name}.git`), work = mkdtempSync(join(tmpdir(), 'pave-new-'))
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=pave', '-c', 'user.email=pave@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: work, stdio: 'ignore' })
+    for (const [path, text] of this.starter({ ...body, owner: body.team, language: body.language ?? 'node' })) { mkdirSync(dirname(join(work, path)), { recursive: true }); writeFileSync(join(work, path), text) }
+    git('init', '--quiet', '--initial-branch=main'); git('add', '--all'); git('commit', '--quiet', '--allow-empty', '-m', `Begin ${body.name}`)
+    git('clone', '--quiet', '--bare', '.', bare)
+    rmSync(work, { recursive: true, force: true })
   }
 
   /** A story that somebody follows: each look shows one step more, so no test waits for minutes. */
@@ -161,6 +212,12 @@ export class StandIn {
 const would = (...steps: string[]): Reply => ({ status: 200, body: { would: steps } })
 
 if (import.meta.main) {
-  const it = await new StandIn().listen(Number(process.argv[2] ?? 7090))
-  console.log(`The stand-in listens. In another terminal:\n  export PAVE_ADDRESS=${it.address}`)
+  const [port = '7090', folder] = process.argv.slice(2), it = new StandIn(), more: string[] = []
+  if (folder) {
+    mkdirSync(it.repositories = folder, { recursive: true })
+    more.push(`  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://${folder}/.insteadOf" GIT_CONFIG_VALUE_0="http://127.0.0.1:${port}/pavedroads/"`)
+    it.starter = await starter() ?? it.starter
+  }
+  await it.listen(Number(port))
+  console.log(['The stand-in listens. In another terminal:', `  export PAVE_ADDRESS=${it.address} PAVE_GITHUB=${it.gitHubAt}`, ...more].join('\n'))
 }

@@ -2,17 +2,19 @@
 import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { TestContext } from 'node:test'
 import { StandIn } from './stand-in.ts'
 
 export type Ran = { exit: number, out: string, err: string }
-const main = join(import.meta.dirname, '..', 'main.ts')
+// PAVE_FILE=dist/pave-linux-x64 runs the same tests with the one file that people install.
+const [program, first] = process.env.PAVE_FILE ? [resolve(process.env.PAVE_FILE), []] : [process.execPath, [join(import.meta.dirname, '..', 'main.ts')]]
 
 /** A folder, a platform and a command of one test. */
 export async function platform(t: TestContext) {
   const it = await new StandIn().listen(), folder = mkdtempSync(join(tmpdir(), 'pave-test-'))
   t.after(() => { it.stop(); rmSync(folder, { recursive: true, force: true }) })
+  it.repositories = join(folder, '.github')
   // A browser that signs in by itself: it opens the address and follows it back.
   const bin = join(folder, '.bin')
   mkdirSync(bin)
@@ -21,12 +23,12 @@ export async function platform(t: TestContext) {
   const env: Record<string, string> = {
     PATH: `${bin}:${process.env.PATH}`, HOME: folder, PAVE_HOME: join(folder, '.pave'), PAVE_ADDRESS: it.address, PAVE_LOOK_EVERY: '0', DISPLAY: ':99', NO_COLOR: '1', LANG: 'C.UTF-8',
     GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0', PAVE_LETTERS: join(folder, '.letters'),
-    GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.file://${folder}/.github/.insteadOf`, GIT_CONFIG_VALUE_0: 'https://github.com/pavedroads/',
+    GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.file://${folder}/.github/.insteadOf`, GIT_CONFIG_VALUE_0: `${it.gitHubAt}/`, PAVE_GITHUB: it.gitHubAt,
   }
   type More = { more?: Record<string, string | undefined>, input?: string, cwd?: string }
   const begin = (typed: string, { more = {}, cwd = folder }: More = {}) => {
     const words = [...typed.matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2])
-    return spawn(process.execPath, [main, ...words], { cwd, env: { ...env, ...more } as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'pipe'] })
+    return spawn(program, [...first, ...words], { cwd, env: { ...env, ...more } as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'pipe'] })
   }
   const pave = (typed: string, more: More = {}): Promise<Ran> => new Promise(done => {
     const child = begin(typed, more)

@@ -13,7 +13,7 @@
     "check": "npm run types && npm test"
   },
   "dependencies": {
-    "@pavedroads/specs": "github:pavedroads/specs#c6f409046953dfb47441ca5e530e70107f84c044",
+    "@pavedroads/specs": "github:pavedroads/specs#6002f9cd86cda0d774ee09d84dd9e7fa80fd51fa",
     "jose": "6.3.1",
     "postgres": "3.4.11",
     "yaml": "2.9.1"

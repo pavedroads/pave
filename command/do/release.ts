@@ -3,6 +3,7 @@ import { appName } from '../app-file.ts'
 import type { Input, Output } from '../commands.ts'
 import { follow } from '../follow.ts'
 import { get, type Accepted } from '../pave.ts'
+import { need } from '../questions.ts'
 import { bold, columns, day, dim, list as listed, title } from '../say.ts'
 import { asked, waitingLines } from './app.ts'
 
@@ -48,8 +49,8 @@ export async function rollback(input: Input): Promise<Output> {
   // "pave release rollback v1.1.0" in the folder of the app
   const [typed, version] = /^v\d/.test(input.args.app ?? '') ? [undefined, input.args.app] : [input.args.app, input.args.version]
   const app = appName(typed, 'pave release rollback refunds')
-  const start = Date.now()
-  return asked(input, `/v1/apps/${app}/rollback`, { ...(version ? { version } : {}), ...(input.flags.reason ? { reason: input.flags.reason } : {}) }, {
+  const reason = await need(input, 'reason', 'Why? Such as INC-209:'), start = Date.now()
+  return asked(input, `/v1/apps/${app}/rollback`, { ...(version ? { version } : {}), reason }, {
     again: `pave release status ${app}`,
     wait: input.asks,
     now: said => said.from && said.to ? [`${said.from} back to ${said.to}`] : [],
