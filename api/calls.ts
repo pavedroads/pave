@@ -1,11 +1,13 @@
 // Every call that asks for something. Each one checks first, writes the ask down with its number, and only then something happens.
 import { createHash } from 'node:crypto'
+import { parse } from 'yaml'
 import { access, answerLook, look, looks, word } from './access.ts'
 import { alarm } from './clock.ts'
 import { costLine, mayCreate, newApp, startsWith } from './create.ts'
-import { numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
+import { dayIn, numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
 import { agreed, mustAnswer, somebodyElse, toGoLive, whoIsAsked, whoSaysYes } from './halt.ts'
 import { mayStart, missed, target, whereBack } from './orders.ts'
+import { BEFORE } from './ends.ts'
 import { budgetLeft } from './goals.ts'
 import { hurry } from './hurry.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
@@ -193,8 +195,11 @@ async function move(call: Call): Promise<Answer> {
 async function partner(call: Call): Promise<Answer> {
   const { pave, org } = call, ask = readPartner(call.body), team = teamOf(org, ask.app)
   mine(call, team, ask.app)
-  const there = (await pave.guardrails()).files.has(`partners/${ask.partner}.yaml`)
+  const text = (await pave.guardrails()).files.get(`partners/${ask.partner}.yaml`), there = text === undefined ? undefined : parse(text), open = there?.openTo?.[ask.app]
   if (!there && (!ask.purpose || !ask.addresses)) throw wrong(`${ask.partner} is new. Say what it does for us, and its address in each environment`, '/paths/connect-a-partner/')
+  // The same way once more would cost Security a look and change nothing. Other data, an address, a way back or another last day is something new, and near its end the same ask lets it last longer.
+  const same = open && open.ends > dayIn(BEFORE.partner) && sorted([...open.sends].sort()) === sorted([...ask.sends].sort()) && (call.body.ends === undefined || open.ends === ask.ends) && !ask.addresses && (!ask.answers || there.calls?.includes(ask.app))
+  if (same) throw new No(409, `${ask.app} may call ${ask.partner} already, with ${list(ask.sends)}, until ${open.ends}: ${open.record}. Ask once more for other data, or in the last ${BEFORE.partner} days to let it last longer`, '/no/already-under-way/')
   const waits = 'a yes from Security'
   return begin(call, { prefix: 'P', ask: 'partner', app: ask.app, team, reason: why(call.body), what: ask, steps: steps('partner')({ ...ask, waits }), usually: '1 working day', yes: true, would: [`${ask.app} may call ${ask.partner} until ${ask.ends}`, `${list(ask.sends)} ${ask.sends.length > 1 ? 'leave' : 'leaves'} us`, ...(ask.answers ? [`${ask.partner} may call ${ask.app} back, each time with a signed call`] : []), `needs ${waits}`] })
 }

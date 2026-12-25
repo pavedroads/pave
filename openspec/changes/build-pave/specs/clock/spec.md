@@ -52,3 +52,16 @@ Pave SHALL look every day at each end that is written down, and act in time: 90 
 #### Scenario: The end of java-25
 - **WHEN** the end of java-25 is 90 days away
 - **THEN** refunds has a pull request to the next base, and Checkout hears that nothing new ships on java-25 after it ends
+
+### Requirement: A day in the calendar is told before it comes
+Pave SHALL read `org/calendar.yaml` of `team-platform` every day, and open one card for each line and day: for the team in `who`, 30 days before, with a link to the page that says what to do. What comes back sooner than every two months is told 7 days before, because with 30 it would always be near. A day that passed and that nobody moved SHALL be told once more, as late. A line that nobody can read is named in the log and holds up no other.
+
+#### Scenario: The domain ends
+- **GIVEN** Platform's calendar says that `pavedroads.dev` ends on 24 December 2028
+- **WHEN** it is 24 November 2028
+- **THEN** one card for Platform names the day, where it comes from and the page with the steps
+- **AND** on 25 December, when nobody moved the day, one more says that it is late
+
+#### Scenario: Something comes back every two weeks
+- **WHEN** Security looks at a line of the calendar every two weeks
+- **THEN** its card comes 7 days before each day, and not all the time
