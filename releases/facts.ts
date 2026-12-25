@@ -77,6 +77,7 @@ const givenUp = (which: string) => (when: string) => `(${['total', 'completed', 
  * The called end counts every call that got an answer once, whoever sent it. A call between apps that never got one, because the program hangs, stands only at the caller's end, with 5xx.
  * So the caller's end is asked for failures alone, and only what it has beyond the called end is added. A call through the gateway has no caller's end.
  * A caller of ours hangs up after two seconds, and no end counts a call without any answer. So the proxy between them is asked as well.
+ * The gateway gives up after 15 seconds and counts that itself. Without it, a page that never answers its visitors would look like one that nobody opens.
  */
 export async function callsOf(state: State, wish: Wish, now: Date, ask: Figures): Promise<Calls> {
   const names = changing(state)
@@ -95,7 +96,7 @@ export async function callsOf(state: State, wish: Wish, now: Date, ask: Figures)
       calls('reporter="server",status=~"5.."'),
       calls('reporter="server",status=~"5..",source_namespace!="openriti-data-plane"'),
       calls('reporter="client",status=~"5.."'),
-      ask(`sum by (line) (${grown(givenUp(`envoy_cluster_name=~"${cell}/(${lines})_[0-9]+"`), seconds, 'envoy_cluster_name', '.+/(.+)_[0-9]+')})`),
+      ask(`sum by (line) (${grown(givenUp(`envoy_cluster_name=~"${cell}/(${lines})_[0-9]+"`), seconds, 'envoy_cluster_name', '.+/(.+)_[0-9]+')} or ${grown(when => `envoy_cluster_upstream_rq_timeout{envoy_cluster_name=~"kube_${cell}_(${lines})_[0-9]+"}${when}`, seconds, 'envoy_cluster_name', 'kube_[^_]+_(.+)_[0-9]+')})`),
       ask(`histogram_quantile(0.95, sum by (line, le) (${grown(when => `hubble_http_request_duration_seconds_bucket{${which},reporter="server"}${when}`, seconds)}))`)
     ])
     const value = (answer: Awaited<ReturnType<Figures>>, line: string) => {

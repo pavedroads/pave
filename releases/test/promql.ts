@@ -86,7 +86,9 @@ export function answer(query: string, series: Series[], now: number): One[] {
  * Counters as the two real clusters had them on 25 December 2026. Both ends count a call between apps. When both programs run on one node, the called end does not know who called.
  * A call through the gateway has a called end only, and there the caller is known. A program that hangs never answers, so its own end counts nothing and the caller's end counts 504.
  * A caller that gives up before that gets no answer at all, so neither end counts it. Only Cilium's proxy knows that it sent the call on.
+ * When a program hangs behind the gateway, only the gateway counts it, after 15 seconds.
  */
+const lineOf = (pod: string) => pod.replace(/-[a-z0-9]+-[a-z0-9]{5}$/, '')
 export class Counters {
   series = new Map<string, Series & { value: number }>()
   cell: string
@@ -100,13 +102,13 @@ export class Counters {
     const known: Labels = from === 'gateway' ? { source_namespace: 'openriti-data-plane' } : from === 'app' ? { source_namespace: 'the-cell-of-the-caller' } : {}
     const end = (labels: Labels) => this.#add('hubble_http_requests_total', { destination_namespace: this.cell, destination_pod: pod, ...labels }, count)
     if (!hangs) end({ reporter: 'server', status, ...known })
-    if (from.startsWith('gateway')) return
+    if (from.startsWith('gateway')) { if (hangs) this.#add('envoy_cluster_upstream_rq_timeout', { envoy_cluster_name: `kube_${this.cell}_${lineOf(pod)}_8080` }, count); return }
     end({ reporter: 'client', status: hangs ? '504' : status, source_namespace: 'the-cell-of-the-caller' })
     this.sentOn(pod, count, { ended: count })
   }
   /** What the proxy counts for the calls between apps. Its own 504 is an answer too. Those that did not end and are not open any more were given up by the caller. */
   sentOn(pod: string, count: number, { ended = 0, open = 0 } = {}) {
-    const name = `${this.cell}/${pod.replace(/-[a-z0-9]+-[a-z0-9]{5}$/, '')}_8080`
+    const name = `${this.cell}/${lineOf(pod)}_8080`
     for (const [what, much] of Object.entries({ total: count, completed: ended, active: open })) this.#add(`envoy_cluster_upstream_rq_${what}`, { envoy_cluster_name: name }, much)
   }
   /** Prometheus reads the counters, of all nodes or of some. */
