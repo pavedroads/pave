@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { platform } from './help.ts'
+
+test('Leila asks', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  const ran = await pave('release promote refunds')
+  assert.equal(ran.exit, 10)
+  assert.match(ran.out, /^copies 2 to 3, REFUND_WINDOW_DAYS 90 to 120, read by Sofia, error budget 82% left\nSofia and Yuki are asked\.\nAccepted\. Run record R-1077\n/)
+  assert.deepEqual(it.asked.at(-1)!.body, { app: 'refunds' })
+})
+
+test('A rule says no', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  it.says['POST /v1/releases'] = () => ({ status: 422, body: { message: 'Rule SEC-04: a serious flaw has had a fix for 16 days.', limit: 'The limit is 14', fix: 'merge pull request 41, it is ready', ask: 'pave exception request SEC-04', owner: 'Security', rule: 'SEC-04', page: 'https://pavedroads.dev/rules/sec-04/' } })
+  const ran = await pave('release promote refunds')
+  assert.equal(ran.exit, 6)
+  assert.equal(ran.err, `Rule SEC-04: a serious flaw has had a fix for 16 days.
+The limit is 14.
+Fix: merge pull request 41, it is ready
+Ask: pave exception request SEC-04
+Owner: Security
+More: https://pavedroads.dev/rules/sec-04/`)
+})
+
+test('03:12', async t => {
+  const { it, pave } = await platform(t)
+  it.person = 'owen-price'
+  await pave('login')
+  const ran = await pave('release rollback refunds v1.1.0 --reason INC-209 --wait')
+  assert.equal(ran.exit, 0, ran.err)
+  assert.match(ran.out, /^v1\.2\.0 back to v1\.1\.0\n/)
+  assert.match(ran.out, /Done in \d+ s\.\nNo approval needed: v1\.1\.0 ran healthy here before\.\nCheckout was told\.$/)
+  assert.deepEqual(it.asked.find(a => a.method === 'POST')!.body, { version: 'v1.1.0', reason: 'INC-209' })
+})
+
+test('The auditor asks about a database', async t => {
+  const { pave } = await platform(t)
+  await pave('login')
+  const ran = await pave('why refunds/db --env production')
+  assert.equal(ran.out, `Database, medium, in production
+since 5 March 2027
+
+Why     Remembers every refund
+Asked   Leila Haddad, 4 March 2027, with pave
+Agreed  Sofia Marques, pull request 3
+Live    v1.0.0, asked by Leila
+        approved by Sofia Marques
+Rules   8 passed, 0 exceptions
+Cost    £9 a month, paid by Checkout
+Backup  every 5 min, last restore test 1 September
+
+Still used: 41 calls a minute
+Run records R-1042, R-1058`)
+})
+
+test('No command can say yes', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  const ran = await pave('approve R-1077')
+  assert.equal(ran.exit, 0)
+  assert.equal(ran.out, `Read what changes, then touch your key:\nhttp://approve.${it.address}/requests/R-1077`)
+  assert.equal((await pave('approve refunds')).err.split('\n')[0], 'refunds is not the number of an ask.')
+})
+
+test('A release Leila did not ask for', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  const ran = await pave('refuse R-1077 --not-me')
+  assert.equal(ran.exit, 0)
+  assert.equal(it.asked.at(-1)!.path, '/v1/records/R-1077/not-me')
+  assert.match(ran.out, /R-1077 stops\. Security is told/)
+})
+
+test('An ask for an exception and for a partner carry all that Security needs', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  assert.equal((await pave('exception request SEC-04 --app payouts --reason "The new library breaks our file" --protects "Nobody can call the job" --until 2027-01-20')).exit, 10)
+  assert.deepEqual(it.asked.at(-1)!.body, { rule: 'SEC-04', app: 'payouts', reason: 'The new library breaks our file', protects: 'Nobody can call the job', ends: '2027-01-20' })
+  const ran = await pave('partner request identity-check --app merchant-app --reason "Check a business is real" --sends "name, address, company number"')
+  assert.match(ran.out, /^Sent to Security as P-17\./)
+  assert.deepEqual(it.asked.at(-1)!.body, { partner: 'identity-check', app: 'merchant-app', reason: 'Check a business is real', sends: ['name', 'address', 'company-number'] })
+  assert.match((await pave('exception request SEC-04 --app payouts --reason x --protects y --until tomorrow')).err, /tomorrow is not a day/)
+})

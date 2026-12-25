@@ -1,0 +1,192 @@
+// The commands about an app that ask Pave.
+import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { addressOf, appAddress, github } from '../address.ts'
+import { appName } from '../app-file.ts'
+import type { Input, Output } from '../commands.ts'
+import { End, yours } from '../ends.ts'
+import { acceptedLines, follow, type RunRecord } from '../follow.ts'
+import { change, get, type Accepted } from '../pave.ts'
+import { line, need, yes } from '../questions.ts'
+import { bold, clock, columns, day, dim, green, pounds, red, title, took, yellow } from '../say.ts'
+import { remember } from '../seen.ts'
+import { noBrowser, open as openPage, rolesOf, signedIn } from '../sign-in.ts'
+import { whichType } from './add.ts'
+
+type Plan = { would: string[] }
+
+/** What would happen, for --plan. */
+export async function planned(path: string, body: object): Promise<Output> {
+  const { body: plan } = await change<Plan>(path, body, { plan: true })
+  return { body: plan, lines: [...plan.would.map(step => `+ ${step}`), 'Nothing was changed.'] }
+}
+
+/** Asks, and with --wait stays until it is over. */
+export async function asked(input: Input, path: string, body: object, words: { again: string, done: (record: RunRecord) => string[], now?: (said: Accepted) => string[], wait?: boolean }): Promise<Output> {
+  if (input.plan) return planned(path, body)
+  const { ready, body: said } = await change(path, body)
+  if (ready && !said.record) return { body: said, lines: [said.message ?? 'Done.'] }
+  for (const text of words.now?.(said) ?? []) input.say(text)
+  if (!input.wait && !words.wait) return ready ? { body: said, lines: words.now ? [] : ['Done.'] } : { body: said, lines: acceptedLines(said, words.again), exit: 10 }
+  const record = await follow(said, input.say)
+  return { body: record, lines: words.done(record) }
+}
+
+/** The team of the person, when there is only one. */
+export async function myTeam(input: Input): Promise<string> {
+  if (input.flags.team) return input.flags.team
+  const teams = Object.keys(rolesOf(signedIn()?.groups ?? []))
+  if (teams.length === 1) return teams[0]
+  if (!teams.length) throw new End(5, { message: 'You are in no team yet.', hint: 'Begin one: pave team create NAME. Or a team lead adds you: pave team add' })
+  return need(input, 'team', 'Which team owns it?', teams)
+}
+
+export async function create(input: Input): Promise<Output> {
+  const { args, flags, asks, say } = input
+  const name = args.name ?? (asks ? await line('What is its name?') : undefined)
+  if (!name) throw yours('What is its name?', 'For example: pave app create refunds --type api')
+  const body = {
+    name, type: await whichType(input), ...(flags.language ? { language: flags.language } : {}), team: await myTeam(input),
+    purpose: await need(input, 'purpose', 'What is it for?'),
+    tier: await need(input, 'tier', 'How much does it matter?', ['critical', 'standard', 'low']),
+    data: await need(input, 'data', 'What data does it hold?', ['confidential', 'internal', 'public']),
+    ...(flags.reason ? { reason: flags.reason } : {}),
+  }
+  const { body: plan } = await change<Plan>('/v1/apps', body, { plan: true })
+  if (input.plan || asks) {
+    if (!input.plan) say('')
+    say('Plan, from the path "start an app":')
+    for (const step of plan.would) say(`${green('+')} ${step}`)
+    if (input.plan) return { body: plan, lines: ['Nothing was made.'] }
+    if (!await yes('Create it?')) return { body: { made: false }, lines: ['Nothing was made.'] }
+  }
+  const { body: said } = await change('/v1/apps', body)
+  // At a terminal somebody waits for the address. A script says so with --wait.
+  if (!asks && !input.wait) return { body: said, lines: acceptedLines(said, `pave app status ${name} --wait`), exit: 10 }
+  const start = Date.now()
+  let copied = false
+  const record = await follow(said, text => {
+    copied ||= /repository ready/.test(text) && copy(name)
+    say(copied && /repository ready/.test(text) ? `${text}, and copied to ./${name}` : text)
+  })
+  const address = record.address ?? appAddress(name, 'development')
+  const ended = record.entries.at(-1), asked = Date.parse(record.asked.at)
+  return {
+    body: record,
+    lines: [
+      `Running in development after ${took((ended ? Date.parse(ended.at) : start) - asked)}`, bold(address), '',
+      `Next: ${copied ? `cd ${name} && ` : ''}pave app check`,
+      dim(`Its page: pave app open ${name}. The way to customers: ${github.replace('https://', '')}/${name}, then pave release promote ${name}`),
+    ],
+  }
+}
+
+/** The new repository, on this laptop. When that does not work, nothing is lost. */
+function copy(name: string): boolean {
+  if (existsSync(name)) return false
+  return spawnSync('git', ['clone', '--quiet', `${github}/${name}.git`, name], { stdio: 'ignore', timeout: 60_000 }).status === 0
+}
+
+type Apps = { apps: { name: string, team: string, purpose: string }[] }
+export async function list({ flags }: Input): Promise<Output> {
+  const { apps } = await get<Apps>('/v1/apps')
+  remember('apps', apps.map(app => app.name))
+  const mine = apps.filter(app => !flags.team || app.team === flags.team)
+  return { body: { apps: mine }, lines: mine.length ? columns(mine.map(app => [bold(app.name), app.team, app.purpose])) : [flags.team ? `${title(flags.team)} has no app yet.` : 'There is no app yet. Begin one: pave app create'] }
+}
+
+type Goal = { what: string, goal: number, is?: number, allowed?: number, used?: number }
+type Waits = { record: string, waitsFor: string, since: string, usually?: string }
+type Status = {
+  name: string, team: string
+  runs?: { places?: { environment: string, version?: string, healthy?: boolean, waitsFor?: string, share?: number }[], waitsFor?: string }
+  promise?: { goals?: Goal[] }
+  cost?: { total?: number, lines?: { what: string, pounds: number }[] }
+  lastChange?: { version?: string, at?: string, asked?: string, record?: string }
+  open?: Waits[]
+}
+export async function status(input: Input): Promise<Output> {
+  const name = appName(input.args.app, 'pave app status refunds')
+  let app = await get<Status>(`/v1/apps/${name}`)
+  if (input.wait) while (app.open?.length) {
+    await follow({ record: app.open[0].record }, input.say)
+    app = await get<Status>(`/v1/apps/${name}`)
+  }
+  const waits = app.open?.[0]
+  return { body: app, lines: [...statusLines(app), ...(waits ? waitingLines(waits, `pave app status ${name} --wait`) : [])], exit: waits ? 10 : 0 }
+}
+
+/** Accepted is not ready: since when, for what, and how long that usually takes. */
+export const waitingLines = (waits: Waits, wait: string) => [
+  yellow(`Accepted ${took(Date.now() - Date.parse(waits.since))} ago, not ready.`),
+  `Waiting for: ${waits.waitsFor}`, ...(waits.usually ? [`Usually takes: ${waits.usually}`] : []), `Or wait here: ${wait}`,
+]
+
+const order = ['production', 'staging', 'development']
+function statusLines(app: Status): string[] {
+  const places = [...app.runs?.places ?? []].sort((a, b) => order.indexOf(a.environment) - order.indexOf(b.environment))
+  const answered = app.promise?.goals?.find(goal => goal.what === 'answered' && goal.allowed)
+  const left = answered && Math.max(0, Math.round(100 * (1 - (answered.used ?? 0) / answered.allowed!)))
+  const shared = app.cost?.lines?.find(l => l.what === 'shared')?.pounds
+  const rows = [
+    ...places.map(p => [p.environment, p.version ? `${p.version} ${p.waitsFor ? `waits for ${p.waitsFor}` : p.healthy ? green('healthy') : red('not healthy')}${p.share && p.share < 100 ? `, ${p.share} of 100 calls` : ''}` : dim(p.waitsFor ? `waits for ${p.waitsFor}` : 'not here yet')]),
+    ...(left === undefined ? [] : [['error budget', `${left}% left`]]),
+    ...(app.cost?.total === undefined ? [] : [['cost', `${pounds(app.cost.total)} a month${shared ? `, ${pounds(shared)} shared` : ''}`]]),
+    ...(app.lastChange?.at ? [['last change', `${app.lastChange.asked?.split(' ')[0] ?? ''}, ${day(app.lastChange.at)}`]] : []),
+  ]
+  return columns(rows)
+}
+
+type Line = { at: string, component?: string, text: string }
+export async function logs({ args, flags }: Input): Promise<Output> {
+  const name = appName(args.app, 'pave app logs payouts')
+  const ask = new URLSearchParams(Object.entries({ environment: flags.env, component: flags.component, since: flags.since, text: flags.text }).filter((pair): pair is [string, string] => !!pair[1]))
+  const said = await get<{ lines: Line[], hidden?: string }>(`/v1/apps/${name}/logs${ask.size ? `?${ask}` : ''}`)
+  const rows = said.lines.map(l => [dim(clock(l.at)), l.component ?? '', l.text])
+  return { body: said, lines: rows.length ? [...columns(rows), dim(said.hidden ?? 'names and accounts are hidden')] : ['No lines in this time. Look further back: --since 1d'] }
+}
+
+export async function open({ args, flags }: Input): Promise<Output> {
+  const name = appName(args.app, 'pave app open refunds')
+  return show(flags.env ? appAddress(name, flags.env) : `${addressOf('portal')}/catalog/default/system/${name}`)
+}
+
+/** Opens a page here, or says its address when there is no browser. */
+export function show(address: string): Output {
+  if (!noBrowser()) openPage(address)
+  return { body: { address }, lines: [address] }
+}
+
+/** payouts/payout-file is one part of payouts. */
+function parted(typed: string | undefined, forExample: string): { app: string, component?: string } {
+  const [name, component, more] = (typed ?? appName(undefined, forExample)).split('/')
+  if (!name || more !== undefined) throw yours(`${typed} is no app and no part of one.`, `For example: ${forExample}`)
+  return { app: name, ...(component ? { component } : {}) }
+}
+
+const simple = (verb: string, forExample: string, done: (what: string) => string) => async (input: Input): Promise<Output> => {
+  const { app, component } = parted(input.args.app, forExample)
+  const what = component ? `${app}/${component}` : app
+  const reason = verb === 'pause' ? await need(input, 'reason', 'Why?') : input.flags.reason
+  return asked(input, `/v1/apps/${app}/${verb}`, { ...(component ? { component } : {}), ...(reason ? { reason } : {}) }, { again: `pave app status ${app}`, done: () => [done(what)] })
+}
+export const start = simple('start', 'pave app start payouts/payout-file', what => `${what} was started.`)
+export const pause = simple('pause', 'pave app pause payouts/payout-file', what => `${what} is stopped, and keeps all it has. Go on with: pave app resume ${what}`)
+export const resume = simple('resume', 'pave app resume payouts/payout-file', what => `${what} goes on.`)
+
+export async function move(input: Input): Promise<Output> {
+  const app = appName(input.args.app, 'pave app move reports --team checkout')
+  const team = await need(input, 'team', 'Which team gets it?')
+  return asked(input, `/v1/apps/${app}/move`, { team, reason: input.flags.reason }, { again: `pave app status ${app}`, done: () => [`${app} belongs to ${title(team)} now.`] })
+}
+
+export async function retire(input: Input): Promise<Output> {
+  const app = input.args.app ?? appName(undefined, 'pave app retire fees')
+  const path = `/v1/apps/${app}/retire`, body = { reason: input.flags.reason }
+  if (!input.plan && input.asks) {
+    const { body: plan } = await change<Plan>(path, body, { plan: true })
+    for (const lost of plan.would) input.say(`${red('-')} ${lost}`)
+    if (await line(`To end it, type its name:`) !== app) return { body: { retired: false }, lines: ['Nothing was changed.'] }
+  }
+  return asked(input, path, body, { again: `pave app status ${app}`, done: () => [`${app} has ended. Its data stays, locked, for as long as its file asks for.`] })
+}

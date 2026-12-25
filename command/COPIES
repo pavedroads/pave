@@ -1,0 +1,3 @@
+# Files that belong to somebody else. Nobody changes them here: change the source, then copy it again and write down its commit.
+# file | source | commit | SHA-256
+seal.ts | clusters/letterbox/seal.ts | a7cf68efd18c19fd7d41b25aaf0a1c8c6e0b0326 | 41e37ba337c78c3072ddce198d93a8652b94d5c02989af049a721178d2015a7b

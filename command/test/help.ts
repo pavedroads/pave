@@ -1,0 +1,37 @@
+// Starts the real command, as a person does, against the stand-in. Nothing here touches the keys, folders or browser of whoever runs the tests.
+import { spawn } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { TestContext } from 'node:test'
+import { StandIn } from './stand-in.ts'
+
+export type Ran = { exit: number, out: string, err: string }
+const main = join(import.meta.dirname, '..', 'main.ts')
+
+/** A folder, a platform and a command of one test. */
+export async function platform(t: TestContext) {
+  const it = await new StandIn().listen(), folder = mkdtempSync(join(tmpdir(), 'pave-test-'))
+  t.after(() => { it.stop(); rmSync(folder, { recursive: true, force: true }) })
+  // A browser that signs in by itself: it opens the address and follows it back.
+  const bin = join(folder, '.bin')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" >> "${join(folder, '.opened')}"\nexec "${process.execPath}" -e 'const a=process.argv[1];const u=new URL(a);if(u.pathname.endsWith("/auth"))fetch("http://127.0.0.1:"+u.port+u.pathname+u.search,{headers:{host:u.host},redirect:"manual"}).then(async r=>fetch(r.headers.get("location")||a))' "$1"\n`)
+  chmodSync(join(bin, 'xdg-open'), 0o755)
+  const env: Record<string, string> = {
+    PATH: `${bin}:${process.env.PATH}`, HOME: folder, PAVE_HOME: join(folder, '.pave'), PAVE_ADDRESS: it.address, PAVE_LOOK_EVERY: '0', DISPLAY: ':99', NO_COLOR: '1', LANG: 'C.UTF-8',
+    GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0', PAVE_LETTERS: join(folder, '.letters'),
+    GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.file://${folder}/.github/.insteadOf`, GIT_CONFIG_VALUE_0: 'https://github.com/pavedroads/',
+  }
+  const pave = (typed: string, { more = {}, input, cwd = folder }: { more?: Record<string, string | undefined>, input?: string, cwd?: string } = {}): Promise<Ran> => new Promise(done => {
+    const words = [...typed.matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2])
+    const child = spawn(process.execPath, [main, ...words], { cwd, env: { ...env, ...more } as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'pipe'] })
+    let out = '', err = ''
+    child.stdout.on('data', part => { out += part })
+    child.stderr.on('data', part => { err += part })
+    child.on('close', code => done({ exit: code ?? 1, out: out.trimEnd(), err: err.trimEnd() }))
+    child.stdin.on('error', () => {})
+    child.stdin.end(input)
+  })
+  return { it, folder, env, pave, write: (path: string, text: string) => { mkdirSync(join(folder, path, '..'), { recursive: true }); writeFileSync(join(folder, path), text) } }
+}
