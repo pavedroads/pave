@@ -1,5 +1,25 @@
 # Installing
 
+There is no version of `pave` to download yet (25 December 2026). Until there is one, take it from its source. That takes a minute.
+
+## From the source
+
+On Linux and on a Mac, also for whoever wants to change the command. It needs git and [Node 26](https://nodejs.org/en/download):
+
+```sh
+mkdir -p ~/.local/bin
+git clone https://github.com/pavedroads/pave ~/pave && npm ci --prefix ~/pave --ignore-scripts
+printf '#!/bin/sh\nexec node ~/pave/command/main.ts "$@"\n' > ~/.local/bin/pave && chmod +x ~/.local/bin/pave
+```
+
+"Command not found" means that your shell does not look in `~/.local/bin`. Add this line to `~/.bashrc` or `~/.zshrc`, and open a new terminal:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+## Once there is a version
+
 `pave` is one file. It needs nothing else, also no Node.
 
 | Your laptop | File |
@@ -14,9 +34,8 @@ All of them are on the page of the [newest version](https://github.com/pavedroad
 
 ```sh
 mkdir -p ~/.local/bin
-curl -fsSL https://github.com/pavedroads/pave/releases/latest/download/pave-linux-x64.gz | gunzip > ~/.local/bin/pave
-chmod +x ~/.local/bin/pave
-pave --version
+curl -fsSLo ~/.local/bin/pave.gz https://github.com/pavedroads/pave/releases/latest/download/pave-linux-x64.gz &&
+  gunzip -f ~/.local/bin/pave.gz && chmod +x ~/.local/bin/pave && pave --version
 ```
 
 A Mac needs one more line, because it starts only what is signed, and a signature of your own is enough:
@@ -25,23 +44,7 @@ A Mac needs one more line, because it starts only what is signed, and a signatur
 codesign --force --sign - ~/.local/bin/pave
 ```
 
-"Command not found" means that your shell does not look in `~/.local/bin`. Add this line to `~/.bashrc` or `~/.zshrc`, and open a new terminal:
-
-```sh
-export PATH="$HOME/.local/bin:$PATH"
-```
-
 `pave doctor` tells you when there is a newer version, and what to type for it.
-
-## From the source
-
-The first version is not out yet (25 December 2026), so the file above is not there today. Until then, and for whoever wants to change the command, this does it on Linux and on a Mac. It needs git and [Node 26](https://nodejs.org/en/download):
-
-```sh
-mkdir -p ~/.local/bin
-git clone https://github.com/pavedroads/pave ~/pave && npm ci --prefix ~/pave --ignore-scripts
-printf '#!/bin/sh\nexec node ~/pave/command/main.ts "$@"\n' > ~/.local/bin/pave && chmod +x ~/.local/bin/pave
-```
 
 ## What your system says about it
 

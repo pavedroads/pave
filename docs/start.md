@@ -8,15 +8,15 @@ What you type stands behind a `$`. The lines below it are the answer.
 
 ## 1. Get the command
 
-It is one file, and nothing else gets installed.
+There is no version to download yet (25 December 2026). So take it from its source, on Linux or on a Mac:
 
-| Your laptop | Type this |
-|---|---|
-| Linux | `mkdir -p ~/.local/bin && curl -fsSL https://github.com/pavedroads/pave/releases/latest/download/pave-linux-x64.gz \| gunzip > ~/.local/bin/pave && chmod +x ~/.local/bin/pave` |
-| Mac | `mkdir -p ~/.local/bin && curl -fsSL https://github.com/pavedroads/pave/releases/latest/download/pave-macos-arm64.gz \| gunzip > ~/.local/bin/pave && chmod +x ~/.local/bin/pave && codesign --force --sign - ~/.local/bin/pave` |
-| Windows | `Invoke-WebRequest https://github.com/pavedroads/pave/releases/latest/download/pave-windows-x64.exe -OutFile pave.exe` |
+```sh
+mkdir -p ~/.local/bin
+git clone https://github.com/pavedroads/pave ~/pave && npm ci --prefix ~/pave --ignore-scripts
+printf '#!/bin/sh\nexec node ~/pave/command/main.ts "$@"\n' > ~/.local/bin/pave && chmod +x ~/.local/bin/pave
+```
 
-"Command not found"? Then your shell does not look in `~/.local/bin` yet. [Installing](install.md) says how to tell it. No file there yet? Then [start it from its source](install.md#from-the-source).
+"Command not found"? Then your shell does not look in `~/.local/bin` yet. [Installing](install.md) says how to tell it. Later the command is [one file to download](install.md#once-there-is-a-version), also for Windows.
 
 Now ask whether this laptop is ready:
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { moment } from '../say.ts'
+import { day, moment } from '../say.ts'
 import { platform, terminal } from './help.ts'
 import { soon } from './words.ts'
 import { step } from '../follow.ts'
@@ -106,18 +106,20 @@ test('GitHub lets nobody comment at 03:12: the command does not claim that Check
 test('The auditor asks about a database', async t => {
   const { pave } = await platform(t)
   await pave('login')
+  // Whoever tries the command with the stand-in reads these days, so they count back from today.
+  const ago = (days: number) => day(Date.now() - days * 86_400_000)
   const ran = await pave('why refunds/db --env production')
   assert.equal(ran.out, `Database, medium, in production
-since 5 March 2027
+since ${ago(20)}
 
 Why     Remembers every refund
-Asked   Leila Haddad, 4 March 2027, with pave
+Asked   Leila Haddad, ${ago(21)}, with pave
 Agreed  Sofia Marques, pull request 3
 Live    v1.0.0, asked by Leila
         approved by Sofia Marques
 Rules   8 passed, 0 exceptions
 Cost    £9 a month, paid by Checkout
-Backup  every 5 min, last restore test 1 September
+Backup  every 5 min, last restore test ${ago(9)}
 
 Still used: 41 calls a minute
 Run records R-1042, R-1058`)

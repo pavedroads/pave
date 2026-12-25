@@ -154,8 +154,8 @@ export class StandIn {
   private why(about: string, environment: string): Reply {
     if (about !== 'refunds/db') return { status: 404, body: { message: `Nobody wrote anything down about ${about}.`, hint: 'Is it the name from app.yaml? For example: pave why refunds/db', page: `${site}/no/not-found/` } }
     return { status: 200, body: { parts: [{
-      name: 'db', what: `Database, medium, in ${environment}`, since: '2027-03-05T10:00:00Z', why: 'Remembers every refund', asked: { by: 'Leila Haddad', at: '2027-03-04T10:00:00Z', with: 'pave' }, agreed: { by: 'Sofia Marques', change: 'pull request 3' },
-      live: { version: 'v1.0.0', asked: 'Leila', agreed: 'Sofia Marques' }, rules: { passed: 8, exceptions: 0 }, cost: 9, team: 'checkout', backup: { every: '5 min', tested: '2026-09-01T03:00:00Z' }, used: '41 calls a minute', records: ['R-1042', 'R-1058'],
+      name: 'db', what: `Database, medium, in ${environment}`, since: ago(20 * day), why: 'Remembers every refund', asked: { by: 'Leila Haddad', at: ago(21 * day), with: 'pave' }, agreed: { by: 'Sofia Marques', change: 'pull request 3' },
+      live: { version: 'v1.0.0', asked: 'Leila', agreed: 'Sofia Marques' }, rules: { passed: 8, exceptions: 0 }, cost: 9, team: 'checkout', backup: { every: '5 min', tested: ago(9 * day) }, used: '41 calls a minute', records: ['R-1042', 'R-1058'],
     }] } }
   }
 

@@ -31,7 +31,7 @@ A command SHALL end with an exit code and one sentence: your turn (3, 4, 5), a r
 - **THEN** exit 9: "It is not you. Platform is on it: INC-212. Done: repository, owner, pipeline. Not yet: the first version. Run the same command again. It carries on"
 
 ### Requirement: pave doctor looks at your side
-`pave doctor` SHALL check the version of the command, the sign-in, what this repository needs, and whether Pave, GitHub and the clusters answer. It says what to do, and changes nothing.
+`pave doctor` SHALL check the version of the command, the sign-in, what this repository needs, whether Pave and GitHub answer, and whether Pave has worked with the clusters in the last five minutes. It says what to do, and changes nothing.
 
 #### Scenario: Owen's laptop
 - **WHEN** Owen's command is two versions old, and GitHub is down
