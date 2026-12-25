@@ -52,6 +52,34 @@ test('The build of refunds is started again: no second run record', async t => {
   assert.equal(await count(), 1)
 })
 
+test('Built with a version that does not count yet: nothing of it runs, Pave says once what it waits for, and it goes on by itself once Security has added that version', async t => {
+  const w = await world(t), OURS = 'pavedroads/workflows/.github/workflows/app.yml@refs/tags/v1.1.0'
+  withRefunds(w)
+  const { image: built, run } = w.build('refunds', 'v1.0.0', { signer: workflow('workflows', 'app.yml', 'v1.1.0') }), said: any[] = []
+  Object.assign(run, { shared: [{ path: OURS, ref: 'refs/tags/v1.1.0' }] })
+  const { pave, news } = w.pave(), log = pave.log, look = async () => news.one('refunds', await pave.org()), asked = () => pave.records.sql<any[]>`select r.record, r.ask, e.data from records r join entries e on e.record = r.record and e.n = 1 order by r.asked_at`
+  Object.assign(pave, { log: (line: any) => { said.push(line); log(line) } })
+  for (let i = 0; i < 3; i++) await look()
+  assert.deepEqual([...await asked()], [])
+  assert.deepEqual(said.filter(line => line.run === Number(run.id)).map(line => [line.level, line.repository, line.text]), [['warn', 'refunds', 'this build waits: v1.1.0 of our shared build does not count here yet. Security adds it to build-versions.yaml in guardrails']])
+  // A build that counts passes it by, and it still waits.
+  w.build('refunds', 'v1.0.1')
+  await look()
+  assert.equal((await asked()).length, 1)
+  w.github.commit('guardrails', { 'build-versions.yaml': 'app: [v1.0.0, v1.1.0]\ntool: [v1.0.0]\nrepository: [v1.0.0]\n' })
+  // After three days nobody looks at it any more. Whoever starts it again brings it back.
+  Object.assign(run, { updated: new Date(Date.now() - 73 * 3600_000).toISOString() })
+  await look()
+  assert.equal((await asked()).length, 1)
+  Object.assign(run, { attempt: 2, updated: new Date(Date.now()).toISOString() })
+  await look()
+  const rows = await asked()
+  assert.deepEqual(rows.map(row => row.ask), ['image', 'image'])
+  assert.equal(JSON.stringify(rows).includes(built), true, 'it is the build that waited')
+  await look()
+  assert.equal((await asked()).length, 2, 'and it is asked for once')
+})
+
 test('A workflow can ask only for what its run is: a fork, a branch, another build and an old version get nothing', async t => {
   const w = await world(t)
   withRefunds(w)

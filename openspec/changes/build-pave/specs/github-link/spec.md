@@ -19,6 +19,13 @@ Pave SHALL read `ask` in the file that a workflow left in its run (`specs/pave-a
 - **WHEN** Leila starts the last build of `main` again
 - **THEN** refunds runs in development as before, with no second run record
 
+### Requirement: A build waits for its version of the shared build
+Pave SHALL leave a build open while the only thing it lacks is that its version of the shared build counts here (`build-versions.yaml` in `guardrails`). It writes down once what the build waits for. After three days it looks at that build no more, unless somebody starts it again.
+
+#### Scenario: Built with a version that does not count yet
+- **WHEN** a build of refunds with v1.1.0 of the shared build ends at 10:04, and Security adds v1.1.0 to `build-versions.yaml` at 11:00
+- **THEN** nothing of it runs before 11:00, and then it goes to development by itself, once
+
 ### Requirement: An image belongs to the app whose repository built it
 Pave SHALL take an image for an app only when the shared build made it from `main` of the app's repository, and its build record names that repository as it is called now, or as it was called before (`was`), and has GitHub's number of it. No other name counts, and no other repository that takes the name later.
 
