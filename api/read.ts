@@ -154,7 +154,7 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
     const had = byVersion(one.version), entries = had?.entries ?? [], row = had?.row, back = entries.find(entry => entry.what === 'gone-back')
     return {
       version: one.version, word: one.pre ? 'Pre-release' : live?.main?.version === one.version ? 'Latest' : 'Older', label: label(one.version), what: one.body.split('\n').find(line => line && !/^(Image|Commit|Run record|#)/.test(line)) ?? '', wrote: ((entries[0]?.data.wrote ?? []) as string[]).map(called).join(', ') || names(news.get(one.version) ?? [], 'wrote'), ...(names(news.get(one.version) ?? [], 'read') ? { read: names(news.get(one.version)!, 'read') } : {}),
-      ...(row ? yesOf(row, entries) : { asked: '' }), live: one.at ?? '', share: live?.main?.version === one.version ? (live.open === false ? 0 : 100 - (live.next ? live.share : 0)) : live?.next?.version === one.version ? live.share : 0, record: one.record ?? row?.record ?? '', page: one.page,
+      ...(row ? yesOf(row, entries) : { asked: '' }), live: one.at ?? '', share: live?.main?.version === one.version ? !live.open ? 0 : 100 - (live.next ? live.share : 0) : live?.next?.version === one.version ? live.share : 0, record: one.record ?? row?.record ?? '', page: one.page,
       ...(back ? { back: { at: back.at, by: called(back.who), record: back.data.record ?? row!.record } } : {}),
     }
   }
