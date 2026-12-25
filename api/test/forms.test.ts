@@ -22,12 +22,12 @@ async function scene(t: TestContext) {
 const fits = (w: World, repository: string, path: string) => { const said = checkFile(`${repository}/${path}`, w.github.file(repository, path)!); assert.deepEqual(said.problems.filter(one => !/There is no (app|partner|team)/.test(one.message)), [], w.github.file(repository, path)) }
 
 test('refunds wants the card processor: one line in guardrails, with what leaves us and until when', async t => {
-  const { w, program, ended } = await scene(t), said = await w.call(program, 'leila-haddad', 'POST', '/v1/partners', { partner: 'card-processor', app: 'refunds', sends: ['amount', 'token'] })
+  const { w, program, ended } = await scene(t), said = await w.call(program, 'leila-haddad', 'POST', '/v1/partners', { partner: 'card-processor', app: 'refunds', reason: 'Give the money back', sends: ['amount', 'token'] })
   assert.deepEqual([said.status, said.body.record, said.body.waitsFor], [202, 'P-101', 'a yes from Security and from Sofia or Yuki'], JSON.stringify(said.body))
   assert.equal(await ended('P-101'), 'done')
   assert.deepEqual(parse(w.github.file('guardrails', 'partners/card-processor.yaml')!).openTo, { payments: { sends: ['amount', 'token'], ends: '2027-12-24', record: 'P-3' }, refunds: { sends: ['amount', 'token'], ends: day(364), record: 'P-101' } })
   fits(w, 'guardrails', 'partners/card-processor.yaml')
-  const bank = { partner: 'bank', app: 'payouts', sends: ['account', 'amount'], ends: day(100) }
+  const bank = { partner: 'bank', app: 'payouts', reason: 'Send the money at night', sends: ['account', 'amount'], ends: day(100) }
   assert.match((await w.call(program, 'ravi-shah', 'POST', '/v1/partners', bank)).body.message, /^bank is new\. Say what it does for us/)
   const made = await w.call(program, 'ravi-shah', 'POST', '/v1/partners', { ...bank, purpose: 'Pays businesses out', addresses: { staging: ['test.bank.example'], production: ['api.bank.example'] } })
   assert.equal(await ended(made.body.record), 'done')
@@ -43,6 +43,8 @@ test('A rule waits for one app, for 30 days at most', async t => {
   assert.equal(parse(w.github.file('guardrails', 'exceptions/sec-04-payouts.yaml')!).ends, day(20))
   fits(w, 'guardrails', 'exceptions/sec-04-payouts.yaml')
   assert.deepEqual([(await w.call(program, 'ravi-shah', 'POST', '/v1/exceptions', { ...ask, ends: day(31) })).status, (await w.call(program, 'leila-haddad', 'POST', '/v1/exceptions', ask)).status], [422, 403])
+  const never = await w.call(program, 'ravi-shah', 'POST', '/v1/exceptions', { ...ask, rule: 'SEC-03' })
+  assert.deepEqual([never.status, never.body.message], [422, 'There is no exception for SEC-03. Nobody leaves out a signature or the second person.'])
 })
 
 test('A bigger right waits for Security alone, and nobody else reads that it waits for them', async t => {
@@ -53,10 +55,11 @@ test('A bigger right waits for Security alone, and nobody else reads that it wai
 })
 
 test('A new team, somebody who joins, is away, changes the role, and leaves', async t => {
-  const { w, program, ended } = await scene(t), made = await w.call(program, 'leila-haddad', 'POST', '/v1/teams', { name: 'merchants', purpose: 'Helps businesses to start', buddy: 'checkout', budget: '300', members: { 'ines-costa': 'engineer' } })
+  const { w, program, ended } = await scene(t), made = await w.call(program, 'leila-haddad', 'POST', '/v1/teams', { name: 'merchants', purpose: 'Helps businesses to start', buddy: 'checkout', members: { 'ines-costa': 'engineer' } })
   assert.equal(made.status, 202, JSON.stringify(made.body))
   assert.equal(await ended(made.body.record), 'done')
   fits(w, 'org', 'teams/merchants.yaml')
+  assert.equal(parse(w.github.file('org', 'teams/merchants.yaml')!).budget, '£400 a month', 'nobody said how much')
   assert.match(w.github.file('org', 'repositories.yaml')!, /^team-merchants: merchants$/m)
   const members = (team = 'checkout') => parse(w.github.file('org', `teams/${team}.yaml`)!).members, change = async (who: string, body: object, team = 'checkout') => { const said = await w.call(program, who, 'POST', `/v1/teams/${team}/people`, body); return said.status === 202 ? ended(said.body.record) : said.status }
   assert.equal(await change('sofia-marques', { person: 'ines-costa', role: 'engineer' }), 'done')
@@ -71,9 +74,28 @@ test('A new team, somebody who joins, is away, changes the role, and leaves', as
   assert.deepEqual([await change('ravi-shah', { person: 'ravi-shah', role: 'approver' }), await change('sofia-marques', { person: 'x-y', role: 'security' }), await change('sofia-marques', { person: 'nobody', leaves: true })], [403, 400, 400])
 })
 
+test('Owen goes to Settlement with one request, and whoever leaves us loses every line and their number', async t => {
+  const { w, program, ended } = await scene(t), team = (name: string) => parse(w.github.file('org', `teams/${name}.yaml`)!), change = (who: string, from: string, body: object) => w.call(program, who, 'POST', `/v1/teams/${from}/people`, body)
+  const said = await change('sofia-marques', 'checkout', { person: 'owen-price', to: 'settlement', reason: 'He knows the bank' })
+  assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from an approver of Checkout and one of Settlement'], JSON.stringify(said.body))
+  assert.equal(await ended(said.body.record), 'done')
+  assert.deepEqual([team('checkout').members['owen-price'], team('settlement').members['owen-price']], [undefined, 'engineer'])
+  for (const name of ['checkout', 'settlement']) fits(w, 'org', `teams/${name}.yaml`)
+  assert.deepEqual([(await change('sofia-marques', 'checkout', { person: 'leila-haddad', to: 'nowhere' })).status, (await change('sofia-marques', 'checkout', { person: 'owen-price', to: 'platform' })).status], [404, 400])
+
+  w.github.commit('org', { 'accounts.yaml': `${w.github.file('org', 'accounts.yaml') ?? ''}Somebody-Real: 4711\n`, 'teams/checkout.yaml': w.github.file('org', 'teams/checkout.yaml')!.replace('leila-haddad: engineer', 'leila-haddad: engineer, somebody-real: engineer') })
+  await program.pave.ours.main('org', true)
+  const out = await change('sofia-marques', 'checkout', { person: 'somebody-real', leaves: true })
+  assert.equal(out.status, 202, JSON.stringify(out.body))
+  assert.equal(await ended(out.body.record), 'done')
+  assert.equal(team('checkout').members['somebody-real'], undefined)
+  assert.doesNotMatch(w.github.file('org', 'accounts.yaml')!, /somebody-real/i)
+  assert.match((await change('marta-nowak', 'settlement', { person: team('settlement').lead, leaves: true })).body.message, /Name somebody else as the lead first/)
+})
+
 test('fees is still called: nothing goes. Then the line is gone, a second person agrees, and it goes while its data stays', async t => {
   const { w, program, ended } = await scene(t), no = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/retire', {})
-  assert.deepEqual([no.status, no.body.message], [422, 'Not yet: payouts still calls it. Remove that line, then ask again. Marta or Chloe has to agree. The data stays, locked, for the 5 years in its file'])
+  assert.deepEqual([no.status, no.body.message], [422, 'Not yet: payouts still calls it. Remove that line, then ask again. Marta or Chloe has to agree. The data stays, locked, for the 5 years in its file.'])
   w.github.commit('deployments', { 'apps/payouts/production.yaml': w.github.file('deployments', 'apps/payouts/production.yaml')!.replace('    calls: [fees]\n', '') })
   const said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/retire', {})
   assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Marta or Chloe'], JSON.stringify(said.body))
@@ -87,7 +109,7 @@ test('fees is still called: nothing goes. Then the line is gone, a second person
 })
 
 test('reports goes to Checkout: neither half is merged before both were let in', async t => {
-  const { w, program, ended } = await scene(t), said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { to: 'checkout' })
+  const { w, program, ended } = await scene(t), said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'checkout' })
   assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from an approver of Settlement and one of Checkout'], JSON.stringify(said.body))
   await w.until('both requests', () => w.github.repo('fees').pulls.length === 1 && w.github.repo('org').pulls.length === 1, () => w.approve(title => /belongs to/.test(title)))
   await new Promise(done => setTimeout(done, 300))
@@ -95,5 +117,5 @@ test('reports goes to Checkout: neither half is merged before both were let in',
   assert.equal(await ended(said.body.record), 'done')
   assert.equal(parse(w.github.file('org', 'repositories.yaml')!).fees, 'checkout')
   assert.equal(parse(w.github.file('fees', 'app.yaml')!).owner, 'checkout')
-  assert.equal((await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { to: 'settlement' })).status, 403, 'Settlement can no longer change it')
+  assert.equal((await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'settlement' })).status, 403, 'Settlement can no longer change it')
 })

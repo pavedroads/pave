@@ -10,6 +10,7 @@ import type { Take } from './news.ts'
 import { cellPath, type Pave } from './pave.ts'
 import { BUILD_RECORD, PARTS_LIST, READY, besideImage, workflow } from './proofs.ts'
 import { called } from './rights.ts'
+import { saidOf } from './porthos.ts'
 import { End, type Handler, type Job, type Turn } from './steps.ts'
 
 const MINUTE = 60_000
@@ -103,7 +104,7 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
       job.say('pave-releases', 'healthy', { environment, version: job.results[environment].version, address: `http://${app}.${environment}.${pave.settings.base}` })
       return { done: { since: stand!.state!.since } }
     }
-    const why = runsHere(stand, image) ? `an answer from http://${app}.${environment}.${pave.settings.base}/health` : (await pave.maps.troubles())[`${app}/${environment}`] ?? stand?.says?.text ?? 'OpenRiti'
+    const why = runsHere(stand, image) ? `an answer from http://${app}.${environment}.${pave.settings.base}/health` : (await pave.maps.troubles())[cellPath(app, environment)] ?? stand?.says?.text ?? 'OpenRiti'
     const turn = late(job, 24 * 60, why, new End('failed', `${app} was not healthy in ${environment} for a day: ${why}`)), since = 'wait' in turn ? turn.keep.since : 0
     if (Date.now() - since > 10 * MINUTE && !job.kept?.told && 'wait' in turn) { job.say('pave', 'waits', { environment, for: why }); return { ...turn, keep: { since, told: true } } }
     return turn
@@ -122,8 +123,11 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
     await older(job)
     const yes = await readyOf(pave, job.row.app!, job.input.image)
     if (yes) { job.say('porthos', 'ready', yes); return { done: yes } }
-    if (Date.now() - Date.parse(job.results.look.at ?? new Date(Date.now()).toISOString()) < 30 * MINUTE) return { wait: 15, for: 'Porthos' }
-    job.say('pave', 'waits', { for: 'Porthos does not answer. Two people may sign in its place, one of them from Security' })
+    // A no is an answer too, and so is "I could not look". The clocks of GitHub and ours may differ by a moment.
+    const asked = Date.parse(job.results.look.at ?? new Date(Date.now()).toISOString()), said = await saidOf(pave, job.row.app!, job.input.image, asked - MINUTE)
+    if (said?.answer === 'holds') { job.say('porthos', 'holds', {}); return { done: { holds: true } } }
+    if (said?.answer !== 'not-looked' && Date.now() - asked < 30 * MINUTE) return { wait: 15, for: 'Porthos' }
+    job.say('pave', 'waits', { for: `Porthos ${said ? 'could not look' : 'does not answer'}. Two people may sign in its place, one of them from Security` })
     return { done: { silent: true } }
   }
 

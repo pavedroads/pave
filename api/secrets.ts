@@ -10,8 +10,8 @@ import { meant } from './words.ts'
 
 export type Secret = { component: string; name: string; environment: string; sealed: string }
 export const sealOf = (sealed: string): string => `sha256:${createHash('sha256').update(sealed).digest('hex')}`
-/** The first letters of the seal, which both people compare. */
-export const numberOf = (seal: string): string => seal.slice(7, 23).replace(/(.{4})(?=.)/g, '$1 ')
+/** The first 16 letters of the seal, which both people compare. `pave-approval` shows the same ones. */
+export const numberOf = (seal: string): string => seal.slice(7, 23)
 
 /** Every secret that app.yaml lists, with its components. */
 export const listed = (file: AppFile): { component: string; name: string }[] => Object.entries(file.components).flatMap(([component, part]) => (part.secrets ?? []).map(name => ({ component, name })))

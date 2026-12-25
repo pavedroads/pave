@@ -8,6 +8,7 @@ import { versions, type Draft } from './image.ts'
 import type { Stand } from './maps.ts'
 import { notThere, notYou } from './no.ts'
 import { PLACES, type Pave } from './pave.ts'
+import { findingsOf, inWords, ruleOf, saidOf } from './porthos.ts'
 import type { Entry, Row } from './records.ts'
 import { called, type Org, type Somebody } from './rights.ts'
 import { secretsOf } from './secrets.ts'
@@ -81,14 +82,13 @@ async function begun(pave: Pave, org: Org, app: string): Promise<{ team: string;
 async function app(call: Call): Promise<Answer> {
   const { pave, org, params } = call, app = params[0]!, first = await begun(pave, org, app), team = first?.team ?? teamOf(org, app), [file, stands, cell] = await Promise.all([pave.appFile(app, 'main').catch(() => undefined), standsOf(pave, app), cellOf(pave, app)])
   const [last] = await pave.records.sql<Row[]>`select * from records where app = ${app} and ask in ('release', 'rollback', 'create') and state in ('done', 'gone-back') order by asked_at desc limit 1`, bill = cell && costOf(cell)
-  const ready = await pave.records.sql<{ at: Date; what: string; data: any }[]>`select e.at, e.what, e.data from entries e join records r using (record) where r.app = ${app} and r.ask = 'image' and e.what in ('ready', 'asked-porthos') order by e.at desc limit 1`
   return { body: {
     asOf: now(), name: app, team, tier: file?.tier ?? cell?.tier ?? '', purpose: file?.purpose ?? first?.purpose ?? '', runs: { places: [...PLACES].reverse().flatMap(place => parts(stands.get(place), place)) },
     promise: { waitsFor: 'the figures of this app' }, calls: { waitsFor: 'the figures of this app' },
     parts: Object.entries(cell?.components ?? {}).map(([part, one]) => ({ name: part, type: one.type.split(' ')[0], copies: one.copies, size: one.size, cost: bill?.parts.find(line => line.name === part)?.pounds, ...(one.paused || cell?.paused ? { paused: one.paused ?? cell?.paused } : {}) })),
     cost: bill ? { total: bill.total, estimated: true, lines: bill.lines } : { waitsFor: 'the first version' },
     lastChange: last ? await changeOf(pave, last) : { waitsFor: 'the first release' },
-    porthos: ready[0]?.what === 'ready' ? { ready: Date.parse(ready[0].data.until) > Date.now(), looked: ready[0].at.toISOString(), until: ready[0].data.until } : { waitsFor: ready[0] ? 'the look of Porthos' : 'the first version in staging' },
+    porthos: await porthosOn(pave, app),
     partners: [...new Set(Object.values(cell?.components ?? {}).flatMap(part => part.calls ?? []))].filter(to => to.startsWith('partner/')).map(to => ({ name: to })),
     links: { code: `https://github.com/pavedroads/${app}`, wiki: `https://github.com/pavedroads/team-${team}/wiki`, runbook: `https://github.com/pavedroads/${app}/blob/main/docs/runbook.md` }, open: await openAsks(pave, app),
     ...(mayReadLogs(call, team) ? {} : { logs: { no: `Logs of ${app} are for ${called(team)} and who is on call` } }),
@@ -147,11 +147,24 @@ async function objectives({ pave, org, params }: Call): Promise<Answer> {
 async function security({ pave, org, params, who }: Call): Promise<Answer> {
   const app = params[0]!, team = teamOf(org, app), { files } = await pave.guardrails(), today = now().slice(0, 10), may = who.security || !!who.guest || who.teams.some(t => t.team === team)
   const exceptions = [...files].filter(([path]) => path.startsWith('exceptions/')).map(([, text]) => parse(text)).filter(one => one.app === app && String(one.ends) >= today)
-  const [ready] = await pave.records.sql<{ at: Date; data: any }[]>`select e.at, e.data from entries e join records r using (record) where r.app = ${app} and e.what = 'ready' order by e.at desc limit 1`, staging = await pave.cell(app, 'staging')
+  const porthos = await porthosOn(pave, app), open = await findingsOf(pave, app).catch(() => undefined), looked = 'looked' in porthos, rules = [...files].filter(([path]) => path.startsWith('rules/')).map(([, text]) => parse(text))
+  const answer = (rule: string) => (open?.some(one => ruleOf(one.kind) === rule && one.holds.length > 0) ? 'open' : exceptions.some(one => one.rule === rule) ? 'exception' : 'passed')
   return { body: {
-    asOf: now(), porthos: ready ? { ready: Date.parse(ready.data.until) > Date.now(), version: staging?.version ?? '', looked: ready.at.toISOString(), until: ready.data.until } : { waitsFor: 'the first look of Porthos' },
-    findings: may ? { waitsFor: 'the first look of Porthos' } : { no: `What is open in ${app} is for ${called(team)} and Security` }, exceptions: exceptions.map(({ rule, record, reason, protects, ends }) => ({ rule, record, reason, protects, ends: String(ends) })), rules: { waitsFor: 'the first look of Porthos' },
+    asOf: now(), porthos,
+    findings: !may ? { no: `What is open in ${app} is for ${called(team)} and Security` } : !open ? { waitsFor: 'GitHub, which does not answer' } : !looked && !open.length ? { waitsFor: 'the first look of Porthos' }
+      : { list: open.map(one => ({ rule: ruleOf(one.kind), what: inWords(one), lastDay: one.lastDay ?? 'no fix yet, so no last day', ...(one.fix ? { fix: `${one.package} ${one.fix}` } : {}), owner: called(team) })) },
+    exceptions: exceptions.map(({ rule, record, reason, protects, ends }) => ({ rule, record, reason, protects, ends: String(ends) })),
+    rules: looked && open ? { list: rules.map(({ name, says }) => ({ rule: String(name).toUpperCase(), says, answer: answer(String(name).toUpperCase()) })) } : { waitsFor: 'the first look of Porthos' },
   } }
+}
+/** What Porthos says about the version in staging: its newest answer, or the last yes that stands in a record. */
+async function porthosOn(pave: Pave, app: string): Promise<object> {
+  const staging = await pave.cell(app, 'staging')
+  if (!staging) return { waitsFor: 'the first version in staging' }
+  const said = await saidOf(pave, app, staging.image).catch(() => undefined)
+  if (said && said.answer !== 'not-looked') return { ready: said.answer === 'ready', version: staging.version, looked: said.looked }
+  const [ready] = await pave.records.sql<{ at: Date; data: any }[]>`select e.at, e.data from entries e join records r using (record) join steps s using (record) where r.app = ${app} and e.what = 'ready' and s.name = 'proofs' and s.input->>'image' = ${staging.image} order by e.at desc limit 1`
+  return ready ? { ready: Date.parse(ready.data.until) > Date.now(), version: staging.version, looked: ready.at.toISOString(), until: ready.data.until } : { waitsFor: 'the look of Porthos' }
 }
 
 /** Why something is here: who asked and agreed, what it costs, and its run records. */
@@ -159,7 +172,7 @@ async function why({ pave, org }: Call, app: string, part?: string): Promise<obj
   teamOf(org, app)
   const [file, cell, rows] = await Promise.all([pave.appFile(app, 'main').catch(() => undefined), cellOf(pave, app), pave.records.sql<Row[]>`select * from records where app = ${app} order by asked_at`])
   const made = rows.find(row => row.ask === 'create'), live = rows.findLast(row => row.ask === 'release' && row.state === 'done'), bill = cell && costOf(cell), entries = live ? await pave.records.entries(live.record) : []
-  const asked = { by: made ? called(made.person) : 'before Pave', at: made?.asked_at.toISOString() ?? '' }
+  const asked = made ? { by: called(made.person), at: made.asked_at.toISOString() } : { by: 'before Pave', at: String((await pave.github.with(app, { contents: 'read' }).get('')).created_at) }
   const all = [
     { name: app, what: 'The app', why: file?.purpose ?? '', cost: bill?.total }, ...Object.entries(file?.components ?? {}).map(([name, one]) => ({ name, what: `A component of the type ${one.type}`, why: file!.purpose, cost: bill?.parts.find(line => line.name === name)?.pounds })),
     ...Object.entries(file?.resources ?? {}).map(([name, one]) => ({ name, what: `${one.type}${one.keep ? `, kept for ${one.keep}` : ''}`, why: one.purpose ?? 'It is called after what happened', cost: bill?.parts.find(line => line.name === name)?.pounds })),

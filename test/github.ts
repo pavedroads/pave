@@ -170,7 +170,7 @@ export class StandInGitHub {
     let hit: RegExpExecArray | null
 
     if ((hit = on('/tarball/(.+)'))) { const commit = repo.commits.get(repo.refs.get(`heads/${hit[1]}`) ?? hit[1]!); return commit ? ok(tar(`pavedroads-${name}-${commit.sha.slice(0, 7)}`, commit.tree)) : no(404, 'Not Found') }
-    if (rest === '' && method === 'GET') return ok({ id: repo.id, name, full_name: `pavedroads/${name}`, default_branch: 'main', private: false, fork: false })
+    if (rest === '' && method === 'GET') return ok({ id: repo.id, name, full_name: `pavedroads/${name}`, default_branch: 'main', private: false, fork: false, created_at: '2026-12-01T08:00:00Z' })
     if (rest === '/dispatches') { if (Object.keys(body.client_payload ?? {}).length > 10) return no(422, 'No more than 10 properties are allowed'); repo.events.push({ type: body.event_type, payload: body.client_payload ?? {}, by }); return ok(undefined, 204) }
 
     // Git

@@ -5,12 +5,13 @@ import { bring, type Change } from './changes.ts'
 import { withLine } from './create.ts'
 import { request } from './halt.ts'
 import { late } from './image.ts'
-import { limit, wrong } from './no.ts'
+import { limit, notThere, wrong } from './no.ts'
 import { orderId } from './orders.ts'
 import { PLACES, cellPath, type Pave } from './pave.ts'
+import { findingsOf } from './porthos.ts'
 import { called, list, type Org } from './rights.ts'
 import { End, type Handler, type Job } from './steps.ts'
-import { calls, private_ } from './words.ts'
+import { calls, tooPrivate } from './words.ts'
 
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/, PERSON = /^[a-z0-9]+(-[a-z0-9]+)*$/, HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/, DAY = /^\d{4}-\d{2}-\d{2}$/
 export const dayIn = (days: number): string => new Date(Date.now() + days * 24 * 3600_000).toISOString().slice(0, 10)
@@ -18,8 +19,8 @@ export const dayIn = (days: number): string => new Date(Date.now() + days * 24 *
 export function sentence(value: unknown, what: string, most = 200): string {
   if (typeof value !== 'string' || value.trim() === '') throw wrong(`Say ${what}, in one sentence`)
   if (value.length > most || /[\n\r]/.test(value)) throw wrong(`Say ${what} in one line, with at most ${most} letters`)
-  const found = private_(value)
-  if (found) throw wrong(`This looks like ${found}. It was written nowhere. Say it without`, '/no/looks-like-a-secret/')
+  const found = tooPrivate(value)
+  if (found) throw wrong(found, '/no/something-private/')
   if (calls(value)) throw wrong('Write the name without @. GitHub would call that person')
   return value.trim()
 }
@@ -47,26 +48,38 @@ export type Exception = { rule: string; app: string; reason: string; protects: s
 export function readException(body: any): Exception {
   const rule = String(body?.rule ?? '').toUpperCase()
   if (!/^SEC-\d{2}$/.test(rule)) throw wrong('Name the rule, such as SEC-04')
+  if (['SEC-01', 'SEC-03'].includes(rule)) throw limit(`There is no exception for ${rule}. Nobody leaves out a signature or the second person`, `/rules/${rule.toLowerCase()}/`, { rule, owner: 'security' })
   if (rule === 'SEC-10' && !/^sha256:[0-9a-f]{64}$/.test(body.image ?? '')) throw wrong('An exception to SEC-10 is for one image. Name its digest')
   return { rule, app: named(body.app, 'The app'), reason: sentence(body.reason, 'why the rule waits'), protects: sentence(body.protects, 'what keeps us safe until then'), ends: endsBy(body.ends, 30, 'An exception'), ...(rule === 'SEC-10' ? { image: body.image } : {}) }
 }
-export type Member = { team: string; person: string; role?: string; away?: string | false; leaves?: true }
-const ROLES = ['engineer', 'approver', 'product', 'platform', 'security']
+export type Member = { team: string; person: string; role?: string; away?: string | false; leaves?: true; to?: string; teams?: string[] }
+const ROLES = ['engineer', 'approver', 'product', 'platform', 'security'], OWN = ['platform', 'security']
+/** What a new team gets a month when nobody says how much. Security reads it before it says yes. */
+const BUDGET = 400
 export function readMember(org: Org, team: string, body: any): Member {
   const person = named(body?.person, 'A person', PERSON), had = org.teams.get(team)!.members[person]
-  if (body.leaves) { if (!had) throw wrong(`${called(person)} is not in ${called(team)}`); return { team, person, leaves: true } }
+  if (body.leaves || body.to !== undefined) {
+    if (!had) throw wrong(`${called(person)} is not in ${called(team)}`)
+    const leads = [...org.teams.values()].filter(one => one.lead === person && (body.leaves || one.name === team)).map(one => called(one.name))
+    if (leads.length) throw limit(`${called(person)} answers for ${list(leads)}. Name somebody else as the lead first, in org/teams`, '/no/not-a-word/', { fix: `org/teams/${team}.yaml` })
+    if (body.leaves) return { team, person, leaves: true, teams: [...org.teams.values()].filter(one => one.members[person]).map(one => one.name) }
+    const to = named(body.to, 'A team'), next = org.teams.get(to)
+    if (!next) throw notThere(`There is no team called ${to}. There is ${list([...org.teams.keys()])}`)
+    if (next.members[person]) throw wrong(`${called(person)} is in ${called(to)} already`)
+    // Two teams have a role of their own, and it stays there.
+    return { team, person, to, role: OWN.includes(to) ? to : OWN.includes(had.role) ? 'engineer' : had.role }
+  }
   if (body.role !== undefined && !ROLES.includes(body.role)) throw wrong(`A role is ${list(ROLES, 'or')}`)
-  if (['platform', 'security'].includes(body.role) && body.role !== team) throw wrong(`The role ${body.role} stands only in the team ${body.role}`)
+  if (OWN.includes(body.role) && body.role !== team) throw wrong(`The role ${body.role} stands only in the team ${body.role}`)
   if (!had && !body.role) throw wrong(`Say which role ${called(person)} has`)
   if (body.away !== undefined && body.away !== false && !DAY.test(String(body.away))) throw wrong('Say the first day back, such as 2027-01-04')
   return { team, person, ...(body.role ? { role: body.role } : {}), ...(body.away === undefined ? {} : { away: body.away }) }
 }
 export type NewTeam = { name: string; purpose: string; lead: string; buddy: string; budget: string; members: Record<string, string> }
 export function readTeam(org: Org, body: any, person: string): NewTeam {
-  const name = named(body?.name, 'The team'), budget = `£${String(body.budget ?? '').replace(/[^\d,]/g, '')} a month`
+  const name = named(body?.name, 'The team'), budget = `£${Math.round(Number(body.budget ?? BUDGET)).toLocaleString('en-GB')} a month`
   if (name.length > 15) throw wrong('A team has a name of at most 15 letters, because its wiki is called team- and that name')
   if (org.teams.has(name) || org.repositories.has(`team-${name}`)) throw wrong(`There is a team ${name} already`, '/no/name-is-taken/')
-  if (!/^£[1-9]/.test(budget)) throw wrong('Say the budget in pounds a month, such as 400')
   const buddy = named(body.buddy, 'The buddy'), lead = body.lead === undefined ? person : named(body.lead, 'The lead', PERSON), members: Record<string, string> = { [lead]: 'approver', ...body.members }
   if (!org.teams.has(buddy)) throw wrong(`There is no team ${buddy} to be the buddy`)
   for (const [who, role] of Object.entries(members)) if (!PERSON.test(who) || !['engineer', 'approver', 'product'].includes(role)) throw wrong(`${who} needs a role: engineer, approver or product`)
@@ -109,6 +122,13 @@ export function formSteps(pave: Pave): Record<string, Handler> {
       files: async () => ({ [`exceptions/${name}.yaml`]: stringify({ apiVersion: 'pavedroads.dev/v1', kind: 'Exception', name, owner: 'security', rule: ask.rule, app: ask.app, ...(ask.image ? { image: ask.image } : {}), reason: ask.reason, protects: ask.protects, ends: ask.ends, record: job.record }, { lineWidth: 0 }) }),
     }
   })
+  /** An exception to SEC-04 counts for one finding. Porthos writes it down there, and looks at the image once more. */
+  const lookAgain: Handler = async job => {
+    const app = job.row.app!, staging = await pave.cell(app, 'staging', true), here = (await findingsOf(pave, app)).filter(one => one.kind === 'flaw' && !one.attacked && one.holds.includes(staging?.image ?? ''))
+    if (here.length === 1) await pave.github.with('porthos', { contents: 'write' }).post('/dispatches', { event_type: 'look', client_payload: { app, image: staging!.image, exception: { record: job.record, finding: here[0]!.number } } })
+    job.say('pave', here.length === 1 ? 'asked-porthos' : 'waits', here.length === 1 ? { exception: job.record } : { for: here.length ? `Security, to say which of ${here.length} findings may wait. An exception counts for one` : 'a finding that it fits' })
+    return { done: {} }
+  }
   const team = file(job => {
     const ask = job.input as NewTeam
     return {
@@ -120,20 +140,37 @@ export function formSteps(pave: Pave): Record<string, Handler> {
     }
   })
   const person = file(job => {
-    const ask = job.input as Member, path = `teams/${ask.team}.yaml`, what = ask.leaves ? 'leaves' : ask.away === undefined ? `is ${ask.role} in` : ask.away ? `is away until ${ask.away}, in` : 'is back in'
+    const ask = job.input as Member, path = `teams/${ask.team}.yaml`, what = ask.leaves ? 'leaves' : ask.to ? `goes to ${called(ask.to)}, from` : ask.away === undefined ? `is ${ask.role} in` : ask.away ? `is away until ${ask.away}, in` : 'is back in'
     return {
       repository: 'org', title: `${called(ask.person)} ${what} ${called(ask.team)}`, waits: job.input.waits, text: [`${called(job.row.person)} asks for it.`],
       files: async main => {
         const text = await main(path)
         if (text === undefined) throw new End('failed', `There is no team ${ask.team} any more`)
         const doc = parseDocument(text), had = (doc.toJS().members ?? {})[ask.person], old = typeof had === 'string' ? { role: had } : had ?? {}
-        if (ask.leaves) { doc.deleteIn(['members', ask.person]); return { [path]: write(doc) } }
+        if (ask.leaves) return gone(main, ask)
+        if (ask.to) {
+          const other = `teams/${ask.to}.yaml`, next = parseDocument(await main(other) ?? '')
+          doc.deleteIn(['members', ask.person]); next.setIn(['members', ask.person], ask.role)
+          return { [path]: write(doc), [other]: write(next) }
+        }
         const { away: _, ...kept } = old, next = { ...kept, ...(ask.role ? { role: ask.role } : {}), ...(ask.away ? { away: ask.away } : ask.away === undefined && old.away ? { away: old.away } : {}) }
         doc.setIn(['members', ask.person], Object.keys(next).length === 1 ? next.role : flow(doc, next))
         return { [path]: write(doc) }
       },
     }
   })
+
+  /** Whoever leaves us goes from every team, and their number goes with them: then no door knows them any more. */
+  const gone = async (main: (path: string) => Promise<string | undefined>, { person, teams = [] }: Member): Promise<Record<string, string>> => {
+    const files: Record<string, string> = {}
+    for (const [path, keys] of [...teams.map(team => [`teams/${team}.yaml`, ['members']] as const), ['accounts.yaml', []] as const]) {
+      const text = await main(path)
+      if (text === undefined) continue
+      const doc = parseDocument(text), all = (keys.length ? doc.toJS()?.members : doc.toJS()) ?? {}, name = Object.keys(all).find(one => one.toLowerCase() === person)
+      if (name) { doc.deleteIn([...keys, name]); files[path] = write(doc) }
+    }
+    return files
+  }
 
   /** The owner changes in org and in app.yaml. Neither is merged before both were let in. */
   const move: Handler = async job => {
@@ -166,18 +203,18 @@ export function formSteps(pave: Pave): Record<string, Handler> {
     return { done: {} }
   }
   const cells: Handler = job => bring(pave.github, job, {
-    repository: 'deployments', title: `${job.row.app} ends`, waits: 'the check of pave-approval', text: [`${called(job.row.person)} retired ${job.row.app}. Its data stays, locked.`],
+    repository: 'deployments', title: `${job.row.app} ends`, waits: job.input.waits, text: [`${called(job.row.person)} retired ${job.row.app}. Its data stays, locked.`],
     files: async () => Object.fromEntries(PLACES.map(place => [cellPath(job.row.app!, place), null])),
   })
   const mark: Handler = async job => {
     const turn = await bring(pave.github, job, {
-      repository: 'org', title: `${job.row.app} is retired`, waits: 'the check of pave-approval', text: [`${called(job.row.person)} retired ${job.row.app}. Its name is never given again.`],
+      repository: 'org', title: `${job.row.app} is retired`, waits: 'a yes from Security', text: [`${called(job.row.person)} retired ${job.row.app}. Its name is never given again.`],
       files: async main => ({ 'repositories.yaml': (await main('repositories.yaml') ?? '').replace(new RegExp(`^${job.row.app}: .*$`, 'm'), `${job.row.app}: {team: ${job.row.team}, retired: ${job.row.asked_at.toISOString().slice(0, 10)}}`) }),
     })
     if ('done' in turn) job.say('pave', 'retired', turn.done)
     return turn
   }
-  return { partner, exception, team, person, move, close, 'cells-out': cells, 'retired-line': mark }
+  return { partner, exception, 'look-again': lookAgain, team, person, move, close, 'cells-out': cells, 'retired-line': mark }
 }
 /** Who still calls this app, in any environment. */
 export async function stillCalled(pave: Pave, app: string): Promise<string[]> {

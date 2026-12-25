@@ -105,6 +105,14 @@ export async function alarm(pave: Pave, text: string, team: string, data: { page
   return record
 }
 
+const since = new WeakMap<Pave, Map<string, number>>()
+/** What the cell maker can't finish for five minutes becomes one alarm for Platform. The place is its name, because the words behind it may change. */
+export async function lookAtTroubles(pave: Pave, minutes = 5): Promise<void> {
+  const all = await pave.maps.troubles(), had = since.get(pave), now = Date.now(), here = new Map(Object.keys(all).map(what => [what, had?.get(what) ?? now]))
+  since.set(pave, here)
+  for (const [what, text] of Object.entries(all)) if (now - here.get(what)! >= minutes * 60_000) await alarm(pave, `The cell maker can't finish ${what}`, 'platform', { lines: [text] })
+}
+
 /** Nine to five in London, Monday to Friday. What can wait until then does. */
 export const working = (at: number): boolean => { const { time, weekday } = london(at); return time >= '09:00' && time < '17:00' && weekday >= 1 && weekday <= 5 }
 

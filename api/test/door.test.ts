@@ -18,15 +18,15 @@ test('A guest reads a run record, is refused everything else, and finds every do
   const { w, program } = await scene(t), get = async (path: string) => { const { status, body } = await w.call(program, 'an-auditor', 'GET', path); return [status, body.message ?? body.record ?? body.guest] }
   assert.deepEqual(await get('/v1/records/R-1001'), [200, 'R-1001'])
   assert.deepEqual(await get('/v1/me'), [200, '2027-01-20'])
-  assert.deepEqual(await get('/v1/apps/refunds'), [403, 'A guest reads run records, and nothing else'])
+  assert.deepEqual(await get('/v1/apps/refunds'), [403, 'A guest reads run records, and nothing else.'])
   assert.equal((await w.call(program, 'an-auditor', 'POST', '/v1/apps/refunds/pause', { reason: 'x' })).status, 403)
   w.github.commit('org', { 'guests.yaml': 'an-auditor: {reason: yearly audit, until: 2026-11-30}\n' })
-  assert.deepEqual(await get('/v1/records/R-1001'), [403, 'Your time as a guest ended on 30 November. Ask Security'])
+  assert.deepEqual(await get('/v1/records/R-1001'), [403, 'Your time as a guest ended on 30 November. Ask Security.'])
 })
 
 test('Nobody comes in without a pass, with an old one, or with the pass of a program', async t => {
   const w = await world(t), program = await w.start(), ask = async (authorization?: string, path = '/v1/me') => { const answer = await fetch(`http://127.0.0.1:${program.port}${path}`, { headers: authorization ? { authorization } : {} }); return [answer.status, (await answer.json() as any).message] }
-  assert.deepEqual(await ask(), [401, 'Sign in first. Type: pave login'])
+  assert.deepEqual(await ask(), [401, 'Sign in first. Type: pave login.'])
   assert.equal((await ask('Bearer a.b.c'))[0], 401)
   const pass = w.signIn.person('leila-haddad')
   assert.equal((await ask(pass))[0], 200)
@@ -38,7 +38,7 @@ test('Nobody comes in without a pass, with an old one, or with the pass of a pro
   assert.equal((await ask(w.signIn.person('leila-haddad'), '/v1/approval/asks'))[0], 403)
   const other = w.signIn.person('leila-haddad', 1)
   w.signIn.end(other)
-  assert.deepEqual(await ask(other), [401, 'Your sign-in has ended. Type: pave login'])
+  assert.deepEqual(await ask(other), [401, 'Your sign-in has ended. Type: pave login.'])
   assert.equal((await ask(undefined, '/health'))[0], 200)
   const beat = await (await fetch(`http://127.0.0.1:${program.port}/v1/heartbeat`)).json() as object
   assert.deepEqual(Object.keys(beat), ['api', 'steps', 'github', 'releases', 'clock', 'database'])
@@ -57,7 +57,7 @@ test('A team reads its own records, and nobody can read or say yes in the name o
   const record = (await w.call(program, 'leila-haddad', 'GET', '/v1/records/R-1001')).body
   assert.equal(broken(record.entries), undefined, 'the chain holds')
   const fees = (await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name: 'fees', team: 'checkout', type: 'api', purpose: 'Works out fees', tier: 'low', data: 'internal' })).body.record
-  assert.deepEqual([(await w.call(program, 'leila-haddad', 'POST', `/v1/records/${fees}/yes`, {})).body.message, (await w.call(program, 'sofia-marques', 'POST', `/v1/records/${fees}/yes`, {})).body.page], ['You asked for this. Somebody else has to agree', `http://approve.pavedroads.localhost:7080/requests/${fees}`])
+  assert.deepEqual([(await w.call(program, 'leila-haddad', 'POST', `/v1/records/${fees}/yes`, {})).body.message, (await w.call(program, 'sofia-marques', 'POST', `/v1/records/${fees}/yes`, {})).body.page], ['You asked for this. Somebody else has to agree.', `http://approve.pavedroads.localhost:7080/requests/${fees}`])
 })
 
 test('That was not me: what waits is refused, the image is blocked, and Security hears', async t => {
@@ -73,7 +73,7 @@ test('That was not me: what waits is refused, the image is blocked, and Security
   assert.equal(w.github.repo('deployments').pulls.at(-1)!.state, 'closed')
   await w.until('the image is blocked', () => w.github.file('guardrails', 'blocked.yaml')!.includes(image.image), () => w.approve())
   const out = await w.call(program, 'leila-haddad', 'GET', '/v1/me', undefined, { minutesAgo: 1 })
-  assert.deepEqual([out.status, out.body.message], [401, 'You said "that was not me", so every sign-in of yours has ended. Sign in again'])
+  assert.deepEqual([out.status, out.body.message], [401, 'You said "that was not me", so every sign-in of yours has ended. Sign in again.'])
   await w.until('Security hears', () => w.github.repo('clusters').issues[0])
   assert.match(w.github.repo('clusters').issues[0]!.body, new RegExp(`^Somebody says ${record} was not them\\. Security has to look`))
   await new Promise(done => setTimeout(done, 1100))                                              // signed in anew
@@ -88,11 +88,11 @@ test('Somebody has to go at once: Pave carries the order of pave-approval to the
   t.after(() => { people.closeAllConnections(); people.close() })
   w.parts.settings.people = `http://127.0.0.1:${(people.address() as { port: number }).port}`
   const program = await w.start(), said = await w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper: 'one.signed.paper' })
-  assert.deepEqual([said.status, said.body.carried], [202, false])
+  assert.deepEqual([said.status, papers], [202, []])
   mood = 200
   await w.until('it is there', () => papers.length)
   const two = await w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper: 'another.signed.paper' })
-  assert.deepEqual([two.status, two.body.carried, papers], [200, true, ['POST /v1/orders one.signed.paper', 'POST /v1/orders another.signed.paper']], 'each one once')
+  assert.deepEqual([two.status, papers], [202, ['POST /v1/orders one.signed.paper', 'POST /v1/orders another.signed.paper']], 'each one once')
   assert.equal((await w.call(program, 'daniel-okafor', 'POST', '/v1/approval/orders', { paper: 'one.of.mine' })).status, 403)
 })
 

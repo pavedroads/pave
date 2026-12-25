@@ -1,5 +1,6 @@
 // The door: who asks, what they send, and how a no looks. The calls themselves stand in `calls.ts` and `read.ts`.
 import { createServer, type IncomingMessage, type Server } from 'node:http'
+import { callFor, wrongWithAsk } from '@pavedroads/specs/api'
 import { Silent } from './github.ts'
 import { No } from './no.ts'
 import type { Pave } from './pave.ts'
@@ -63,6 +64,9 @@ async function one(pave: Pave, routes: Route[], ask: IncomingMessage, url: URL, 
   if (!who) throw new No(403, `Pave knows nobody called ${called(caller.account)}. A line in org/teams opens the doors`, '/no/not-your-role/')
   if (who.guest && who.guest < new Date(Date.now()).toISOString().slice(0, 10)) throw new No(403, `Your time as a guest ended on ${day(who.guest)}. Ask Security`, '/no/not-your-role/', { ask: 'security' })
   if (who.guest && kind !== 'guest') throw new No(403, 'A guest reads run records, and nothing else', '/no/not-your-role/', { ask: 'security' })
+  // The contract says what an ask looks like, in the same sentences that the command and the portal use.
+  const asked = method === 'POST' ? callFor(method, url.pathname) : undefined, wrongs = asked ? wrongWithAsk(asked.call, text ? body : undefined) : [], looks = wrongs.find(one => one.startsWith('This looks like'))
+  if (wrongs.length) throw new No(400, looks ?? wrongs.slice(0, 2).join(' '), looks ? '/no/something-private/' : '/no/not-a-word/')
   return handle({ ...call, who, signedInAt: caller.signedInAt * 1000 }, caller)
 }
 export const day = (date: string): string => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/London' })
@@ -75,11 +79,12 @@ async function heartbeat(pave: Pave): Promise<Record<string, string | null>> {
 }
 
 function no(pave: Pave, error: any): Answer {
-  const page = (word: string) => `${pave.settings.handbook}${word}`
-  if (error instanceof No) return { status: error.status, body: { message: error.message, page: page(error.page), ...error.more } }
-  if (error instanceof OtherAsk) return { status: 409, body: { message: error.message, page: page('/no/already-under-way/') } }
-  if (error?.status === 401) return { status: 401, body: { message: error.message, page: page('/no/sign-in-again/') } }
+  const page = (word: string) => (word.startsWith('http') ? word : `${pave.settings.handbook}${word}`)
+  const dot = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`)
+  if (error instanceof No) return { status: error.status, body: { message: dot(error.message), page: page(error.page), ...error.more } }
+  if (error instanceof OtherAsk) return { status: 409, body: { message: dot(error.message), page: page('/no/already-under-way/') } }
+  if (error?.status === 401) return { status: 401, body: { message: dot(error.message), page: page('/no/sign-in-again/') } }
   const silent = error instanceof Silent || error?.status === 503
   pave.log({ level: silent ? 'warn' : 'error', text: String(silent ? error.message : error?.stack ?? error) })
-  return { status: 503, body: { message: silent ? `${error.message.replace(/\. It is not you$/, '')}. It is not you` : 'Something of ours does not work. It is not you', page: page('/no/our-turn/') } }
+  return { status: 503, body: { message: silent ? `${error.message.replace(/\.? It is not you\.?$/, '')}. It is not you.` : 'Something of ours does not work. It is not you.', page: page('/no/our-turn/') } }
 }

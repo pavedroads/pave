@@ -37,19 +37,19 @@ test('refunds starts: one line in org, one commit of starter code, and it runs i
 
 test('Limits come first: a taken name, a clash, a wrong word, a full budget and somebody of another team, and nothing is made', async t => {
   const w = await world(t), program = await w.start(), ask = async (who: string, change: object) => { const { status, body } = await w.call(program, who, 'POST', '/v1/apps', { ...refunds, ...change }); return [status, body.message, body.page?.replace('https://handbook', '')] }
-  assert.deepEqual(await ask('leila-haddad', { name: 'payments' }), [409, 'payments belongs to Checkout. A name is never given twice', '/no/name-is-taken/'])
-  assert.deepEqual(await ask('leila-haddad', { name: 'old-app' }), [409, 'old-app belongs to Checkout. A name is never given twice', '/no/name-is-taken/'])
+  assert.deepEqual(await ask('leila-haddad', { name: 'payments' }), [409, 'payments belongs to Checkout. A name is never given twice.', '/no/name-is-taken/'])
+  assert.deepEqual(await ask('leila-haddad', { name: 'old-app' }), [409, 'old-app belongs to Checkout. A name is never given twice.', '/no/name-is-taken/'])
   assert.deepEqual((await ask('leila-haddad', { name: 'payments-two' }))[0], 409)
-  assert.deepEqual(await ask('leila-haddad', { name: 'a-name-that-is-far-too-long' }), [400, 'a-name-that-is-far-too-long has 27 letters. A name has at most 20', '/no/name-does-not-fit/'])
+  assert.deepEqual(await ask('leila-haddad', { name: 'a-name-that-is-far-too-long' }), [400, 'name: use lower case, digits and hyphens, at most 20.', '/no/not-a-word/'])
   for (const name of ['Refunds', 'staging', 'refunds-next', 'team-x', '../org', 'a--b', '']) assert.equal((await ask('leila-haddad', { name }))[0], 400, name)
   for (const change of [{ type: 'service' }, { language: 'cobol' }, { tier: 'high' }, { data: 'secret' }, { purpose: '' }, { purpose: 'a\nb: c' }, { purpose: 'Built for @somebody and their team' }, { purpose: 'The token: abcdef123456' }, { type: 'web', language: 'java' }]) assert.equal((await ask('leila-haddad', change))[0], 400, JSON.stringify(change))
   assert.equal((await ask('leila-haddad', { team: 'nobody' }))[0], 404)
-  assert.deepEqual(await ask('ravi-shah', {}), [403, 'A new app of Checkout belongs to Checkout. An engineer or an approver of that team can do it', '/no/not-your-role/'])
+  assert.deepEqual(await ask('ravi-shah', {}), [403, 'A new app of Checkout belongs to Checkout. An engineer or an approver of that team can do it.', '/no/not-your-role/'])
   assert.equal((await ask('ben-whitfield', {}))[0], 403, 'product')
   assert.equal((await ask('nobody-here', {}))[0], 403)
   w.github.commit('org', { 'teams/settlement.yaml': w.github.file('org', 'teams/settlement.yaml')!.replace('£400', '£8') })
   const over = await w.call(program, 'ravi-shah', 'POST', '/v1/apps', { ...refunds, name: 'fees', team: 'settlement', tier: 'standard' })
-  assert.deepEqual([over.status, over.body.message], [422, 'Settlement has £8 left, and fees costs about £14 a month. Ask for more in org/teams/settlement.yaml'])
+  assert.deepEqual([over.status, over.body.message], [422, 'Settlement has £8 left, and fees costs about £14 a month. Ask for more in org/teams/settlement.yaml.'])
   assert.deepEqual([...await program.pave.records.sql`select * from records`], [])
   assert.equal(w.github.repo('org').pulls.length, 0)
 })
@@ -66,7 +66,7 @@ test('Ravi starts an app while GitHub does not answer, and there is one reposito
   await w.until('Pave knows the company', async () => { await program.pave.guardrails(); await program.pave.cells('staging'); return true })
   w.github.mood = 'off'
   const ask = { ...refunds, name: 'fees', team: 'settlement' }, said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps', ask)
-  assert.deepEqual([said.status, said.body.message, said.body.done, said.body.notYet], [503, 'GitHub does not answer. It is not you', 'name, budget', 'the repository'], JSON.stringify(said.body))
+  assert.deepEqual([said.status, said.body.message, said.body.done, said.body.notYet], [503, 'GitHub does not answer. It is not you.', 'name, budget', 'the repository'], JSON.stringify(said.body))
   const again = await w.call(program, 'ravi-shah', 'POST', '/v1/apps', ask)
   assert.equal(again.body.record, said.body.record, 'the same ask joins the first')
   w.github.mood = 'well'
@@ -84,7 +84,7 @@ test('OpenRiti stops in the middle, and Leila asks again: the same number, and w
 test('The same name with other answers while the first is under way: it says so, and nothing is mixed', async t => {
   const w = await world(t), program = await w.start(), first = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', refunds)
   const other = await w.call(program, 'owen-price', 'POST', '/v1/apps', { ...refunds, tier: 'low' })
-  assert.deepEqual([other.status, other.body.message, other.body.owner], [409, `refunds is on its way already, with other answers: ${first.body.record}`, 'Leila Haddad'])
+  assert.deepEqual([other.status, other.body.message, other.body.owner], [409, `refunds is on its way already, with other answers: ${first.body.record}.`, 'Leila Haddad'])
   assert.equal((await w.call(program, 'owen-price', 'POST', '/v1/apps', refunds)).body.record, first.body.record)
 })
 

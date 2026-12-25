@@ -15,6 +15,7 @@ import { BUILD_RECORD, PARTS_LIST, READY, workflow } from '../proofs.ts'
 import { BUNDLE, MANIFEST, sha256 } from '../registry.ts'
 import type { Pave } from '../pave.ts'
 import type { News } from '../news.ts'
+import { wrongWithAnswer } from './contract.ts'
 import { ORG, GOLDEN, GUARDRAILS, appFile } from './company.ts'
 import { database } from './database.ts'
 import { fakeRegistry } from './fake-registry.ts'
@@ -29,7 +30,7 @@ export async function world(t: TestContext) {
   t.after(async () => { for (const end of ends.reverse()) await end() })                 // before the database goes, so it comes first here
   const [github, kube, registry, signIn, { url: database_ }] = await Promise.all([new StandInGitHub().listen(), new StandInKube().listen(), fakeRegistry(), standInSignIn(), database(t)])
   const app = github.addApp(APPROVAL.app - 4, 'pavedroads-pave', { ...RIGHTS }), keys = await standInKeyService(app), programs: Program[] = [], made: Pave[] = []
-  github.addRepo('org', ORG); github.addRepo('deployments', { 'README.md': 'What runs where' }); github.addRepo('guardrails', GUARDRAILS); github.addRepo('golden-paths', GOLDEN); github.addRepo('porthos', {})
+  github.addRepo('org', ORG); github.addRepo('deployments', { 'README.md': 'What runs where' }); github.addRepo('guardrails', GUARDRAILS); github.addRepo('golden-paths', GOLDEN); github.addRepo('porthos', {}); github.addRepo('porthos-results', {})
   github.rule = { check: APPROVAL.check, app: APPROVAL.app }
   const doors = await door(), parts: Parts = {
     settings: { base: 'pavedroads.localhost:7080', handbook: 'https://handbook', images: 'ghcr.io/pavedroads', people: 'http://127.0.0.1:1', doors: { development: doors.url, staging: doors.url } }, database: database_, github: { app: app.number, url: github.url, sign: keyService(keys.url, 'pave', async () => 'let-me-sign') },
@@ -97,12 +98,14 @@ export async function world(t: TestContext) {
         await new Promise(done => setTimeout(done, 15))
       }
     },
-    /** One call as this person. A POST gets a key of its own, unless the test names one. */
-    call: async (program: { port: number }, who: string, method: string, path: string, body?: object, { key = randomUUID() as string, minutesAgo = 0 } = {}) => {
+    /** One call as this person. A POST gets a key of its own, unless the test names one. When Pave wants the second factor again, they show it, unless the test says how old their sign-in is. */
+    call: async (program: { port: number }, who: string, method: string, path: string, body?: object, { key = randomUUID() as string, minutesAgo = undefined as number | undefined } = {}): Promise<{ status: number; body: any }> => {
       const text = body === undefined ? undefined : JSON.stringify(body)
-      const pass = who === 'pave-approval' ? signIn.approval(method, path, text) : who.startsWith('letterbox') ? signIn.program(who.endsWith('production') ? 'production' : 'nonprod', who.replace('letterbox', 'write')) : signIn.person(who, minutesAgo)
+      const pass = who === 'pave-approval' ? signIn.approval(method, path, text) : who.startsWith('letterbox') ? signIn.program(who.endsWith('production') ? 'production' : 'nonprod', who.replace('letterbox', 'write')) : signIn.person(who, minutesAgo ?? 0)
       const answer = await fetch(`http://127.0.0.1:${program.port}${path}`, { method, headers: { authorization: pass, ...(method === 'POST' ? { 'idempotency-key': key } : {}) }, ...(text === undefined ? {} : { body: text }) })
-      return { status: answer.status, body: await answer.json() as any }
+      const said = { status: answer.status, body: await answer.json() as any }, wrong = wrongWithAnswer(method, path, said.status, said.body)
+      if (wrong.length) throw new Error(`${method} ${path} answers ${said.status}, and that does not fit the contract: ${wrong.join('. ')}`)
+      return said.status === 401 && said.body.again && minutesAgo === undefined ? it.call(program, who, method, path, body, { key, minutesAgo: 0 }) : said
     },
   }
   const attach = (name: string, subject: string, bundle: object) => {

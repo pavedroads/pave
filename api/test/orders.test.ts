@@ -40,9 +40,9 @@ test('What Security stopped, only Security starts again', async t => {
   assert.equal(said.status, 202, JSON.stringify(said.body))
   await ended(said.body.record)
   assert.equal(file(w).paused, said.body.record)
-  const no = await w.call(program, 'marta-nowak', 'POST', '/v1/apps/payouts/start', {})
-  assert.deepEqual([no.status, no.body.message], [403, 'Security stopped payouts, and only Security starts it again'])
-  const yes = await w.call(program, 'daniel-okafor', 'POST', '/v1/apps/payouts/start', {})
+  const no = await w.call(program, 'marta-nowak', 'POST', '/v1/apps/payouts/resume', {})
+  assert.deepEqual([no.status, no.body.message], [403, 'Security stopped payouts, and only Security starts it again.'])
+  const yes = await w.call(program, 'daniel-okafor', 'POST', '/v1/apps/payouts/resume', {})
   assert.equal(yes.status, 202, JSON.stringify(yes.body))
   await ended(yes.body.record)
   assert.equal(file(w).paused, undefined)
@@ -76,12 +76,12 @@ test('A job by hand: alone when a stop swallowed its run, with a second person f
 
 test('Nobody else stops an app: another team, product, a wrong component, no reason, a secret as the reason, an old second factor', async t => {
   const { w, program } = await scene(t), stop = async (who: string, body: object, more = {}) => { const said = await w.call(program, who, 'POST', '/v1/apps/payouts/pause', body, more); return [said.status, said.body.message] }
-  assert.equal((await stop('leila-haddad', { reason: 'x' }))[0], 403)
-  assert.equal((await stop('ben-whitfield', { reason: 'x' }))[0], 403)
-  assert.deepEqual(await stop('ravi-shah', { component: 'sender', reason: 'x' }), [400, 'payouts has no component called sender. It has api, payout-file'])
+  assert.equal((await stop('leila-haddad', { reason: 'too many errors' }))[0], 403)
+  assert.equal((await stop('ben-whitfield', { reason: 'too many errors' }))[0], 403)
+  assert.deepEqual(await stop('ravi-shah', { component: 'sender', reason: 'too many errors' }), [400, 'payouts has no component called sender. It has api, payout-file.'])
   assert.equal((await stop('ravi-shah', {}))[0], 400)
-  assert.deepEqual(await stop('ravi-shah', { reason: 'the card 4111 1111 1111 1111 was charged twice' }), [400, 'This looks like a card number. It was written nowhere. Say it without'])
-  assert.deepEqual(await stop('ravi-shah', { reason: 'password: hunter2hunter2' }), [400, 'This looks like a secret. It was written nowhere. Say it without'])
+  assert.deepEqual(await stop('ravi-shah', { reason: 'the card 4111 1111 1111 1111 was charged twice' }), [400, 'This looks like a card number, and a run record is kept for years. Nothing was written. Name the incident instead, such as INC-209.'])
+  assert.deepEqual(await stop('ravi-shah', { reason: 'password: hunter2hunter2' }), [400, 'This looks like a password, and a run record is kept for years. Nothing was written. Name the incident instead, such as INC-209.'])
   assert.deepEqual((await stop('ravi-shah', { reason: 'too many errors' }, { minutesAgo: 6 }))[0], 401)
   assert.deepEqual([...await program.pave.records.sql`select * from records`], [])
   assert.equal(w.kube.order('payouts', 'production'), null)
@@ -101,5 +101,5 @@ test('The platform cluster does not answer: the order is kept, and the answer sa
   const { w, program } = await scene(t)
   w.kube.mood = 'off'
   const said = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/payouts/pause', { reason: 'INC-209' })
-  assert.deepEqual([said.status, said.body.message], [503, 'The platform cluster does not answer. It is not you'])
+  assert.deepEqual([said.status, said.body.message], [503, 'The platform cluster does not answer. It is not you.'])
 })

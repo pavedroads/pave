@@ -59,5 +59,5 @@ test('Pave starts anew while GitHub is silent: Chloe still goes back, because wh
   life.kill()
   const back = await ask(w, life, 'chloe-dubois', '/v1/apps/refunds/rollback', { reason: 'INC-209' })
   assert.deepEqual([back.status, back.body.from, back.body.to, w.kube.order('refunds', 'production').do], [202, 'v1.1.0', 'v1.0.0', 'rollback'], JSON.stringify(back.body))
-  assert.equal((await w.call(life, 'ravi-shah', 'POST', '/v1/apps/refunds/rollback', { reason: 'x' })).status, 403, 'who may do what is known too')
+  assert.equal((await w.call(life, 'ravi-shah', 'POST', '/v1/apps/refunds/rollback', { reason: 'INC-209' })).status, 403, 'who may do what is known too')
 })

@@ -7,7 +7,7 @@ export type More = {
 }
 export class No extends Error {
   readonly status: number
-  readonly page: string            // a path of the handbook
+  readonly page: string            // a path of the handbook, or the whole address of a record
   readonly more: More
   constructor(status: number, message: string, page: string, more: More = {}) { super(message); this.status = status; this.page = page; this.more = more }
 }
