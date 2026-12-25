@@ -137,11 +137,17 @@ export async function lookAtTroubles(pave: Pave, minutes = 2): Promise<void> {
   for (const [what, text] of Object.entries(all)) if (now - here.get(what)! >= minutes * 60_000) await alarm(pave, `${NOT_FINISHED}${what}`, 'platform', { lines: [text, ...teamBehind(await pave.org(), what)] })
   await fineAgain(pave, NOT_FINISHED, what => all[what] === undefined)
 }
+const lastLine = (record: string): string => `Run record: ${record}`
+const issueOf = async (pave: Pave, record: string): Promise<any> => (await pave.github.with('clusters', { issues: 'write' }).get('/issues?labels=alarm&state=all&per_page=100') as any[] ?? []).find(one => one.body?.split(/\r?\n/).includes(lastLine(record)))
 /** What an alarm was about is well again, so it ends, and its issue closes. Before nine in the morning there is no issue yet, and then none comes. */
 export async function fineAgain(pave: Pave, begins: string, well: (rest: string) => boolean = rest => rest === ''): Promise<void> {
-  const open = await pave.records.sql<{ record: string; text: string; issue: number | null }[]>`select r.record, s.input->>'text' as text, (s.result->>'issue')::int as issue from records r join steps s using (record) where r.ask = 'alarm' and r.state = 'open' and s.name = 'alarm' and starts_with(s.input->>'text', ${begins})`
-  for (const { record, text, issue } of open) {
+  const { sql } = pave.records, open = await sql<{ record: string; text: string }[]>`select r.record, s.input->>'text' as text from records r join steps s using (record) where r.ask = 'alarm' and r.state = 'open' and s.name = 'alarm' and starts_with(s.input->>'text', ${begins})`
+  for (const { record, text } of open) {
     if (!well(text.slice(begins.length))) continue
+    await pave.steps.busy.get(record)                                                             // its issue may be opening right now, and nobody else would close it
+    const [step] = await sql<{ issue: number | null; tries: number }[]>`select (result->>'issue')::int as issue, tries from steps where record = ${record} and name = 'alarm'`
+    // After a try that failed GitHub may have it all the same. When it does not say so now, the end does not wait for it: other work may stand behind this.
+    const issue = step?.issue ?? (step?.tries ? (await issueOf(pave, record).catch(() => undefined))?.number : undefined)
     if (issue) await pave.github.with('clusters', { issues: 'write' }).patch(`/issues/${issue}`, { state: 'closed', state_reason: 'completed' })
     await pave.records.end(record, 'done', 'pave', { text: 'It is fine again' })
   }
@@ -157,8 +163,7 @@ export function alarmSteps(pave: Pave): Record<string, Handler> {
     alarm: async job => {
       const { text, page, soon, lines = [], team } = job.input
       if (!soon && !working(Date.now())) return { wait: 300, for: 'nine in the morning' }
-      const last = `Run record: ${job.record}`, had = (await issues().get('/issues?labels=alarm&state=all&per_page=100') as any[] ?? []).find(one => one.body?.includes(last))
-      const made = had ?? await issues().post('/issues', { title: text, labels: ['alarm'], body: [`${text}. ${called(team)} has to look.`, ...lines.map((line: string) => `- ${line}`), ...(page ? ['', page] : []), '', last].join('\n') })
+      const made = await issueOf(pave, job.record) ?? await issues().post('/issues', { title: text, labels: ['alarm'], body: [`${text}. ${called(team)} has to look.`, ...lines.map((line: string) => `- ${line}`), ...(page ? ['', page] : []), '', lastLine(job.record)].join('\n') })
       job.say('pave', 'told', { issue: made.number })
       return { done: { issue: made.number } }
     },
