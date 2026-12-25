@@ -151,6 +151,13 @@ cost          £38 a month, £6 shared
 last change   Owen, yesterday`)
 })
 
+test('Two builds with one number: the state of the app names the commit of each', async t => {
+  const { it, pave } = await platform(t)
+  it.says['GET /v1/apps/refunds'] = () => ({ status: 200, body: { name: 'refunds', team: 'checkout', runs: { places: [{ environment: 'staging', version: 'v1.1.0', commit: '0a120e7', healthy: true }, { environment: 'development', version: 'v1.1.0', commit: '3c39c94', says: 'v1.1.0 starts' }] } } })
+  await pave('login')
+  assert.equal((await pave('app status refunds')).out, 'staging      v1.1.0 (0a120e7) healthy\ndevelopment  v1.1.0 (3c39c94) starts')
+})
+
 test('The state of an app says when its database was last copied whole, and that it never was', async t => {
   const { it, pave } = await platform(t), says = (copied: object) => { it.says['GET /v1/apps/refunds'] = () => ({ status: 200, body: { name: 'refunds', team: 'checkout', runs: { places: [{ environment: 'production', version: 'v1.0.0', healthy: true }] }, parts: [{ name: 'api', type: 'api' }, { name: 'db', type: 'database', copied }] } }) }
   await pave('login')

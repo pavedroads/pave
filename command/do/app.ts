@@ -99,7 +99,7 @@ export async function list({ flags }: Input): Promise<Output> {
 
 type Goal = { what: string, goal: number, is?: number, allowed?: number, used?: number }
 type Waits = { record: string, ask?: string, waitsFor: string, since: string, usually?: string }
-type Place = { environment: string, version?: string, healthy?: boolean, waitsFor?: string, says?: string, share?: number }
+type Place = { environment: string, version?: string, commit?: string, healthy?: boolean, waitsFor?: string, says?: string, share?: number }
 export type Status = {
   name: string, team: string
   runs?: { places?: Place[], waitsFor?: string }
@@ -133,9 +133,10 @@ export const waitingLines = (waits: Waits, wait: string) => [
 ]
 
 /** What a version does right now, and how many calls it has. `says` is a whole sentence. While nobody knows whether it is well, the sentence stands alone. */
-function doing({ version, healthy, waitsFor, says, share }: Place): string {
+function doing({ version: number, commit, healthy, waitsFor, says, share }: Place): string {
+  const version = commit ? `${number} (${commit})` : number
   const some = share !== undefined && share < 100 && !waitsFor ? `, ${share} of 100 calls` : '', waits = waitsFor && waitsFor !== says ? `waits for ${waitsFor}` : ''
-  if (healthy === undefined) return says ? `${says.includes(version!) ? says : `${version}: ${says}`}${some}` : `${version} ${waits || (share === 100 ? 'has every call' : 'starts')}${some}`
+  if (healthy === undefined) return says ? `${says.includes(number!) ? says.replace(number!, version!) : `${version}: ${says}`}${some}` : `${version} ${waits || (share === 100 ? 'has every call' : 'starts')}${some}`
   return `${version} ${waits && !healthy ? waits : `${healthy ? green('healthy') : red('not healthy')}${waits && `, ${waits}`}`}${some}${says ? `. ${/^v\d/.test(says) ? says : title(says)}` : ''}`
 }
 

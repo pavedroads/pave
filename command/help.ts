@@ -36,7 +36,7 @@ function everything(): string[] {
     'A thing, then what to do: if you can guess one, you can guess the next.',
     ...blocks.flatMap(block => ['', bold(block.heading), ...columns(block.rows.map(([a, b]) => [a.padEnd(wide), b]), '  ')]),
     '', bold('on every command that changes something'),
-    ...columns([['--plan', 'show, change nothing'], ['--wait', 'until it is ready'], ['--reason', 'goes on the record']], '  '),
+    ...columns([['--plan', 'show, change nothing'], ['--wait', 'until it is ready'], ['--reason', 'goes on the record for ten years: no names of customers']], '  '),
     '', bold('on every command'),
     ...columns([['--json', 'for scripts, asks nothing'], ['--help', 'more about it, with an example']], '  '),
     '', bold('how it ends'),

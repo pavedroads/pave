@@ -78,7 +78,7 @@ export type App = {
   logs?: { no: string }
 }
 /** `says` is a whole sentence about this place, `waitsFor` ends "Waits for ...". `since`: from then on it runs as it does now. */
-export type Place = { environment: string; version?: string; healthy?: boolean; waitsFor?: string; says?: string; share?: number; since?: Time }
+export type Place = { environment: string; version?: string; commit?: string; healthy?: boolean; waitsFor?: string; says?: string; share?: number; since?: Time }
 /** `answered` in percent, `slowest` (1 in 100), `oldest` (message) and `finished` (job) in milliseconds. */
 export type Goal = {
   what: 'answered' | 'slowest' | 'oldest' | 'finished'

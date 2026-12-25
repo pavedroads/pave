@@ -43,7 +43,7 @@ function Overview({ answer, early }: { answer: App; early: boolean }) {
             {({ places }) => places.map(place => (
               <Fragment key={`${place.environment} ${place.version}`}>
                 <Line mark={<Health healthy={wellIn(place)} />} name={<b>{place.environment}</b>}>
-                  {place.version ? <Code>{place.version}{place.share !== undefined && place.share < 100 && ` ${place.share}%`}</Code> : <Quiet>waits for {place.waitsFor ?? 'a version'}</Quiet>}
+                  {place.version ? <Code>{place.version}{place.commit && ` ${place.commit}`}{place.share !== undefined && place.share < 100 && ` ${place.share}%`}</Code> : <Quiet>waits for {place.waitsFor ?? 'a version'}</Quiet>}
                 </Line>
                 {place.version && place.waitsFor && !place.says && <Quiet>{sentence(waits(place.waitsFor))}</Quiet>}
                 {place.says && <Quiet>{sentence(large(place.says))}</Quiet>}
