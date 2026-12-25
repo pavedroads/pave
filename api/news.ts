@@ -5,6 +5,8 @@ import type { Pave } from './pave.ts'
 import { isDigest } from './registry.ts'
 import type { Org } from './rights.ts'
 import { unzip } from './unzip.ts'
+import { takeNews } from './org-news.ts'
+import { takeSite } from './site.ts'
 
 const TOOLS = ['pave', 'golden-paths', 'workflows', 'clusters', 'guardrails', 'porthos', 'agents']
 const DAY = 24 * 3600_000
@@ -32,7 +34,7 @@ export class News {
   readonly take: Record<string, Take>
   readonly pace: number
   readonly next = new Map<string, number>()
-  constructor(pave: Pave, take: Record<string, Take>, pace = 1) { this.pave = pave; this.take = take; this.pace = pace }
+  constructor(pave: Pave, take: Record<string, Take>, pace = 1) { this.pave = pave; this.take = { site: takeSite(pave), news: takeNews(pave), ...take }; this.pace = pace }
 
   /** One round: every repository whose time has come. One that does not answer never holds up the others. */
   async look(): Promise<void> {
