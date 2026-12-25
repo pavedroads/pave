@@ -433,7 +433,7 @@ pave team open checkout --wiki
 
 ### pave team retire
 
-End it, once it has no apps. **Pave can't do this yet. Until it can, ask Platform.** For engineers and approvers.
+End it, once it has no apps. For engineers and approvers.
 
 ```sh
 pave team retire merchants
