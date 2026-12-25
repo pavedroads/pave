@@ -8,7 +8,7 @@ import { get } from '../pave.ts'
 import { hidden, need } from '../questions.ts'
 import { meant } from '../read.ts'
 import { bold, columns, day, dim, list as listed } from '../say.ts'
-import { seal } from '../seal.ts'
+import { digestOf, seal } from '../seal.ts'
 import { asked, planned } from './app.ts'
 
 /** Every name that app.yaml on main lists, and since when each place has a value. */
@@ -40,7 +40,9 @@ export async function set(input: Input): Promise<Output> {
   const key = keyOf(environment)
   const value = await hidden(`Value of ${name} for ${environment}, you will not see it:`)
   if (!value) throw yours('That was empty. Nothing was changed.')
-  return asked(input, '/v1/secrets', { ...body, sealed: seal(value, key, { environment, app, component, name }) }, {
+  const sealed = seal(value, key, { environment, app, component, name })
+  if (environment === 'production') input.say(`Whoever says yes sees these 16 letters too. Compare them: ${digestOf(sealed).slice(7, 23)}`)
+  return asked(input, '/v1/secrets', { ...body, sealed }, {
     again: `pave secret list ${app}`,
     done: () => [`${environment} has ${name}. ${app}/${component} gets it at its next start.`],
   })

@@ -95,7 +95,7 @@ export function read(typed: string[]): Typed & { topic?: string } {
 
   const known = [...(command.flags ?? []), ...common(command)]
   for (const [name, value] of given) {
-    const flag = known.find(f => f.name === name || f.also?.includes(name))
+    const flag = known.find(f => f.name === name)
     if (!flag) {
       const hint = meant(name, known.map(f => f.name))
       throw yours(`--${name} is not a flag of pave ${command.words}.${hint ? ` Did you mean --${hint}?` : ''}`, hint ? undefined : `See its flags: pave ${command.words} --help`)
@@ -124,7 +124,7 @@ export const common = (command: Command): Flag[] => [
     { name: 'plan', what: 'say what would happen, change nothing' },
     ...(command.changes === 'pave' ? [
       { name: 'wait', what: 'wait until it is ready' },
-      { name: 'reason', value: 'TEXT', what: 'goes on the record', also: ['because'] },
+      { name: 'reason', value: 'TEXT', what: 'goes on the record' },
     ] : []),
   ] : []),
   { name: 'json', what: 'for scripts: the answer of Pave as it is, asks nothing' },

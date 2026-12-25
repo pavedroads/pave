@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { createPublicKey, verify } from 'node:crypto'
+import { readFileSync, symlinkSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { readable } from '../do/run.ts'
+import { callers, fits } from '../run/ways.ts'
+import { platform } from './help.ts'
+
+const docker = spawnSync('docker', ['version'], { stdio: 'ignore' }).status === 0
+const dockerfile = 'FROM ghcr.io/pavedroads/images/node-26:2026.12.25@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661\nCOPY build/app /app/\nENTRYPOINT ["/nodejs/bin/node", "/app/main.js"]\n'
+const file = (name: string, more: string) => `name: ${name}\nowner: checkout\ncomponents:\n  api:\n    type: api\n${more}`
+// Answers with all that it got, and with what the others say.
+const shows = `import { createServer } from 'node:http'
+const { PORT, PAYMENTS_URL, CARD_PROCESSOR_URL, ...env } = process.env
+const ask = async (url, more) => { const a = await fetch(url, more); return { status: a.status, body: await a.json() } }
+createServer(async (q, a) => {
+  if (q.url === '/health') return a.end()
+  a.end(JSON.stringify({ part: process.argv[2], key: env.CARD_PROCESSOR_KEY, days: env.REFUND_WINDOW_DAYS, keys: env.CALLER_KEYS, hold: await ask(PAYMENTS_URL + '/holds/17?x=1'), card: await ask(CARD_PROCESSOR_URL + '/charges', { method: 'POST' }), pass: q.headers.authorization }))
+}).listen(PORT)`
+const asked = async (address: string, headers = {}) => (await fetch(address, { headers })).json() as Promise<any>
+
+test('Every call goes to a stand-in, every secret is made up, and whoever may call has a pass for this run', async t => {
+  const { until, write } = await platform(t)
+  write('app.yaml', file('shows', '    openTo: {merchant-app: [ask], public: [read]}\n    calls: [payments, partner/card-processor]\n    settings: {REFUND_WINDOW_DAYS: 90}\n    environments: {development: {settings: {REFUND_WINDOW_DAYS: 120}}}\n    secrets: [CARD_PROCESSOR_KEY]\n'))
+  write('Dockerfile', dockerfile)
+  write('build/app/main.js', shows)
+  write('build/app/package.json', '{"type":"module"}')
+  write('tests/stand-ins/payments.json', '[{"method": "GET", "path": "/holds/{id}", "answer": {"status": 200, "body": {"state": "held"}}}]')
+  const run = await until('app run', /Stop it with/)
+  const address = /running api (\S+)/.exec(run.said())![1], header = readFileSync(/-H @(\S+)/.exec(run.said())![1], 'utf8').trim()
+  const got = await asked(address, { authorization: header.replace('Authorization: ', '') })
+  assert.equal(got.part, 'api')
+  assert.equal(got.days, '120', 'the setting of development counts')
+  assert.match(got.key, /^made-up-/)
+  assert.deepEqual(got.hold, { status: 200, body: { state: 'held' } })
+  assert.equal(got.card.status, 503)
+  assert.match(got.card.body.message, /^Nobody plays card-processor for POST \/charges\. Write the answer into tests\/stand-ins\/card-processor\.json$/)
+
+  const [head, body, seal] = got.pass.replace('Bearer ', '').split('.'), said = JSON.parse(Buffer.from(body, 'base64url').toString())
+  assert.ok(verify('RSA-SHA256', Buffer.from(`${head}.${body}`), createPublicKey({ key: JSON.parse(got.keys).keys[0], format: 'jwk' }), Buffer.from(seal, 'base64url')), 'the keys that the app got fit the pass')
+  assert.deepEqual(said.aud, ['shows'])
+  assert.match(said['kubernetes.io'].namespace, /^dp-pavedroads-merchant-app-development-[0-9a-f]{8}$/)
+  assert.equal(await run.stop(), 0)
+
+  const next = await until('app run', /Stop it with/)
+  const now = await asked(/running api (\S+)/.exec(next.said())![1])
+  assert.notEqual(JSON.parse(now.keys).keys[0].n, JSON.parse(got.keys).keys[0].n, 'the next run has another key, so it refuses the old pass')
+  await next.stop()
+})
+
+test('Yuki tries refunds', { skip: !docker && 'needs Docker', timeout: 60_000 }, async t => {
+  const { pave, until, write, folder } = await platform(t), name = `pave-try-${process.pid}`
+  t.after(() => spawnSync('docker', ['volume', 'rm', '--force', `pave-${name}-db`], { stdio: 'ignore' }))
+  write('app.yaml', file(name, '    uses: [db]\nresources:\n  db: {type: database, keep: 1 day}\n'))
+  write('Dockerfile', dockerfile)
+  write('build/app/package.json', '{"type":"module"}')
+  write('build/app/main.js', `import { createServer } from 'node:http'
+import postgres from 'postgres'
+const db = postgres(process.env.DB_URL, { onnotice() {} })
+await db\`create table if not exists refunds (what text)\`
+createServer(async (q, a) => {
+  if (q.url === '/health') return a.end()
+  if (q.method === 'POST') await db\`insert into refunds values ('asked by Yuki')\`
+  a.end(JSON.stringify((await db\`select what from refunds\`).map(r => r.what)))
+}).listen(process.env.PORT)`)
+  symlinkSync(join(import.meta.dirname, '../../node_modules'), join(folder, 'build/app/node_modules'))
+  write('tables/test-data.sql', "insert into refunds values ('from the test data')")
+  const first = await until('app run', /Stop it with/)
+  assert.match(first.said(), /running db, a database of your own\n/)
+  const address = /running api (\S+)/.exec(first.said())![1]
+  assert.deepEqual(await (await fetch(address, { method: 'POST' })).json(), ['from the test data', 'asked by Yuki'])
+  assert.match((await pave('app run')).err, /runs already in another terminal of this laptop\./)
+  assert.equal(await first.stop(), 0)
+
+  const second = await until('app run', /Stop it with/)
+  assert.match(second.said(), /with the data of last time/)
+  assert.deepEqual(await asked(/running api (\S+)/.exec(second.said())![1]), ['from the test data', 'asked by Yuki'], 'the data stayed, and the test data came in once')
+  await second.stop()
+  assert.equal(spawnSync('docker', ['ps', '--quiet', '--filter', `label=dev.pavedroads.app=${name}`], { encoding: 'utf8' }).stdout, '', 'nothing runs on')
+})
+
+test('An app that stops by itself says why', async t => {
+  const { pave, write } = await platform(t)
+  write('app.yaml', file('breaks', ''))
+  write('Dockerfile', dockerfile)
+  write('build/app/main.js', "console.error('REFUND_WINDOW_DAYS is missing'); process.exit(1)")
+  const ran = await pave('app run')
+  assert.equal(ran.exit, 3)
+  assert.match(ran.out, /api REFUND_WINDOW_DAYS is missing/)
+  assert.equal(ran.err, 'api stopped by itself.\nIts last lines above say why.')
+})
+
+test('Small things of the run', () => {
+  assert.ok(fits('/refunds/{id}/lines', '/refunds/17/lines'))
+  assert.ok(!fits('/refunds/{id}', '/refunds/'))
+  assert.ok(!fits('/refunds/{id}', '/refunds/17/lines'))
+  assert.deepEqual(callers({ 'merchant-app': ['ask'], public: ['read'], 'team/checkout': ['read'], 'partner/bank': ['tell'] }), ['merchant-app'])
+  assert.equal(readable('{"time":"2026-12-25T03:00:00Z","level":"info","component":"api","event":"call","method":"GET","status":200,"trace":"x"}'), 'call, method GET, status 200')
+  assert.equal(readable('plain words'), 'plain words')
+})
