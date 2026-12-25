@@ -1,9 +1,9 @@
 // The tasks of our agents. A task may do little, and Pave asks at every step: the card, the switch, and the three limits. Nothing here believes what a task says about itself.
 // Its program runs elsewhere and only calls. Its pass is the one of its pod, and the pod has the name of the task: r-1042 for the record R-1042.
-import { mayChange, mayStep, milliseconds, pounds, asPounds } from '@pavedroads/agents'
+import { mayChange, mayStep, milliseconds, pauseOf, pounds, asPounds } from '@pavedroads/agents'
 import { callFor, wrongWithAsk } from '@pavedroads/specs/api'
 import { agentsOf, standingOf, stateOf } from './agents.ts'
-import { checksOf, fileOf, filesOf, handOver, notesOf, sentenceOf, start, tell, type Change } from './hand-over.ts'
+import { bringUp, checksOf, fileOf, filesOf, handOver, notesOf, sentenceOf, start, tell, type Change } from './hand-over.ts'
 import { No, limit, notThere, notYou, ours, wrong } from './no.ts'
 import type { Pave } from './pave.ts'
 import { OtherAsk, type Entry, type Row, type Said } from './records.ts'
@@ -19,16 +19,18 @@ export type Work = {
   about: { name: string; version: string; file: string }; pullRequest?: { number: number; by: string; to: string }; versions: Record<string, Version[]>
 }
 type Tried = { n: number; title: string; files: string[]; pullRequest: number; commit: string; checks: 'unread' | 'green' | 'red'; says: string }
-/** `head`: the commit that it reads now. `on`: the commit of main below its own one. */
-export type Task = { name: string; record: string; row: Row; work: Work; entries: Entry[]; began?: { began: string; until: string }; head?: string; on?: string; tries: Tried[]; ended?: Entry }
+/** `head`: the commit that it reads now. `from`: what Dependabot wrote, or main. `on`: the commit of main below its own one. */
+export type Task = { name: string; record: string; row: Row; work: Work; entries: Entry[]; began?: { began: string; until: string }; head?: string; from?: string; on?: string; tries: Tried[]; ended?: Entry }
 
 const MINUTE = 60_000, MOST = 400                                        // lines in one record: far more than any good task needs
 export async function taskOf(pave: Pave, record: string): Promise<Task | undefined> {
   const row = await pave.records.row(record)
   if (row?.ask !== 'agent-task') return undefined
   const entries = await pave.records.entries(record), of = (what: string) => entries.filter(entry => entry.what === what), began = of('task-began')[0]?.data as { began: string; until: string; from: string; on: string } | undefined
-  const tries = of('handed-over').map(({ data }) => { const said = of('checks').findLast(one => one.data.try === data.try)?.data; return { ...data, n: data.try, checks: said?.state === 'green' || said?.state === 'red' ? said.state : 'unread', says: said?.printed ?? '' } as Tried })
-  return { name: record.toLowerCase(), record, row, work: entries[0]!.data as Work, entries, tries, ended: of('task-ended')[0], ...(began ? { began, on: began.on, head: tries.at(-1)?.commit ?? began.from } : {}) }
+  // Pave brought the last one onto the new main: then that commit counts, and what the checks said about the old one does not.
+  const at = entries.findLastIndex(entry => entry.what === 'brought-up'), up = entries[at]?.data
+  const tries = of('handed-over').map(({ data }) => { const mine = up?.try === data.try, said = entries.findLast((one, i) => one.what === 'checks' && one.data.try === data.try && (!mine || i > at))?.data; return { ...data, ...(mine ? { commit: up!.commit } : {}), n: data.try, checks: said?.state === 'green' || said?.state === 'red' ? said.state : 'unread', says: said?.printed ?? '' } as Tried })
+  return { name: record.toLowerCase(), record, row, work: entries[0]!.data as Work, entries, tries, ended: of('task-ended')[0], ...(began ? { began, on: up?.on ?? began.on, from: up?.from ?? began.from, head: tries.at(-1)?.commit ?? began.from } : {}) }
 }
 
 /** What the model cost so far. Whoever stands in front of the model counts it, never the task. */
@@ -110,7 +112,13 @@ const does = (name: string, work: Do): Route[3] => async (call, caller) => {
 const begin: Do = async ({ pave }, task) => {
   await may(pave, task, 'begin')
   const { work, row, tries } = task, { card } = (await agentsOf(pave)).get(work.agent)!, { agent, lead, repository, event, about, pullRequest } = work, began = task.began?.began ?? new Date(Date.now()).toISOString()
-  const said: Said = task.began ? [work.agent, 'task-began-again', {}] : [work.agent, 'task-began', { began, until: new Date(Date.parse(began) + milliseconds(card.limits.time)).toISOString(), ...await start(pave, task) }]
+  const where = task.began ? {} : await start(pave, task)
+  if (!where) {                                                                                  // somebody was faster: nobody waits for this one, and nobody gets a page about it
+    const text = `Pull request ${pullRequest!.number} is closed already, so nothing was to do`
+    await pave.records.end(task.record, 'done', 'pave', { text })
+    throw notYou(text)
+  }
+  const said: Said = task.began ? [work.agent, 'task-began-again', {}] : [work.agent, 'task-began', { began, until: new Date(Date.parse(began) + milliseconds(card.limits.time)).toISOString(), ...where }]
   const before = tries.map(({ title, files, checks, says }) => ({ title, files, checks, says }))
   return { body: { task: task.name, agent, lead, work: work.work, app: row.app, team: row.team, repository, event, about, ...(pullRequest ? { pullRequest } : {}), tries: Number(card.limits.tries), began, ...(task.began ? { before } : {}) }, said }
 }
@@ -136,7 +144,8 @@ const change: Do = async ({ pave, body, key }, task) => {
 }
 const checks: Do = async ({ pave }, task) => {
   await may(pave, task, 'run-checks')
-  const said = await checksOf(pave, task), n = task.tries.length, last = task.entries.findLast(entry => entry.what === 'checks')
+  const { up, ...said } = await checksOf(pave, task), n = task.tries.length, last = task.entries.findLast(entry => entry.what === 'checks')
+  if (up) return { body: said, said: ['pave', 'brought-up', up] }
   return { body: said, ...(last?.data.try === n && last.data.state === said.state ? {} : { said: ['pave', 'checks', { try: n, state: said.state, ...(said.says ? { printed: said.says } : {}) }] as Said }) }
 }
 /** No agent has earned level 3, so a person reads everything. */
@@ -178,11 +187,14 @@ async function cost({ pave, params, body }: Call, caller: Caller): Promise<Answe
   return { body: { record } }
 }
 
+/** Where people read what an agent left: its pull request on the approval page. Without one: its record. */
+export const pageOf = (pave: Pave, { record, tries, work }: Task): string => { const own = tries.at(-1)?.pullRequest; return own ? `${pave.address('approve')}/requests/${work.repository}/${own}` : pave.page(record) }
+
 /** For `pave todo`: what an agent left for a person of the app's team. */
 export async function tasksWait(pave: Pave, who: Somebody): Promise<{ record: string; what: string; app?: string; since: string; page: string }[]> {
   const teams = who.teams.filter(one => ['engineer', 'approver'].includes(one.role)).map(one => one.team)
   const rows = await pave.records.sql<{ record: string; at: Date }[]>`select r.record, e.at from records r join steps s on s.record = r.record and s.name = 'agent-is-read' and s.state in ('waiting', 'running') join entries e on e.record = r.record and e.what = 'task-ended' where r.ask = 'agent-task' and r.state = 'open' and r.team = any(${teams}) and exists (select 1 from steps w where w.record = r.record and w.name = 'agent-works' and w.state = 'done') order by e.at limit 50`
-  const all = await Promise.all(rows.map(async ({ record, at }) => { const task = (await taskOf(pave, record))!; return { record, what: `${task.work.agent} in ${task.row.app}: ${sentenceOf(task, { ...task.ended!.data, says: task.ended!.data.text })}`, app: task.row.app ?? undefined, since: at.toISOString(), page: pave.page(record) } }))
+  const all = await Promise.all(rows.map(async ({ record, at }) => { const task = (await taskOf(pave, record))!; return { record, what: `${task.work.agent} in ${task.row.app}: ${sentenceOf(task, { ...task.ended!.data, says: task.ended!.data.text })}`, app: task.row.app ?? undefined, since: at.toISOString(), page: pageOf(pave, task) } }))
   return all.filter((one, i) => all.findIndex(other => other.record === one.record) === i)
 }
 
@@ -220,6 +232,9 @@ export function taskSteps(pave: Pave): Record<string, Handler> {
       const pull = number && await pave.github.with(task.work.repository, { pull_requests: 'read' }).get(`/pulls/${number}`)
       if (pull?.merged_at) { job.say('pave', 'task-was-read', { pullRequest: number }); return { done: { number } } }
       if (pull?.state === 'closed') throw new End(own ? 'refused' : 'done', `Somebody closed pull request ${number}`)
+      // Dependabot brings its own one onto the new main, and Pave lays the agent's files on top. Not while the agent is stopped: then a person looks first.
+      const up = own && !pauseOf((await stateOf(pave.records.sql)).now, task.work.agent) ? await bringUp(pave, task, pull) : undefined
+      if (up) job.say('pave', 'brought-up', up)
       if (!pull && Date.now() - Date.parse(task.ended!.at) > 7 * 24 * 60 * MINUTE) return { done: {} }
       return { wait: 60, for: own ? `two people of ${team}, who read pull request ${own}` : `${team}, because ${task.work.agent} did not manage it` }
     },

@@ -85,7 +85,7 @@ async function openAsks(pave: Pave, app: string): Promise<object[]> {
 /** What the person was told when they asked. The first version of an app goes live faster than a later one, and an open look waits for no yes any more. */
 const usually = async (pave: Pave, row: Row, waits = ''): Promise<string> =>
   /^the end of the look/.test(waits) ? '5 to 60 minutes' : (await pave.records.known({ record: row.record }))?.answer?.usually ?? USUALLY[row.ask] ?? ''
-const USUALLY: Record<string, string> = { create: '10 minutes', image: '10 minutes', release: '53 minutes after the yes', rollback: 'under 5 minutes', pause: '1 minute', resume: '1 minute', partner: '1 working day', exception: '1 working day', secret: '1 minute', access: 'as long as the yes takes', alarm: 'as long as the trouble lasts', version: '10 minutes, and then as long as the yes takes' }
+const USUALLY: Record<string, string> = { create: '10 minutes', image: '10 minutes', release: '53 minutes after the yes', rollback: 'under 5 minutes', pause: '1 minute', resume: '1 minute', partner: '1 working day', exception: '1 working day', secret: '1 minute', access: 'as long as the yes takes', alarm: 'as long as the trouble lasts', 'agent-task': 'as long as its card says, and then as long as the reading takes', 'agent-pause': '1 minute', 'agent-resume': 'as long as the yes takes', version: '10 minutes, and then as long as the yes takes' }
 
 /** Asked for, and its line in `org` is not on main yet: in its first minutes an app is known by its open ask. */
 async function begun(pave: Pave, org: Org, app: string): Promise<{ team: string; purpose: string; tier: string } | undefined> {

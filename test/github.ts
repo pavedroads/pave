@@ -221,7 +221,7 @@ export class StandInGitHub {
       const tree = new Map(base ?? [])
       for (const one of body.tree) {
         if (one.path.startsWith('.github/workflows/') && given?.may.workflows !== 'write') return shut
-        one.sha === null ? tree.delete(one.path) : tree.set(one.path, one.content)
+        one.sha === null ? tree.delete(one.path) : tree.set(one.path, one.content ?? repo.blobs.get(one.sha))
       }
       const sha = sha1(JSON.stringify([...tree]))
       repo.trees.set(sha, tree)

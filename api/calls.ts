@@ -19,6 +19,7 @@ import { answerLetter, letters, numberOf, readSecret, sealOf } from './secrets.t
 import { path, type Answer, type Call, type Route } from './server.ts'
 import { isTool, newVersion, versionAsks } from './tools.ts'
 import { meant } from './words.ts'
+import { pageOf, taskOf } from './tasks.ts'
 
 /** The team of an app, or a no that helps. */
 export function teamOf(org: Org, app: string): string {
@@ -270,8 +271,9 @@ async function yes(call: Call): Promise<Answer> {
   if (!row) throw notThere(`There is no record ${call.params[0]}`)
   if (row.state !== 'open') throw new No(409, `${row.record} has ended: ${row.state}`, '/no/already-under-way/')
   if (row.person === call.who.name) throw notYou('You asked for this. Somebody else has to agree')
-  // An agent goes on when a second person types the same command. The approval page knows nothing about it.
-  return { body: { page: row.ask.startsWith('agent-') ? call.pave.page(row.record) : call.pave.yesPage(row.record) } }
+  // What an agent wrote is read on the approval page, like any other change. An agent goes on when a second person types the same command: that page knows nothing about it.
+  const task = await taskOf(call.pave, row.record)
+  return { body: { page: task ? pageOf(call.pave, task) : row.ask.startsWith('agent-') ? call.pave.page(row.record) : call.pave.yesPage(row.record) } }
 }
 /** Whoever asked does not want it any more. It ends at once, unless somebody agreed already: then it is on its way. */
 async function takeBack(call: Call): Promise<Answer> {
