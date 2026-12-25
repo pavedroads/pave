@@ -10,13 +10,16 @@ ENV npm_config_build_from_source=true npm_config_nodedir=/usr/local JOBS=max YAR
 USER node
 WORKDIR /app
 
-FROM tools AS source
+# With OpenRiti's own list of packages. `./try list` makes ours out of it.
+FROM tools AS template
 # v1.4.0-m.4 of https://github.com/openriti-platform/portal-template
 ADD --chown=node:node https://github.com/openriti-platform/portal-template.git#28d17dc45c561d11096edf721ca7d1480ef80ecf ./
 COPY --chown=node:node portal.patch /tmp/
 RUN git apply /tmp/portal.patch
-COPY --chown=node:node yarn.lock ./
 COPY --chown=node:node plugin/package.json plugins/pave/
+
+FROM template AS source
+COPY --chown=node:node yarn.lock ./
 
 FROM source AS build
 # Nothing in C is needed to make the pages, so nothing is compiled for them.

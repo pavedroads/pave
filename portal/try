@@ -4,6 +4,7 @@
 #   ./try up       starts it, then open http://portal.pavedroads.localhost:7090
 #   ./try test     all tests: the words, the stand-in, then each page in a browser without a window
 #   ./try down     takes away everything that it started
+#   ./try list     makes yarn.lock again: the packages of OpenRiti, and a mended version of each that has a serious known flaw
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 image=${IMAGE:-ghcr.io/pavedroads/portal:try}
@@ -59,6 +60,15 @@ test_all() {
     -e PORT=$port -v "$here:/portal:ro" -v "$here/test/pictures:/pictures" $node node --test /portal/test/pages.test.ts
 }
 
+# It begins with OpenRiti's own list each time, so nothing depends on what ours says now.
+list() {
+  local made
+  docker build --file "$here/make.Dockerfile" --target template --tag portal-try-list "$here"
+  made=$(docker run --rm --name portal-try-list "${closed[@]}" -v "$here/list.mjs:/tmp/list.mjs:ro" portal-try-list node /tmp/list.mjs)
+  printf '%s\n' "$made" > "$here/yarn.lock"
+  docker image rm portal-try-list >/dev/null
+}
+
 # What the image holds, in build/. `npm run build` at the top calls this too.
 files() { rm -rf "$here/build" && docker build --file "$here/make.Dockerfile" --target files --output "type=local,dest=$here/build" "$here"; }
 
@@ -68,5 +78,6 @@ case ${1:-} in
   up) up ;;
   test) test_all ;;
   down) down ;;
-  *) sed -n '2,6s/^# *//p' "$0"; exit 3 ;;
+  list) list ;;
+  *) sed -n '2,7s/^# *//p' "$0"; exit 3 ;;
 esac

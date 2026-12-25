@@ -271,6 +271,22 @@ test("Nobody is offered in OpenRiti's own pages what only Pave may do", async ()
   assert.doesNotMatch(await page.sees('Copy URL'), /Delete/)
 })
 
+test('Nobody adds a source to the catalogue or starts a form, and the server makes no documentation', async () => {
+  // Sources and documentation are switched off in portal.patch. A new version of Backstage could call these settings otherwise, and no page would show it.
+  const page = await as('Leila Haddad')
+  const ask = (method: string, path: string, body?: object): Promise<string> => page.run(`(async () => {
+    const { backstageIdentity } = await (await fetch('/api/auth/openriti-auth/refresh?optional&env=development', { headers: { 'x-requested-with': 'XMLHttpRequest' } })).json()
+    const headers = { authorization: 'Bearer ' + backstageIdentity.token, 'content-type': 'application/json' }
+    const answer = await fetch('${path}', { method: '${method}', headers, body: ${JSON.stringify(body && JSON.stringify(body))} })
+    return answer.status + ' ' + await answer.text()
+  })()`)
+  const source = { type: 'url', target: 'https://github.com/pavedroads/pave/blob/main/catalog-info.yaml' }
+  assert.match(await ask('POST', '/api/catalog/locations', source), /^403 /)
+  assert.match(await ask('POST', '/api/catalog/locations?dryRun=true', source), /^400 .*No processor was able to handle reading/)
+  assert.match(await ask('POST', '/api/scaffolder/v2/dry-run', { template: {}, values: {}, directoryContents: [] }), /^403 /)
+  assert.equal(await ask('GET', '/api/techdocs/sync/pavedroads/component/refunds-api'), '200 event: finish\ndata: {"updated":false}\n\n')
+})
+
 test('An app is called an app, and our organisation an organisation, also in the pages of OpenRiti', async () => {
   const page = await as('Leila Haddad')
   await page.open(site + refunds)
