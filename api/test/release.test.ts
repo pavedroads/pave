@@ -154,7 +154,7 @@ test('A first version: closed until it was healthy for ten minutes, and a word b
   w.deploy()
   const closed = 'v1.0.0 runs. It stays closed for ten minutes, until 05:10, and then it gets every call'
   w.kube.state('refunds', 'production', (_, wish) => ({ main: wish, step: 'closed', open: false }), closed)
-  const during = await w.until('the answer', async () => { const said = await get('/v1/apps/refunds/releases'); return said.next?.says === closed && said })
+  const during = await w.until('the answer', async () => { const said = await get('/v1/apps/refunds/releases'); return said.next?.says === closed && said.versions[0]?.share !== undefined && said })      // the page of the version comes a moment after the sentence
   const place = (await get('/v1/apps/refunds')).runs.places[0]
   assert.deepEqual([during.versions[0]?.share, place.share], [0, 0], 'it has no calls yet')
   assert.match(place.says, /^nobody can call it yet\. It opens at \d\d:\d\d, after ten healthy minutes$/)
