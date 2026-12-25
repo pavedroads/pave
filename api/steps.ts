@@ -95,7 +95,7 @@ export class Steps {
   /** What an open record waits for, and since when. */
   async waitsFor(record: string): Promise<{ step: string; for: string; since?: string; failing?: true } | undefined> {
     const [next] = await this.records.sql<{ name: string; result: any }[]>`select name, result from steps where record = ${record} and state in ('waiting', 'running') order by n limit 1`
-    return next && { step: next.name, for: next.result?.for ?? '', ...(next.result?.since ? { since: next.result.since } : {}), ...(next.result?.failing ? { failing: true as const } : {}) }
+    return next && { step: next.name, for: next.result?.for || 'its next step, which begins in a few seconds', ...(next.result?.since ? { since: next.result.since } : {}), ...(next.result?.failing ? { failing: true as const } : {}) }
   }
 
   /** Lets what is under way come to its end, and begins nothing new. */
