@@ -2,7 +2,7 @@
 import { commands, nouns, type Command } from './commands.ts'
 import { exits } from './ends.ts'
 import { common } from './read.ts'
-import { bold, columns, dim } from './say.ts'
+import { bold, columns, dim, yellow } from './say.ts'
 import { rolesOf, signedIn } from './sign-in.ts'
 
 const headings: [string, string][] = [
@@ -10,6 +10,8 @@ const headings: [string, string][] = [
   ['team', 'your people, board and wiki'], ['secret', 'values that nobody sees again'], ['agent', 'helpers that work for a named person'], ['login logout whoami doctor todo why completion', 'you'],
 ]
 const typedArgs = (command: Command) => (command.args ?? []).map(arg => arg.optional ? `[${arg.name}]` : `<${arg.name}>`).join(' ')
+
+export const notYet = "Pave can't do this yet. Until it can, ask Platform."
 
 /** What somebody's role can do. Nobody signed in, or a role we don't know: everything. The API decides, not this list. */
 function forMe(): Command[] {
@@ -53,6 +55,7 @@ function aboutOne(command: Command): string[] {
   const flags = [...(command.flags ?? []), ...common(command).filter(flag => !command.flags?.some(f => f.name === flag.name))]
   return [
     `${bold(`pave ${command.words}`)}: ${command.says}`,
+    ...(command.notYet ? ['', yellow(notYet)] : []),
     ...(command.more ? ['', ...wrap(command.more)] : []),
     '', bold('type'), `  pave ${[command.words, typedArgs(command)].filter(Boolean).join(' ')} [flags]`,
     ...(command.args?.length ? ['', ...columns(command.args.map(arg => [arg.name, arg.what]), '  ')] : []),

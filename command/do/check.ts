@@ -8,20 +8,21 @@ import { changes } from '../changes.ts'
 import type { Input, Output } from '../commands.ts'
 import { costLine } from '../cost.ts'
 import { checkDockerfile } from '../dockerfile.ts'
-import { dim, green, red, yellow } from '../say.ts'
+import { dim, green, plain, red, yellow } from '../say.ts'
 
 type Remark = { file: string, line: number, message: string, about?: string, page?: string }
 
 export const check = async (_input: Input): Promise<Output> => compared(fileHere(), await onMain())
 
-export function compared({ folder, text }: { folder: string, text: string }, main: Record<string, string> | undefined): Output {
+type Checked = Output & { body: { ok: boolean, problems: Remark[], notes: Remark[], changes: string[], cost?: string, comparedWithMain: boolean } }
+export function compared({ folder, text }: { folder: string, text: string }, main: Record<string, string> | undefined): Checked {
   let app = {} as App
   try { app = readApp(text) ?? app } catch { /* the check below names the line */ }
   const own = `${typeof app.name === 'string' ? app.name : basename(folder)}/app.yaml`
   const { ok, problems, notes } = main ? checkChange(main, { ...main, [own]: text }) : checkFile(own, text)
   const mine = (list: Remark[]) => list.filter(remark => remark.file === own).map(remark => ({ ...remark, file: 'app.yaml' }))
-  const wrong: Remark[] = [...problems.map(p => ({ ...p, file: p.file === own ? 'app.yaml' : p.file })), ...theDockerfile(folder, Object.values(app.components ?? {}).some(c => c?.type === 'custom'), main)]
-  const before = main?.[own] ? readApp(main[own]) : undefined, will = wrong.length ? [] : changes(before, app), cost = wrong.length || !main ? [] : costLine(before, app)
+  const wrong: Remark[] = [...problems.map(p => ({ ...p, file: p.file === own ? 'app.yaml' : p.file })), ...theDockerfile(folder, Object.values(app.components ?? {}).some(c => c?.type === 'custom'), main)].map(remark => ({ ...remark, message: plain(remark.message) }))
+  const before = main?.[own] ? readApp(main[own]) : undefined, will = wrong.length ? [] : changes(before, app).map(plain), cost = wrong.length || !main ? [] : costLine(before, app)
   return {
     body: { ok: ok && !wrong.length, problems: wrong, notes: mine(notes), changes: will, cost: cost[0], comparedWithMain: !!main },
     lines: [

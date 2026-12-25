@@ -41,7 +41,10 @@ function Map({ answer, chosen }: { answer: Apps; chosen?: string }) {
   // A line that runs behind a foreign box looks like a call that nobody agreed to. This order of boxes and lines, and these
   // distances, keep every line away from every foreign box, also when some of our apps are missing. A test looks at each map.
   const onTheMap = (name: string) => ways.some(w => w.from === name || w.to === name)
-  const nodes = [...answer.apps.map(a => ({ id: a.name, below: title(a.team) })).sort(byName), ...answer.partners.map(p => ({ id: p.name, below: 'partner' })).sort(byName)]
+  // It runs and may call somebody, but nobody asked for it with `pave`. A line without a box would hide exactly that.
+  const known = new Set([...answer.apps, ...answer.partners].map(a => a.name))
+  const strangers = [...new Set(answer.ways.flatMap(w => [w.from, w.to]))].filter(name => !known.has(name)).sort()
+  const nodes = [...answer.apps.map(a => ({ id: a.name, below: title(a.team) })).sort(byName), ...strangers.map(id => ({ id, below: 'no owner' })), ...answer.partners.map(p => ({ id: p.name, below: 'partner' })).sort(byName)]
     .filter(node => onTheMap(node.id))
   const alone = chosen ? [] : [...answer.apps, ...answer.partners].map(a => a.name).filter(name => !onTheMap(name)).map(plain)
   // The drawing fills the width that it gets, and is as high as it then needs. Two boxes must not fill a page.
@@ -86,7 +89,7 @@ function Map({ answer, chosen }: { answer: Apps; chosen?: string }) {
       <Card title="The same as a list">
         <Rows
           head={['App or partner', 'What it does', 'Calls', 'Is called by']}
-          rows={[...answer.apps, ...answer.partners.map(p => ({ ...p, team: undefined }))].map(a => [
+          rows={[...answer.apps, ...strangers.map(name => ({ name, purpose: 'Runs, but nobody asked for it with pave', team: undefined })), ...answer.partners.map(p => ({ ...p, team: undefined }))].map(a => [
             isPartner(a.name) ? <b>{title(plain(a.name))}</b> : <Link to={appPage(a.name)}><b>{a.name}</b></Link>,
             <>{a.purpose}{a.team && <>{a.purpose && '. '}<Link to={teamPage(a.team)}>{title(a.team)}</Link></>}</>,
             list(answer.ways.filter(w => w.from === a.name).map(w => plain(w.to))) || 'nobody',

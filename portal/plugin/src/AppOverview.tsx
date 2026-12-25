@@ -8,7 +8,7 @@ import { usePave } from './ask'
 import { CallsChart } from './CallsChart'
 import { appPage, partPage, teamPage, useApp } from './entity'
 import { Answered, Big, Card, Cards, Code, Figures, GoalMeter, Health, Line, Note, Quiet, RecordLink, Rows } from './look'
-import { askedBy, clock, count, day, large, moment, plain, pounds, sentence, some, takenBack, title, waits } from './words'
+import { askedBy, clock, count, day, large, moment, plain, pounds, sentence, some, takenBack, title, waiting, waits } from './words'
 
 export const AppOverview = () => <AppAnswer app={useApp().app} />
 
@@ -27,12 +27,13 @@ function Overview({ answer, early }: { answer: App; early: boolean }) {
         <Chip component="a" clickable size="small" label={title(answer.team)} href={teamPage(answer.team)} style={{ margin: '0 0 0 12px' }} />
         {answer.tier && <Chip size="small" label={answer.tier} style={{ margin: '0 0 0 8px' }} />}
       </Typography>
+      {early && <Typography style={{ marginBottom: 16 }}>It runs nowhere yet. Deploy, Logs, Metrics and Traces come with its first version, at this address.</Typography>}
       <Cards>
         {answer.open && answer.open.length > 0 && (
           <Card title="Under way">
             {answer.open.map(o => (
               <Typography key={o.record}>
-                {o.waitsFor ? waits(o.waitsFor) : 'Not ready yet'}{o.since && `, since ${moment(o.since, asOf)}`}.{o.usually && ` This usually takes ${o.usually}.`} Run record <RecordLink record={o.record} />.
+                {waiting(o.waitsFor || 'its next step', o.since && moment(o.since, asOf))}{o.usually && ` This usually takes ${o.usually}.`} Run record <RecordLink record={o.record} />.
               </Typography>
             ))}
           </Card>
@@ -44,7 +45,7 @@ function Overview({ answer, early }: { answer: App; early: boolean }) {
                 <Line mark={<Health healthy={place.healthy} />} name={<b>{place.environment}</b>}>
                   {place.version ? <Code>{place.version}{place.share !== undefined && place.share < 100 && ` ${place.share}%`}</Code> : <Quiet>waits for {place.waitsFor ?? 'a version'}</Quiet>}
                 </Line>
-                {place.version && place.waitsFor && <Quiet>{sentence(waits(place.waitsFor))}</Quiet>}
+                {place.version && place.waitsFor && !place.says && <Quiet>{sentence(waits(place.waitsFor))}</Quiet>}
                 {place.says && <Quiet>{sentence(large(place.says))}</Quiet>}
               </Fragment>
             ))}

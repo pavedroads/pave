@@ -25,6 +25,9 @@ Merge the pull request that the answer names. You can't yet? `pave exception req
 **`Nothing answers at http://api.pavedroads.localhost:7080.`**
 The platform is reached through SSH, and that way is closed. `pave doctor` says how to open it.
 
+**`Pave can't do this yet.`**
+The command is newer than the Pave that answers. Nothing was changed. Ask Platform.
+
 **`Touch your key once more`**
 Some things in production want your second factor again, even when you signed in this morning: stop, start, go back. It takes a second, and it means that a stolen laptop alone can't do them.
 

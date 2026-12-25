@@ -8,7 +8,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "test": "node --test \"{api,cells,command,releases,tables,test}/**/*.test.ts\" portal/test/build.test.ts portal/test/stand-in.test.ts portal/test/words.test.ts",
+    "test": "node --test --test-timeout=300000 \"{api,cells,command,releases,tables,test}/**/*.test.ts\" portal/test/build.test.ts portal/test/stand-in.test.ts portal/test/words.test.ts",
     "types": "tsc --noEmit",
     "check": "npm run types && npm test",
     "build": "node build.ts && node portal/build.ts"

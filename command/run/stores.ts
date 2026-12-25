@@ -50,7 +50,8 @@ exec weed -logtostderr=true server -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -vo
 }
 
 const docker = (...args: string[]) => spawnSync('docker', args, { encoding: 'utf8', windowsHide: true })
-export const containerOf = (app: string, name: string) => `pave-${app}-${name}`
+/** No name of ours has a dot in it, so two apps never come to the same container: merchant with app-db, and merchant-app with db. */
+export const containerOf = (app: string, name: string) => `pave-${app}.${name}`
 
 export function needsDocker(): void {
   const { error, status } = docker('version', '--format', '{{.Server.Version}}')
@@ -66,13 +67,20 @@ async function imageFor(type: string, say: (line: string) => void): Promise<stri
   throw onLaptop(`We could not fetch the image for ${type}.`, 'Is this laptop online? Then type pave app run again.')
 }
 
+/** Whatever another run uses right now is not touched, neither its containers nor its data. */
+function nobodyElse(app: App, names: string[]): void {
+  for (const name of names) {
+    const pid = Number(docker('inspect', '--format', '{{index .Config.Labels "dev.pavedroads.pid"}}', containerOf(app.name, name)).stdout.trim())
+    if (pid && pid !== process.pid && lives(pid)) throw yours(`${app.name} runs already in another terminal of this laptop.`, 'Stop it there with Ctrl+C.', no('already-under-way'))
+  }
+}
+
 /** Starts one store. What an earlier run left behind goes first, unless that run still lives. */
 export async function start(app: App, name: string, say: (line: string) => void): Promise<Store> {
   const { type } = app.resources![name], how = starts[type], container = containerOf(app.name, name), volume = container
   const word = randomBytes(18).toString('base64url')
   const image = await imageFor(type, say)
-  const pid = Number(docker('inspect', '--format', '{{index .Config.Labels "dev.pavedroads.pid"}}', container).stdout.trim())
-  if (pid && lives(pid)) throw yours(`${app.name} runs already in another terminal of this laptop.`, 'Stop it there with Ctrl+C.', no('already-under-way'))
+  nobodyElse(app, [name])
   docker('rm', '--force', container)
   const fresh = docker('volume', 'inspect', volume).status !== 0
   const ran = spawnSync('docker', [
@@ -139,5 +147,9 @@ export function stopAll(app: string): number {
   stop(there)
   return there.length
 }
-/** For --fresh: the data of last time goes, of this app only. */
-export const forget = (app: App) => { for (const name of Object.keys(app.resources ?? {})) { docker('rm', '--force', containerOf(app.name, name)); docker('volume', 'rm', '--force', containerOf(app.name, name)) } }
+/** For --fresh: the data of last time goes, of this app only, and never the data of a run that lives. */
+export function forget(app: App): void {
+  const names = Object.keys(app.resources ?? {})
+  nobodyElse(app, names)
+  for (const name of names) { docker('rm', '--force', containerOf(app.name, name)); docker('volume', 'rm', '--force', containerOf(app.name, name)) }
+}

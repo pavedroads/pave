@@ -71,7 +71,9 @@ function theTools(): Finding[] {
   if (!folder) return found
   const has = (file: string) => existsSync(join(folder, file)), text = (file: string) => readFileSync(join(folder, file), 'utf8')
   if (has('package.json')) {
-    const wanted = Number(/\d+/.exec(JSON.parse(text('package.json')).engines?.node ?? '26')![0])
+    let wants: { engines?: { node?: string } } | null = null
+    try { wants = JSON.parse(text('package.json')) } catch (error) { found.push({ what: 'package.json', how: 'ill', says: `is not JSON: ${(error as Error).message}`, do: `Mend it in ${join(folder, 'package.json')}. npm can't read it either.` }) }
+    const wanted = Number(/\d+/.exec(String(wants?.engines?.node ?? '26'))?.[0] ?? 26)
     found.push(tool('Node', wanted, versionOf('node', '--version'), 'https://nodejs.org/en/download', 'this app'))
   }
   if (has('pom.xml')) {

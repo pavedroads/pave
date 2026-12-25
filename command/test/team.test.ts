@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { StandIn as Contract } from '@pavedroads/specs/stand-in'
 import { platform } from './help.ts'
+import { soon } from './words.ts'
 
 test('Ines begins alone', async t => {
   const { it, pave } = await platform(t)
@@ -32,7 +33,7 @@ test('Each change of a team is one thing about one person', async t => {
   assert.deepEqual(await asked('team add @owen-price --role approver'), ['/v1/teams/checkout/people', { person: 'owen-price', role: 'approver' }])
   assert.deepEqual(await asked('team move owen-price --team settlement'), ['/v1/teams/checkout/people', { person: 'owen-price', to: 'settlement' }])
   assert.deepEqual(await asked('team remove owen-price'), ['/v1/teams/checkout/people', { person: 'owen-price', leaves: true }])
-  assert.deepEqual(await asked('team away --until 2027-01-04'), ['/v1/teams/checkout/people', { person: 'leila-haddad', away: '2027-01-04' }], 'without a name it is whoever types')
+  assert.deepEqual(await asked(`team away --until ${soon}`), ['/v1/teams/checkout/people', { person: 'leila-haddad', away: soon }], 'without a name it is whoever types')
   assert.deepEqual(await asked('team away owen-price --back'), ['/v1/teams/checkout/people', { person: 'owen-price', away: false }])
   assert.match((await pave('team away --until tomorrow')).err, /^tomorrow is not a day\./)
 })

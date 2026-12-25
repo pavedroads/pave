@@ -133,14 +133,14 @@ test('Pave is off at 03:12, and Chloe goes back with the emergency key: the team
 test('GitHub does not let Pave comment: nobody claims that they were told, and going back goes on', async t => {
   const s = await scene(t, 'refunds', 'checkout', 'sofia-marques'), { w } = s, record = await s.ask('leila-haddad')
   await s.answer(record, 'yes', 'sofia-marques'); await s.under()
-  delete (w.app.may as Record<string, unknown>).issues
+  w.github.refuses = { method: 'POST', path: /^\/repos\/pavedroads\/deployments\/issues\/\d+\/comments$/ }
   w.github.repo('refunds').releases = []
   w.kube.state('refunds', 'production', { step: 'back', share: 0, held: true }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
   await s.ends(record, 'gone-back')
   assert.equal(parse(w.github.file('deployments', 'apps/refunds/production.yaml')!).version, 'v1.0.0')
   const [not, ...more] = await s.told(record)
   assert.deepEqual([not!.what, more.length], ['not-told', 0])
-  assert.match(not!.data.says, /^Nobody was told: The pull request in deployments: .*issues/)
+  assert.match(not!.data.says, /^Nobody was told: The pull request in deployments: .*Resource not accessible by integration/)
 })
 
 test('An invented person never gets an at sign, a real one gets it once, and only with a place in the team', () => {

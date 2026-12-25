@@ -2,7 +2,7 @@
 // Nothing leaves the laptop. For those who call the app there is a pass that is good for this one run.
 import { createPrivateKey, createSign, generateKeyPairSync, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { createServer, request, type IncomingHttpHeaders, type OutgoingHttpHeaders } from 'node:http'
+import { createServer, request, validateHeaderName, validateHeaderValue, type IncomingHttpHeaders, type OutgoingHttpHeaders, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { onLaptop } from '../ends.ts'
@@ -18,7 +18,19 @@ function entries(folder: string, name: string): Entry[] {
   let list: unknown
   try { list = JSON.parse(readFileSync(file, 'utf8')) } catch (error) { throw onLaptop(`${place(name)} is not JSON: ${(error as Error).message}`) }
   if (!Array.isArray(list) || !list.every(e => typeof e?.method === 'string' && typeof e?.path === 'string' && typeof e?.answer === 'object')) throw onLaptop(`${place(name)} is a list of {"method", "path", "answer": {"status", "body"}}.`)
+  list.forEach((entry: Entry, k) => {
+    const wrong = notAnAnswer(entry.answer)
+    if (wrong) throw onLaptop(`${place(name)}, entry ${k + 1} (${entry.method} ${entry.path}): ${wrong}`)
+  })
   return list
+}
+
+/** What no program can send as an answer, said before the app starts. */
+function notAnAnswer(answer: Entry['answer']): string | undefined {
+  const { status = 200, headers = {} } = answer ?? {}
+  if (!Number.isInteger(status) || status < 200 || status > 599) return `status ${JSON.stringify(status)} is no answer. Write a whole number from 200 to 599, such as 201.`
+  for (const [name, value] of Object.entries(headers)) try { validateHeaderName(name); validateHeaderValue(name, value) } catch { return `the header ${JSON.stringify(name)} can't be sent. Write its name and its value as plain text.` }
+  return undefined
 }
 
 /** /refunds/{id} fits /refunds/17. */
@@ -27,15 +39,21 @@ export const fits = (pattern: string, path: string) => {
   return want.length === have.length && want.every((word, k) => word === have[k] || (/^\{.+\}$/.test(word) && have[k] !== ''))
 }
 
-/** Plays one app or partner. The first entry that fits wins. */
+/** Whatever goes wrong in here ends one call, and never the run. */
+const guarded = (handle: () => void, answer: ServerResponse) => { try { handle() } catch (error) { if (answer.headersSent) answer.destroy(); else answer.writeHead(500, { 'content-type': 'application/json' }).end(JSON.stringify({ message: `pave app run could not send this answer: ${(error as Error).message}` })) } }
+
+/** Plays one app or partner. The first entry that fits wins. A page in a browser may read every answer, because all of this is one laptop. */
 export function play(folder: string, name: string): Promise<Way> {
   const list = entries(folder, name)
-  const server = createServer((call, answer) => {
+  const server = createServer((call, answer) => guarded(() => {
     call.resume()
     const path = call.url!.split('?')[0], found = list.find(entry => entry.method === call.method && fits(entry.path, path))
+    const browser = call.headers.origin ? { 'access-control-allow-origin': '*', 'access-control-expose-headers': '*' } : {}
+    // A browser asks first whether a page may call.
+    if (!found && call.method === 'OPTIONS' && call.headers['access-control-request-method']) return void answer.writeHead(204, { ...browser, 'access-control-allow-methods': call.headers['access-control-request-method'], 'access-control-allow-headers': call.headers['access-control-request-headers'] ?? '*' }).end()
     const { status = 200, body, headers = {} } = found?.answer ?? { status: 503, body: { message: `Nobody plays ${name} for ${call.method} ${path}. Write the answer into ${place(name)}` } }
-    answer.writeHead(status, { 'content-type': 'application/json', ...headers }).end(body === undefined ? '' : JSON.stringify(body))
-  })
+    answer.writeHead(status, { 'content-type': 'application/json', ...browser, ...headers }).end(body === undefined ? '' : JSON.stringify(body))
+  }, answer))
   return new Promise(done => server.listen(0, '127.0.0.1', () => done({
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, stop: () => { server.close(); server.closeAllConnections() }, played: list.length,
   })))
@@ -43,11 +61,11 @@ export function play(folder: string, name: string): Promise<Way> {
 
 /** Stands in front of one component and adds what our clusters add on the way: who the calling app is, or which person sits there. */
 export function adding(port: number, headers: (theirs: IncomingHttpHeaders) => OutgoingHttpHeaders): Promise<{ port: number, stop: () => void }> {
-  const server = createServer((call, answer) => {
-    const on = request({ host: '127.0.0.1', port, method: call.method, path: call.url, headers: headers(call.headers) }, got => { answer.writeHead(got.statusCode!, got.headers); got.pipe(answer) })
+  const server = createServer((call, answer) => guarded(() => {
+    const on = request({ host: '127.0.0.1', port, method: call.method, path: call.url, headers: headers(call.headers) }, got => guarded(() => { answer.writeHead(got.statusCode!, got.headers); got.pipe(answer) }, answer))
     on.on('error', () => answer.destroy())
     call.pipe(on)
-  })
+  }, answer))
   return new Promise(done => server.listen(0, '127.0.0.1', () => done({ port: (server.address() as AddressInfo).port, stop: () => { server.close(); server.closeAllConnections() } })))
 }
 

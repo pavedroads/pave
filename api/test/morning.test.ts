@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { cellOf, cellText, readApp } from '../cell.ts'
-import { morningBefore } from '../morning.ts'
+import { morningBefore, yesFrom } from '../morning.ts'
 import { appFile, world } from './world.ts'
 
 const OUTSIDE = 'pavedroads-pave-approval[bot]', PORTHOS = 'pavedroads-porthos[bot]', image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
@@ -36,7 +36,7 @@ test("An alarm's issue that was opened while Pave was off gets its number and it
 test("Marta's morning: what rings, what has a last day, which update waits and which merged by itself, and only her team sees it", async t => {
   const { w, get, rings } = await scene(t), program = await w.start(), alarm = rings('refunds', 'refunds-api: slower than promised')
   const finding = { kind: 'flaw', what: null, id: 'CVE-2026-1234', package: 'openssl', serious: true, attacked: false, fix: '3.5.2', lastDay: '2027-01-08', holds: [], images: { [`refunds@${'a'.repeat(12)}`]: { version: 'v1.0.0', holds: false, exception: null } } }
-  w.github.issue('porthos-results', { title: 'A flaw', labels: ['finding'], by: PORTHOS, body: `A flaw\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify(finding)}\n\`\`\`` })
+  for (const one of [finding, { ...finding, id: 'CVE-2026-9', package: 'glibc', fix: null, lastDay: null }]) w.github.issue('porthos-results', { title: 'A flaw', labels: ['finding'], by: PORTHOS, body: `A flaw\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify(one)}\n\`\`\`` })      // the second has no fix yet, so no last day
   for (const [head, title] of [['one', 'Bump postgres from 3.4.10 to 3.4.11'], ['two', 'Bump jose from 6.3.0 to 6.3.1']] as const) { w.github.commit('refunds', { [head]: 'x' }, title, { branch: head, by: 'dependabot[bot]' }); w.github.open('refunds', { title, head, by: 'dependabot[bot]' }) }
   const merged = w.github.repo('refunds').pulls[1]!
   Object.assign(merged, { state: 'closed', merged: w.github.main('refunds').sha, updated: new Date().toISOString() })
@@ -48,6 +48,11 @@ test("Marta's morning: what rings, what has a last day, which update waits and w
   assert.deepEqual((await get(program, '/v1/teams/checkout', 'marta-nowak')).morning, { no: 'Only Checkout sees its morning list' })
   alarm.state = 'closed'; alarm.closed = new Date().toISOString(); merged.updated = '2026-12-01T09:00:00Z'
   assert.deepEqual((await get(program, '/v1/teams/checkout')).morning.list.map((one: any) => one.kind), ['finding', 'update'], 'what is over is gone from the list')
+})
+
+test("Whose yes a request waits for: each on its own, never one long name", () => {
+  assert.deepEqual(yesFrom('a yes from Security and from Sofia or Yuki'), ['Security', 'Sofia or Yuki'])
+  assert.deepEqual(yesFrom('a yes from Sofia'), ['Sofia'])
 })
 
 test('On a Monday the list goes back to Friday morning', () => {

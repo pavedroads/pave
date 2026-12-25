@@ -5,21 +5,28 @@ import { request } from 'node:http'
 import { join } from 'node:path'
 import { appHere, type App, type Component } from '../app-file.ts'
 import type { Input, Output } from '../commands.ts'
+import { compared } from './check.ts'
 import { onLaptop } from '../ends.ts'
 import { home, writeAlone } from '../kept.ts'
 import { front, type Front } from '../run/front.ts'
 import { build, dockerfileOf, start, startCommand, type Running } from '../run/program.ts'
+import { endPrograms, writeDown } from '../run/leftovers.ts'
 import * as stores from '../run/stores.ts'
 import { adding, callers, cluster, forOurPeople, personLine, play } from '../run/ways.ts'
-import { bold, dim, green, list, red } from '../say.ts'
+import { bold, dim, green, list, plain, red } from '../say.ts'
 import { signedIn } from '../sign-in.ts'
 
 type Ends = (() => unknown)[]
 type Say = (line: string) => void
 
 export async function run({ flags, say }: Input): Promise<Output> {
-  const { folder, app } = appHere()
-  if (flags.stop) return { body: { stopped: stores.stopAll(app.name) }, lines: ['Nothing of this app runs here now. Its data stays for the next time.'] }
+  const { folder, text, app } = appHere()
+  if (flags.stop) return { body: { stopped: await endPrograms(app.name, { all: true }) + stores.stopAll(app.name) }, lines: ['Nothing of this app runs here now. Its data stays for the next time.'] }
+  // What a run left behind that was killed.
+  await endPrograms(app.name, { all: false })
+  // A mistake in the file is said in the words of pave app check, before anything starts.
+  const [wrong] = compared({ folder, text }, undefined).body.problems
+  if (wrong) throw onLaptop(`${wrong.file} line ${wrong.line}: ${wrong.message}`, 'pave app check says all that is wrong.')
   const chosen = choose(app, flags.component), onlyJobs = chosen.every(([, c]) => c.type === 'job')
   const command = startCommand(dockerfileOf(folder))
   const ends: Ends = []
@@ -30,8 +37,8 @@ export async function run({ flags, say }: Input): Promise<Output> {
     const kept = await theStores(app, chosen, !!flags.fresh, say, ends)
     const ways = await theWays(folder, chosen, say, ends)
     const { keys, pass } = cluster()
-    const running: Running[] = [], fronts: Front[] = []
-    ends.push(async () => { await Promise.all(running.map(it => it.stop())); for (const it of fronts) it.close() })
+    const running: Running[] = [], fronts: Front[] = [], written: (() => void)[] = []
+    ends.push(async () => { await Promise.all(running.map(it => it.stop())); for (const it of [...fronts.map(it => it.close), ...written]) it() })
     // Without a sign-in it is one of our invented people, so the page can be tried all the same.
     const person = signedIn()?.account ?? 'leila-haddad'
     for (const [name, component] of chosen) {
@@ -55,6 +62,7 @@ export async function run({ flags, say }: Input): Promise<Output> {
         ...(callers(component.openTo).length || usedInside(app, name) ? { CALLER_KEYS: keys } : {}),
       }, line => say(`${dim(name)} ${readable(line)}`))
       running.push(it)
+      if (it.child.pid) written.push(writeDown(app.name, name, it.child.pid))
       if (component.type === 'job') continue
       if (!await well(behind, it, () => over)) break
       say(`${green('running')} ${name} ${answers(component) ? bold(`http://localhost:${port}`) : ''}`.trim())
@@ -153,6 +161,6 @@ export function readable(line: string): string {
   try { said = JSON.parse(line) } catch { return line }
   if (typeof said?.event !== 'string') return line
   const { event, level, time: _time, component: _component, trace: _trace, span: _span, port: _port, ...rest } = said
-  const text = [event, ...Object.entries(rest).map(([name, value]) => `${name} ${value}`)].join(', ')
+  const text = plain([event, ...Object.entries(rest).map(([name, value]) => `${name} ${value}`)].join(', '))
   return level === 'error' ? red(text) : text
 }

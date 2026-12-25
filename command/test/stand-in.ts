@@ -45,6 +45,8 @@ export class StandIn {
   signedIn = true
   strong = true
   gitHub = true
+  /** Pave takes the call and never answers. */
+  silent = false
   person = 'leila-haddad'
   /** A folder that plays GitHub: each new app gets its repository there, with the files that `starter` makes from the answers. */
   repositories = ''
@@ -69,6 +71,7 @@ export class StandIn {
     for await (const part of request) text += part
     const url = new URL(request.url!, 'http://x'), place = request.headers.host!.split('.pavedroads.')[0]
     if (place === 'login') return this.signIn(url, new URLSearchParams(text))
+    if (place === 'api' && this.silent) return new Promise(() => {})
     if (place === 'api' && this.contract) return this.contract.answer({ method: request.method!, path: request.url!, headers: request.headers, body: text ? JSON.parse(text) : undefined })
     if (place === 'api') return this.pave(request, url, text)
     if (url.pathname.startsWith('/pavedroads/')) return this.gitHub ? this.gitHubSays(url.pathname.slice(12)) : { status: 503, body: '' }

@@ -22,12 +22,12 @@ export async function planned(path: string, body: object, matters = (_step: stri
 }
 
 /** Asks, and with --wait stays until it is over. */
-export async function asked(input: Input, path: string, body: object, words: { again: string, done: (record: RunRecord) => string[], now?: (said: Accepted) => string[], wait?: boolean }): Promise<Output> {
+export async function asked(input: Input, path: string, body: object, words: { again: string | ((said: Accepted) => string), done: (record: RunRecord) => string[], now?: (said: Accepted) => string[], wait?: boolean }): Promise<Output> {
   if (input.plan) return planned(path, body)
   const { ready, body: said } = await change(path, body)
   if (ready && !said.record) return { body: said, lines: [said.message ?? 'Done.'] }
   for (const text of words.now?.(said) ?? []) input.say(text)
-  if (!input.wait && !words.wait) return ready ? { body: said, lines: words.now ? [] : ['Done.'] } : { body: said, lines: acceptedLines(said, words.again), exit: 10 }
+  if (!input.wait && !words.wait) return ready ? { body: said, lines: words.now ? [] : ['Done.'] } : { body: said, lines: acceptedLines(said, typeof words.again === 'string' ? words.again : words.again(said)), exit: 10 }
   const record = await follow(said, input.say)
   return { body: record, lines: words.done(facts(record)) }
 }
@@ -151,14 +151,14 @@ export async function logs({ args, flags }: Input): Promise<Output> {
   return { body: said, lines: rows.length ? [...columns(rows), dim(said.hidden ?? 'names and accounts are hidden')] : ['No lines in this time. Look further back: --since 1d'] }
 }
 
-export async function open({ args, flags }: Input): Promise<Output> {
-  const name = appName(args.app, 'pave app open refunds')
-  return show(flags.env ? appAddress(name, flags.env) : `${addressOf('portal')}/apps/${name}`)
+export async function open(input: Input): Promise<Output> {
+  const { args, flags } = input, name = appName(args.app, 'pave app open refunds')
+  return show(flags.env ? appAddress(name, flags.env) : `${addressOf('portal')}/apps/${name}`, input)
 }
 
-/** Opens a page here, or says its address when there is no browser. */
-export function show(address: string): Output {
-  if (!noBrowser()) openPage(address)
+/** Opens a page here. A script and a computer without a browser get its address. */
+export function show(address: string, { json }: Input): Output {
+  if (!json && !noBrowser()) openPage(address)
   return { body: { address }, lines: [address] }
 }
 

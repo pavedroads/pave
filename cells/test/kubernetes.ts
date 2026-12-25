@@ -18,6 +18,7 @@ export function tar(files: Record<string, string>): Buffer {
 
 export async function kubernetes() {
   const things = new Map<string, Thing>(), archives = new Map<string, Buffer>()
+  let wait: Promise<void> | undefined, waiting = 0
   const server = createServer(async (request, reply) => {
     const url = new URL(request.url!, 'http://here'), found = things.get(url.pathname)
     const say = (code: number, body: unknown) => { reply.writeHead(code, { 'content-type': 'application/json' }); reply.end(JSON.stringify(body)) }
@@ -27,6 +28,7 @@ export async function kubernetes() {
       let text = ''
       for await (const part of request) text += part
       const fresh = JSON.parse(text) as Thing
+      if (wait) { waiting++; await wait }
       // Two programs write one ConfigMap, each its own keys.
       const thing = { ...fresh, metadata: { ...found?.metadata, ...fresh.metadata }, ...(fresh.data ? { data: { ...found?.data, ...fresh.data } } : {}) }
       things.set(url.pathname, thing)
@@ -48,6 +50,12 @@ export async function kubernetes() {
       const packed = tar(files), digest = `sha256:${createHash('sha256').update(packed).digest('hex')}`
       archives.set(digest, packed)
       put({ apiVersion: 'source.toolkit.fluxcd.io/v1', kind: 'GitRepository', metadata: { name, namespace: 'flux-system' }, status: { artifact: { url: `${address}/archive/${digest}`, digest, revision: 'main@sha1:0' } } } as Thing)
+    },
+    /** From now on every write waits for its answer until `go`. */
+    hold() {
+      let go = () => {}
+      wait = new Promise(done => { go = done })
+      return { go, waiting: () => waiting }
     },
     close: () => server.close()
   }

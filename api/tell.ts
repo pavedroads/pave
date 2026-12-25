@@ -22,6 +22,8 @@ export type Word = {
 const london = (about: Intl.DateTimeFormatOptions) => (at: string | number = Date.now()): string => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hourCycle: 'h23', ...about }).format(new Date(at))
 const time = london({ hour: '2-digit', minute: '2-digit' }), day = london({ day: 'numeric', month: 'long', year: 'numeric' })
 const REASON = 'the reason stands in the run record, not here'
+/** A real account by its name, an invented person by theirs. Never with an at sign: that stands in the last line only. */
+const full = (org: Org, name: string): string => (org.accounts.has(name) ? name : called(name))
 
 /** Leila Haddad, or "Sofia Marques (played by @a-real-account)", or a real account by its name, with an at sign only when it has a place in this team. Each account gets one at sign: a second one would call the same person again. */
 export function people(org: Org, team: string | undefined, names: string[]): string {
@@ -51,7 +53,7 @@ export async function tell(pave: Pave, job: Job, about: () => Promise<Word>): Pr
     try {
       const pull = (await pullsOf(pave.github.with(repository, { contents: 'write', pull_requests: 'write', checks: 'read' }), `pave/${word.pull.record}`)).find(one => word.pull.title.test(one.title))
       if (pull) {
-        const repo = pave.github.with(repository, { issues: 'write' }), had = await repo.all(`/issues/${pull.number}/comments?per_page=100`)
+        const repo = pave.github.with(repository, { pull_requests: 'write' }), had = await repo.all(`/issues/${pull.number}/comments?per_page=100`)
         if (!had.some(one => one.body?.includes(mark))) await repo.post(`/issues/${pull.number}/comments`, { body: text })
         where.push(pull.html_url ?? `https://github.com/pavedroads/${repository}/pull/${pull.number}`)
       } else not.push(`no pull request in ${repository} brought it there`)
@@ -98,7 +100,7 @@ export function tellSteps(pave: Pave): Record<string, Handler> {
     const yes = (await pave.records.entries(job.record)).find(entry => entry.what === 'agreed'), state = (await pave.maps.read(app, 'production'))?.state
     const over = team && / more$/.test(money ?? '') ? (await teamCost(pave, org, team.name)).total - team.budget : 0
     return {
-      title: `${app} ${version} is live`, what: `every call goes to it, since ${time()}`, why: `${called(job.row.person)} asked for it${yes ? `, and ${called(yes.who)} said yes${yes.data.note ? ` (${yes.data.note})` : ''}` : ''}`, now: `${version} in production`,
+      title: `${app} ${version} is live`, what: `every call goes to it, since ${time()}`, why: `${full(org, job.row.person)} asked for it${yes ? `, and ${full(org, yes.who)} said yes${yes.data.note ? ` (${yes.data.note})` : ''}` : ''}`, now: `${version} in production`,
       todo: state && former(state) ? `nothing. If something is wrong, each of you can go back alone: \`pave release rollback ${app}\`` : `nothing. If something is wrong, each of you can stop it alone: \`pave app pause ${app}\``,
       ...(over > 0 ? { more: [`Money: ${called(team!.name)} is £${over} over its budget of £${team!.budget} a month.${team!.lead ? ` ${called(team!.lead)} leads the team, and can ask for more in \`org/teams/${team!.name}.yaml\`` : ''}`], also: team!.lead ? [team!.lead] : [] } : {}),
       pull: { record: job.record, title: toProduction }, page: { version, line: `Every customer has it since ${day()}, ${time()}. Who asked and who agreed` }, data: { version, ...(over > 0 ? { over, budget: team!.budget, lead: team!.lead } : {}) },
@@ -107,7 +109,7 @@ export function tellSteps(pave: Pave): Record<string, Handler> {
   /** Who did it and when. With the emergency key Pave only hears of it afterwards. */
   const doer = async (job: Job): Promise<{ who: string; at: string | undefined; security: boolean }> => {
     const [first] = await pave.records.entries(job.record), { key, security } = first?.data ?? {}, { person } = job.row
-    return { who: `${person === 'pave' ? 'Somebody' : called(person)}${key ? ', with the emergency key,' : ''}`, at: key, security: security === true }
+    return { who: `${person === 'pave' ? 'Somebody' : full(await pave.org(), person)}${key ? ', with the emergency key,' : ''}`, at: key, security: security === true }
   }
   const byHand = async (job: Job): Promise<Word> => {
     const { who, at } = await doer(job), { from, to } = job.input, app = job.row.app!, [brought] = await pave.records.sql<{ record: string }[]>`select r.record from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'release' and r.app = ${app} and e.data->>'version' = ${from} order by r.asked_at desc limit 1`
@@ -121,7 +123,7 @@ export function tellSteps(pave: Pave): Record<string, Handler> {
     return {
       title: `${thing} ${stops ? 'is stopped' : 'goes on'} in ${environment}`, what: `${who} ${stops ? 'stopped' : 'started'} it at ${time(at)}${stops ? '. Its data stays' : ''}`, why: job.row.reason ? REASON : `${who} asked for it`,
       now: !stops ? `${runs?.version ?? app} in ${environment}` : part ? `everything of ${app} but ${part}` : `nothing of ${app}`,
-      todo: !stops ? 'nothing' : security ? 'wait for Security, which stopped it. Only Security starts it again' : `when the trouble is over: \`pave app resume ${thing}${environment === 'production' ? '' : ` --env ${environment}`}\`. It stays stopped until then, also in a new version`,
+      todo: !stops ? 'nothing' : security ? 'wait for Security, which stopped it. Only Security starts it again' : `${environment === 'production' ? `when the trouble is over: \`pave app resume ${thing}\`` : 'let it go on when the trouble is over'}. It stays stopped until then, also in a new version`,
       pull: { record: runs?.record ?? job.record, title: new RegExp(` to ${environment}$`) }, ...(runs && environment === 'production' ? { page: { version: runs.version, line: `${thing} ${stops ? 'is stopped' : 'goes on'} since ${day(at)}, ${time(at)}. Why, and who did it` } } : {}),
     }
   }
