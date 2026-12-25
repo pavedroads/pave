@@ -41,7 +41,7 @@ test('Nobody comes in without a pass, with an old one, or with the pass of a pro
   assert.deepEqual(await ask(other), [401, 'Your sign-in has ended. Type: pave login.'])
   assert.equal((await ask(undefined, '/health'))[0], 200)
   const beat = await (await fetch(`http://127.0.0.1:${program.port}/v1/heartbeat`)).json() as object
-  assert.deepEqual(Object.keys(beat), ['api', 'steps', 'github', 'releases', 'clock', 'database'])
+  assert.deepEqual(Object.keys(beat), ['api', 'steps', 'github', 'releases', 'clock', 'papers', 'outside', 'database'])
 })
 
 test('The same key twice is one ask, and a key for another ask is refused', async t => {

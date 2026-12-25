@@ -75,7 +75,8 @@ export const day = (date: string): string => new Date(`${date}T12:00:00Z`).toLoc
 async function heartbeat(pave: Pave): Promise<Record<string, string | null>> {
   const at = (name: string) => { const good = pave.good.get(name); return good ? new Date(good).toISOString() : null }
   const database = await pave.records.sql`select 1`.then(() => new Date(Date.now()).toISOString(), () => null)
-  return { api: new Date(Date.now()).toISOString(), steps: at('steps'), github: at('github'), releases: at('releases'), clock: at('clock'), database }
+  // `papers`: the orders that end a sign-in. `outside`: the copy of the run records. Both can stand still for a day while everything else goes on.
+  return { api: new Date(Date.now()).toISOString(), steps: at('steps'), github: at('github'), releases: at('releases'), clock: at('clock'), papers: at('papers'), outside: at('outside'), database }
 }
 
 function no(pave: Pave, error: any): Answer {
