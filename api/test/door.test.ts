@@ -97,7 +97,7 @@ test('Somebody has to go at once: Pave carries the order of pave-approval to the
   // What the sign-in does not take is not brought again, and whoever sent it hears that it was not done.
   for (const [status, state] of [[403, 'refused'], [404, 'nobody'], [409, 'done']] as const) { mood = status; assert.equal((await send(`paper.of.${status}`)).body.state, state) }
   // A slow sign-in keeps nobody waiting, and the second paper never passes the first one.
-  tries.length = 0; papers.length = 0; mood = 200; slow = 3_300
+  tries.length = 0; papers.length = 0; mood = 200; slow = 4_000
   const [out, back] = await Promise.all([send('the.out.paper'), new Promise(done => setTimeout(done, 100)).then(() => { slow = 0; return send('the.in.paper') })])
   assert.deepEqual([out.body.state, back.body.state], ['waits', 'waits'])
   await w.until('both are there', () => papers.length === 2)

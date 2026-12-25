@@ -261,9 +261,11 @@ async function orders(call: Call): Promise<Answer> {
   if (ours) return ours
   const id = createHash('sha256').update(body.paper).digest('hex').slice(0, 32)
   await pave.records.sql`insert into seen (source, mark, at) values (${`paper:${id}`}, ${body.paper}, ${new Date(Date.now())}) on conflict (source) do nothing`
-  // Most are done within a second. When the sign-in is slow, nobody waits here for it: the loop goes on.
-  await Promise.race([carry(pave).catch(() => {}), new Promise(done => setTimeout(done, 3_000).unref())])
-  return { status: 202, body: { paper: id, ...await went(pave, id) } }
+  // Most are done within a second, by us or by the loop. When the sign-in is away or slow, nobody waits here for it: the loop goes on.
+  let away = false, how = await went(pave, id)
+  void carry(pave).catch(() => { away = true })
+  for (const end = Date.now() + 3_000; how.state === 'waits' && !away && Date.now() < end; how = await went(pave, id)) await new Promise(done => setTimeout(done, 100))
+  return { status: 202, body: { paper: id, ...how } }
 }
 
 async function yes(call: Call): Promise<Answer> {
