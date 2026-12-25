@@ -77,7 +77,7 @@ test('Somebody new or another role is for an approver to ask for, and every othe
   const no = [403, 'Somebody new, or another role, is for an approver of Checkout to ask for, and Security decides.', 'Sofia or Yuki']
   assert.deepEqual([await ask('leila-haddad', { person: 'leila-haddad', role: 'approver' }), await ask('leila-haddad', { person: 'mateo-ruiz', role: 'engineer' })], [no, no])
   assert.deepEqual(await ask('sofia-marques', { person: 'leila-haddad', role: 'approver' }), [200, 'needs a yes from Security', undefined])
-  assert.deepEqual((await ask('leila-haddad', { person: 'owen-price', leaves: true })).slice(0, 1), [200])
+  for (const body of [{ person: 'owen-price', to: 'settlement' }, { person: 'owen-price', away: '2027-04-05' }, { person: 'owen-price', leaves: true }]) assert.equal((await ask('leila-haddad', body))[0], 200, JSON.stringify(body))
 })
 
 test('Two teams have to agree: each is asked until one of its approvers said yes, and nobody twice', async t => {
