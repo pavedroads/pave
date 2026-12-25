@@ -245,8 +245,9 @@ async function notMe(call: Call): Promise<Answer> {
   return { status: 202, body: { record, page: pave.page(record), waitsFor: 'Security', usually: 'at once', ...(back ? { back } : {}), ...(block ? { block } : {}), asked: Object.keys(org.teams.get('security')?.members ?? {}).map(firstName) } }
 }
 
+/** A letterbox comes with the account that may write its shelf: write-staging (`openbao/` in `clusters`). */
 const box = (caller: any): string => {
-  const environment = /^letterbox-(development|staging|production)$/.exec(caller.name)?.[1], cluster = environment === 'production' ? 'production' : 'nonprod'
+  const environment = /^write-(development|staging|production)$/.exec(caller.name)?.[1], cluster = environment === 'production' ? 'production' : 'nonprod'
   if (!environment || caller.namespace !== 'openbao' || caller.cluster !== cluster) throw notYou('Only a letterbox in its own cluster asks for letters')
   return environment
 }
