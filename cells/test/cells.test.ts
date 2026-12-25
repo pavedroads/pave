@@ -148,6 +148,14 @@ test('Before production an app answers at its own address, also when its file op
   deepEqual(doors(only('production', { api: { ...api, openTo: ['public'] }, web: { ...web, openTo: ['public'] } })), [['refunds-api-public', 'paved-public', 'api-refunds'], ['refunds-web-public', 'paved-public', 'refunds']])
 })
 
+test('A page for two teams opens for both of them, and one that names staff opens for everybody of ours', () => {
+  const page = (...openTo: string[]) => refunds({ components: { web: { type: 'web 3.1.0', openTo } }, resources: {} })
+  const who = (cell: Cell) => plates(cell, shared, placeOf(cell)).find(t => t.metadata.name === 'refunds-web-staff')?.spec.parameters.who
+  deepEqual([who(page('team/settlement')), who(page('team/settlement', 'team/checkout')), who(page('team/settlement', 'staff')), who(page('public'))], ['team-settlement', 'team-checkout.team-settlement', 'staff', undefined])
+  check(page('team/settlement', 'team/checkout'), shared)
+  throws(() => check(page(...['checkout', 'settlement', 'risk-and-fraud', 'customer-care', 'treasury'].map(team => `team/${team}`)), shared), /openTo names too many teams/)
+})
+
 test('A component that left the app is switched off, and only after its last calls', () => {
   const old = refunds({}, '1'), cell = refunds({}, '2')
   delete cell.components.sender
