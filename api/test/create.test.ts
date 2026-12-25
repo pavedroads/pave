@@ -225,3 +225,16 @@ test('Two teams take the same new name in the same second: one gets it, and the 
   assert.match(other!.body.message, /^refunds (belongs to (Checkout|Settlement) since a moment ago|is on its way already, with other answers): R-\d+/)
   assert.deepEqual((await program.pave.records.sql<any[]>`select record from records where ask = 'create'`).map(row => row.record), [first!.body.record])
 })
+
+const MERCHANTS = 'refunds belongs to Merchants. A name is never given twice', CHECKOUT = 'refunds belongs to Checkout. A name is never given twice'
+for (const [line, says] of [
+  ['app-api-refunds: merchants', MERCHANTS], ['app-web-refunds: merchants', MERCHANTS], ['refunds: merchants', MERCHANTS], ['app-web-refunds: checkout', CHECKOUT], ['app-api-refunds: checkout', undefined],
+] as const) test(`Somebody else gets the name in between, and org says ${line}: ${says ? 'the ask of Checkout ends, and nothing goes into that repository' : 'that is the very line of Pave, so the ask goes on'}`, async t => {
+  const w = await world(t), program = await w.start(), { records } = program.pave, name = line.split(':')[0]!, org = () => w.github.file('org', 'repositories.yaml')!, file = () => w.github.file(name, 'app.yaml')
+  const { record } = (await w.call(program, 'leila-haddad', 'POST', '/v1/apps', refunds)).body, now = `${org()}${line}\n`
+  w.github.commit('org', { 'repositories.yaml': now }); w.github.addRepo(name, { 'README.md': '# refunds' }, 'Initial commit')
+  await w.until('it ends, or writes', async () => (await records.row(record))!.state !== 'open' || file(), turn(w))
+  assert.equal(org(), now)
+  if (says) assert.deepEqual([(await records.row(record))!.state, (await records.entries(record)).at(-1)!.data.text, file()], ['refused', says, undefined])
+  else assert.equal(parse(file()!).owner, 'checkout')
+})

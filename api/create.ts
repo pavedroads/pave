@@ -2,7 +2,7 @@
 import { isTakenForApps, longestName, takenEndings } from '@pavedroads/specs/words'
 import { parse } from 'yaml'
 import { KEY } from '../cells/cells.ts'
-import { listOf, meantFor, newRepository, withLine } from './apps.ts'
+import { listOf, meantFor, newRepository, withLine, type Owned } from './apps.ts'
 import type { AppFile } from './cell.ts'
 import { alarm, fineAgain } from './clock.ts'
 import { costOfNew, teamCost } from './costs.ts'
@@ -59,10 +59,12 @@ async function fits(pave: Pave, org: Org, app: NewApp, record?: string): Promise
   return { pounds, keeps: keeps(app) }
 }
 
+const taken = (name: string, { team }: Pick<Owned, 'team'>): No => new No(409, `${name} ${team ? `belongs to ${called(team)}` : 'has a line in org already'}. A name is never given twice`, '/no/name-is-taken/', team ? { owner: team } : {})
+
 /** Limits come first: when one says no, nothing is made. */
 export async function mayCreate(pave: Pave, org: Org, app: NewApp): Promise<{ pounds: number; keeps: Keeps }> {
   const had = org.owned.get(app.name)
-  if (had) throw new No(409, `${app.name} ${had.team ? `belongs to ${called(had.team)}` : 'has a line in org already'}. A name is never given twice`, '/no/name-is-taken/', had.team ? { owner: had.team } : {})
+  if (had) throw taken(app.name, had)
   const clash = reservedIn(app.name, [...org.owned.keys()])
   if (clash) throw new No(409, `${app.name} is too close to ${clash}: inside OpenRiti the two would share a name`, '/no/name-does-not-fit/')
   // A second page or api of an app answers at <component>-<app>, such as desk-payouts. The cell maker refuses whoever comes later, and by then a repository would be there and the name used up.
@@ -90,8 +92,10 @@ export function createSteps(pave: Pave): Record<string, Handler> {
     const turn = await request(pave, job, {
       repository: 'org', title: `${name} belongs to ${team}`, text: [`${called(job.row.person)} starts ${name}: ${job.input.purpose}.`, `Its repository is called ${repository}.`], waits: 'the check of pave-approval',
       files: async main => {
-        const text = await main('repositories.yaml') ?? ''
-        return { 'repositories.yaml': listOf(text).has(name) ? text : withLine(text, repository, team) }
+        const text = await main('repositories.yaml') ?? '', had = listOf(text).get(name)
+        // Somebody wrote a line of their own while this ask was on its way. Then the name is theirs, and what lies in their repository too.
+        if (had && (had.team !== team || had.repository !== repository)) { const { message, page } = taken(name, had); throw new End('refused', message, { page }) }
+        return { 'repositories.yaml': had ? text : withLine(text, repository, team) }
       },
     })
     if ('done' in turn) { await pave.ours.main('org', true); job.say('pave', 'name-is-yours', turn.done); return turn }

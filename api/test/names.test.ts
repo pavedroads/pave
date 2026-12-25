@@ -30,21 +30,24 @@ test('One list says which repository belongs to which app: by the name of the ap
   assert.deepEqual(['app-api-loyalty', 'app-loyalty', 'loyalty'].map(meantFor), ['loyalty', 'loyalty', undefined])
 })
 
-test('No other name ever counts: a line can not take the images of another app, and the name with the type wins', () => {
+test('No other name ever counts: a line can not take the images of another app, and two lines for one app count for nobody', () => {
   assert.deepEqual(namesOf(listOf('app-api-fees: {team: settlement, was: payments}\npayments: checkout\n'), 'fees'), ['app-api-fees'])
   assert.deepEqual(namesOf(listOf('app-api-fees: {team: settlement, was: org}\n'), 'fees'), ['app-api-fees'])
-  for (const both of ['payments: checkout\napp-api-payments: checkout\n', 'app-api-payments: checkout\npayments: checkout\n']) assert.deepEqual(namesOf(listOf(both), 'payments'), ['app-api-payments'])
-  for (const two of ['app-api-payments: {team: checkout, was: payments}\napp-web-payments: merchants\n', 'app-api-payments: merchants\npayments: merchants\napp-web-payments: {team: checkout, was: payments}\n']) assert.deepEqual(listOf(two).get('payments'), { team: '', repository: '' }, 'with two types nobody guesses')
+  for (const two of [
+    'payments: checkout\napp-web-payments: merchants\n', 'app-web-payments: merchants\npayments: checkout\n', 'payments: checkout\napp-api-payments: {team: checkout, was: payments}\n',
+    'app-api-payments: {team: checkout, was: payments}\napp-web-payments: merchants\n', 'app-api-payments: merchants\npayments: merchants\napp-web-payments: {team: checkout, was: payments}\n',
+  ]) assert.deepEqual([...listOf(`${two}ledger: settlement\n`)], [['payments', { team: '', repository: '' }], ['ledger', { team: 'settlement', repository: 'ledger' }]], two)
+  for (const was of ['[payments]', '{payments: checkout}', '7', 'null']) assert.deepEqual(listOf(`app-api-payments: {team: checkout, was: ${was}}\n`).get('payments'), { team: 'checkout', repository: 'app-api-payments' }, `was: ${was} is no name, and stops nobody`)
   assert.deepEqual([...listOf(undefined)], [])
   assert.deepEqual(listOf('payments:\n').get('payments'), { team: undefined, repository: 'payments' }, 'a line without a team stops nobody else')
 })
 
-test('Two lines with two types for one app: nothing goes into it or out of it, and every other app goes on', async t => {
+for (const first of ['refunds', 'app-api-refunds']) test(`Two lines for one app, ${first} and app-web-refunds: nothing goes into it or out of it, and every other app goes on`, async t => {
   const s = await scene(t), { w } = s, program = await w.start(), get = (path: string) => w.call(program, 'leila-haddad', 'GET', path)
-  s.line(); s.rename()
+  if (first !== 'refunds') { s.line(); s.rename() }
   w.github.addRepo('app-web-refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', { 'app.yaml': appFile('payments', 'checkout') })
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}app-web-refunds: merchants\n` })
-  w.build('app-web-refunds', 'v1.0.0'); w.build('app-api-refunds', 'v1.0.0')
+  w.build('app-web-refunds', 'v1.0.0'); w.build(first, 'v1.0.0')
   // Pave asks one repository after the other. Between two builds of payments it asked them all.
   for (const version of ['v1.0.0', 'v1.0.1']) {
     const { image } = w.build('payments', version)

@@ -14,11 +14,15 @@ The life of an app, from create to retire. Its file: `specs/app-file`.
 - **AND** its code lies in the repository `app-api-refunds`, and on Leila's laptop in the folder `app-api-refunds`
 
 ### Requirement: Limits come first
-Pave SHALL first check the name (at most 20 characters, no `app-` in front, never used before, whatever the type, no clash inside OpenRiti), the team's budget and the rules. If one says no, nothing is made. `practice-` names are for practice only (`golden-paths/paths`).
+Pave SHALL first check the name (at most 20 characters, no `app-` in front, never used before, whatever the type, no clash inside OpenRiti), the team's budget and the rules. If one says no, nothing is made. When somebody else gets the name while the ask is on its way, the ask SHALL end, and nothing goes into their repository. `practice-` names are for practice only (`golden-paths/paths`).
 
 #### Scenario: A taken name
 - **WHEN** Ines types `pave app create payments --type web`
 - **THEN** exit 3: "payments belongs to Checkout. A name is never given twice"
+
+#### Scenario: Somebody else gets the name in between
+- **WHEN** Leila starts refunds for Checkout, and `org` gets a line of Merchants for refunds before Pave writes its own
+- **THEN** the ask ends with "refunds belongs to Merchants. A name is never given twice", and no starter code goes into their repository
 
 #### Scenario: A name with app- in front
 - **WHEN** Leila types `pave app create app-api-loyalty --type api`
@@ -40,10 +44,10 @@ An app SHALL have one name, `refunds`, in its file, its addresses, its cells, it
 - **THEN** they read the status of refunds
 
 ### Requirement: One list says which repository belongs to which app
-Every part of Pave SHALL ask one list, made from `org/repositories.yaml`: which repository belongs to an app, and what it was called before (`was`). When `org` has two lines with two types for one app, Pave guesses nothing: that app SHALL stand still until one line is right, and every other one goes on.
+Every part of Pave SHALL ask one list, made from `org/repositories.yaml`: which repository belongs to an app, and what it was called before (`was`). When `org` has two lines for one app, whatever they look like, Pave guesses nothing: that app SHALL stand still until only one is left, and every other one goes on.
 
-#### Scenario: Two lines with two types for one app
-- **WHEN** `org` says `app-api-refunds` and `app-web-refunds`, and both build an image
+#### Scenario: Two lines for one app
+- **WHEN** `org` says `app-web-refunds` beside `refunds` or `app-api-refunds`, and both build an image
 - **THEN** neither runs as refunds, whoever asks about refunds reads why, its name is still taken, and payments goes on as before
 
 ### Requirement: Existing code joins unchanged
