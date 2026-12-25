@@ -103,6 +103,13 @@ test('A call that the caller gave up counts as a failed one, though nobody ever 
   }), { old: [901, 1], fresh: [100, 10] })
 })
 
+test('A page that never answers its visitors counts as a failed call, once the gateway gave up on it', async () => {
+  deepEqual(await counted(c => c.calls(OLD, 2, { from: 'gateway', hangs: true }), c => {
+    c.calls(OLD, 900, { from: 'gateway' }); c.calls(OLD, 1, { from: 'gateway', hangs: true })
+    c.calls(NEW, 40, { from: 'gateway' }); c.calls(NEW, 1, { from: 'gateway', status: '500' }); c.calls(NEW, 9, { from: 'gateway', hangs: true })
+  }), { old: [901, 1], fresh: [50, 10] })
+})
+
 test('The figures stay right when the gateway stands on the node of the program', async () => {
   deepEqual(await counted(() => {}, c => {
     c.calls(NEW, 200, { from: 'gateway on the same node' }); c.calls(NEW, 100); c.calls(NEW, 8, { hangs: true })
