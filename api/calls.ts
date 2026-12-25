@@ -17,7 +17,7 @@ import { carry, went } from './papers.ts'
 import type { Pave } from './pave.ts'
 import { OtherAsk, sorted, type NewAsk, type Plan } from './records.ts'
 import { candidate, planOf } from './release.ts'
-import { approversOf, called, firstName, list, short, worksFor, type Org } from './rights.ts'
+import { approversOf, approves, called, firstName, list, short, worksFor, type Org } from './rights.ts'
 import { answerLetter, letters, numberOf, readSecret, sealOf } from './secrets.ts'
 import { path, type Answer, type Call, type Route } from './server.ts'
 import { isTool, newVersion, versionAsks } from './tools.ts'
@@ -227,6 +227,8 @@ async function endTeam(call: Call): Promise<Answer> {
 async function people(call: Call): Promise<Answer> {
   const { pave, org, who } = call, team = nameOfTeam(org, call.params[0]), ask = readMember(org, team, call.body), self = ask.person === who.name
   if (!(self && ask.away !== undefined && ask.role === undefined)) mine(call, team, called(team))
+  // A new approver can put things live, so this ask is not for everybody who writes code.
+  if (ask.role && !ask.to && !approves(who, team)) throw notYou(`Somebody new, or another role, is for an approver of ${called(team)} to ask for, and Security decides`, { owner: team, ask: list(approversOf(org, team).map(firstName), 'or') })
   const number = ask.role && !ask.to ? await numberFor(pave, org, ask.person, who.name) : undefined
   if (number) ask.number = number
   // As `teamFile` in guardrails/approval/table.ts has it: a new account and another role are for Security alone, everything else for the team.

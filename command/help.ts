@@ -21,6 +21,7 @@ function forMe(): Command[] {
   const works = roles.some(role => role !== 'product'), security = roles.includes('security')
   return commands.filter(({ who = 'everybody' }) => who === 'everybody'
     || (who === 'everybody of ours' && roles.length > 0)
+    || (who === 'approvers' && roles.some(role => role !== 'product' && role !== 'engineer'))
     || (who === 'engineers and approvers' && works)
     || (who === 'whoever is on call too' && (works || me.groups.includes('on-call')))
     || (who === 'Security too' && (works || security || me.groups.includes('on-call'))))

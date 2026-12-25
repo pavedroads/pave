@@ -355,7 +355,7 @@ pave team create merchants --buddy checkout
 
 ### pave team add
 
-A person, by GitHub name. For engineers and approvers.
+A person, by GitHub name. For approvers.
 
 ```sh
 pave team add owen-price --role engineer
@@ -382,7 +382,7 @@ pave team move owen-price --team settlement
 
 ### pave team remove
 
-Somebody leaves us for good. Their account goes too, and every door is closed within ten minutes. To another team they go with pave team move. For engineers and approvers.
+Somebody leaves us for good. Their account goes too, and every door is closed within five minutes. To another team they go with pave team move. For engineers and approvers.
 
 ```sh
 pave team remove owen-price

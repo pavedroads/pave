@@ -64,12 +64,20 @@ test('A reason with letters that nobody can see is refused: whoever says yes rea
 
 test('A bigger right waits for Security alone, and nobody else reads that it waits for them', async t => {
   const w = await world(t), program = await w.start(), waits = async (who: string) => (await w.call(program, who, 'GET', '/v1/waiting')).body.waits.map((one: any) => one.record)
-  const said = await w.call(program, 'leila-haddad', 'POST', '/v1/teams/checkout/people', { person: 'owen-price', role: 'approver' })
+  const said = await w.call(program, 'yuki-tanaka', 'POST', '/v1/teams/checkout/people', { person: 'owen-price', role: 'approver' })
   assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Security'], JSON.stringify(said.body))
   assert.deepEqual([await waits('sofia-marques'), await waits('amara-nwosu')], [[], ['R-1001']])
   const partner = await w.call(program, 'leila-haddad', 'POST', '/v1/partners', { partner: 'card-processor', app: 'payments', reason: 'Give the money back', sends: ['amount'] })
   assert.deepEqual([partner.status, partner.body.waitsFor], [202, 'a yes from Security'], JSON.stringify(partner.body))
   assert.deepEqual([await waits('sofia-marques'), await waits('amara-nwosu')], [[], ['R-1001', partner.body.record]], 'an approver of the team can say nothing to a partner, so nothing sends one there')
+})
+
+test('Somebody new or another role is for an approver to ask for, and every other line of the team for engineers too', async t => {
+  const w = await world(t), program = await w.start(), ask = async (who: string, body: object) => { const { status, body: said } = await w.call(program, who, 'POST', '/v1/teams/checkout/people?plan=yes', body); return [status, said.message ?? said.would.at(-1), said.ask] }
+  const no = [403, 'Somebody new, or another role, is for an approver of Checkout to ask for, and Security decides.', 'Sofia or Yuki']
+  assert.deepEqual([await ask('leila-haddad', { person: 'leila-haddad', role: 'approver' }), await ask('leila-haddad', { person: 'mateo-ruiz', role: 'engineer' })], [no, no])
+  assert.deepEqual(await ask('sofia-marques', { person: 'leila-haddad', role: 'approver' }), [200, 'needs a yes from Security', undefined])
+  for (const body of [{ person: 'owen-price', to: 'settlement' }, { person: 'owen-price', away: '2027-04-05' }, { person: 'owen-price', leaves: true }]) assert.equal((await ask('leila-haddad', body))[0], 200, JSON.stringify(body))
 })
 
 test('A way to a partner that is open already asks nobody once more, and something new about it does', async t => {
