@@ -15,6 +15,7 @@ export type Settings = {
   base: string                                  // pavedroads.localhost:7080: every address of ours ends with it
   handbook: string                              // where the pages of a no stand
   images: string                                // ghcr.io/pavedroads
+  people: string                                // the program beside the sign-in that takes orders of pave-approval
   doors: Record<string, string>                 // environment -> how this program reaches the door of its cluster, when not by the public address
 }
 export type Place = 'development' | 'staging' | 'production'
@@ -75,7 +76,6 @@ export class Pave {
     return found
   }
 
-  /** Who may do what is known also while GitHub is silent, and after a restart. */
   async heard(loop: string): Promise<void> { this.good.set(loop, Date.now()) }
 }
 

@@ -73,6 +73,13 @@ test('OpenRiti stops in the middle, and Leila asks again: the same number, and w
   assert.deepEqual([first.body.record, second.body.record, second.body.message], ['R-1001', 'R-1001', 'R-1001 goes on by itself. Waiting for the first build. It is not you'])
 })
 
+test('The same name with other answers while the first is under way: it says so, and nothing is mixed', async t => {
+  const w = await world(t), program = await w.start(), first = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', refunds)
+  const other = await w.call(program, 'owen-price', 'POST', '/v1/apps', { ...refunds, tier: 'low' })
+  assert.deepEqual([other.status, other.body.message, other.body.owner], [409, `refunds is on its way already, with other answers: ${first.body.record}`, 'Leila Haddad'])
+  assert.equal((await w.call(program, 'owen-price', 'POST', '/v1/apps', refunds)).body.record, first.body.record)
+})
+
 test('starter code: the answers stand in the place of its words, and one new line keeps the others as they are', () => {
   const files = starter(new Map(Object.entries(GOLDEN)), { ...refunds, name: 'fees', type: 'worker', tier: 'low' } as any)
   assert.deepEqual([...files.keys()].sort(), ['.github/workflows/ci.yml', 'app.yaml', 'package.json', 'src/main.ts'])

@@ -1,17 +1,26 @@
 // What stands on `main` of our own repositories, read as a whole and kept for a few seconds. Only `main` counts, never a branch.
-// While GitHub is silent, what we read last still counts. Half an answer never does.
+// While GitHub is silent, what we read last still counts, also after a restart. Half an answer never does.
 import { Silent, type GitHub } from './github.ts'
 import { untar } from './org.ts'
+import type { Sql } from './records.ts'
 
 export type Tree = { commit: string; files: Map<string, string> }
 type Kept = { tree: Tree; at: number }
+type Shelf = { read: (repository: string) => Promise<Tree | undefined>; write: (repository: string, tree: Tree) => Promise<void> }
+/** Who may do what, which images are blocked, and what runs where: without these three nobody could go back while GitHub is silent. */
+const NEEDED = ['org', 'guardrails', 'deployments']
+export const keptIn = (sql: Sql): Shelf => ({
+  read: async repository => { const [row] = await sql<{ mark: string }[]>`select mark from seen where source = ${`main:${repository}`}`, { commit, files } = row ? JSON.parse(row.mark) : {}; return row && { commit, files: new Map(files) } },
+  write: async (repository, { commit, files }) => { await sql`insert into seen (source, mark, at) values (${`main:${repository}`}, ${JSON.stringify({ commit, files: [...files] })}, ${new Date(Date.now())}) on conflict (source) do update set mark = excluded.mark, at = excluded.at` },
+})
 
 export class Ours {
   readonly github: GitHub
   readonly fresh: number
   readonly kept = new Map<string, Kept>()
   readonly asking = new Map<string, Promise<Tree>>()
-  constructor(github: GitHub, fresh = 15_000) { this.github = github; this.fresh = fresh }
+  readonly shelf: Shelf | undefined
+  constructor(github: GitHub, fresh = 15_000, shelf?: Shelf) { this.github = github; this.fresh = fresh; this.shelf = shelf }
 
   /** Everything on `main`. `newest`: ask now, also when we asked a second ago. */
   async main(repository: string, newest = false): Promise<Tree> {
@@ -23,8 +32,11 @@ export class Ours {
       this.asking.set(repository, asked)
     }
     try { return await asked } catch (error) {
-      if (error instanceof Silent && had && !newest) return had.tree
-      throw error
+      if (!(error instanceof Silent) || newest) throw error
+      const old = had?.tree ?? (NEEDED.includes(repository) ? await this.shelf?.read(repository) : undefined)
+      if (!old) throw error
+      if (!had) this.kept.set(repository, { tree: old, at: 0 })                                 // old, so the next question goes to GitHub again
+      return old
     }
   }
 
@@ -38,6 +50,7 @@ export class Ours {
       const packed = await repo.bytes(`/tarball/${head}`)
       if (!packed) throw new Silent(`GitHub does not give ${repository} at ${head.slice(0, 7)}`)
       tree = { commit: head, files: untar(packed) }
+      if (NEEDED.includes(repository)) await this.shelf?.write(repository, tree)
     }
     this.kept.set(repository, { tree, at: Date.now() })
     return tree

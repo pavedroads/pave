@@ -92,7 +92,9 @@ test('Pave refuses a promote and says what is missing: staging, 30 minutes, Port
   assert.deepEqual(await ask(), [422, 'refunds calls ledger, and ledger does not run in production'])
   w.github.commit('deployments', { 'apps/refunds/staging.yaml': staging })
   assert.equal((await ask())[0], 202)
-  assert.match(String((await ask('owen-price'))[1]), /R-\d+ is on its way already/)
+  assert.match(String((await ask('owen-price'))[1]), /^R-\d+ goes on by itself\. Waiting for a yes from Sofia or Yuki/, 'the same version: they join it')
+  w.build('refunds', 'v1.0.1')
+  assert.match(String((await ask('owen-price'))[1]), /^R-\d+ is on its way already\. The next release waits for it/)
 })
 
 test('Sofia says no: the request is closed, the number comes out of the draft, and Leila can ask again', async t => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { parse } from 'yaml'
 import { cellOf, cellText, readApp } from '../cell.ts'
+import { dueBetween } from '../clock.ts'
 import { VERSIONS } from './company.ts'
 import { world, type World } from './world.ts'
 
@@ -47,15 +48,27 @@ test('What Security stopped, only Security starts again', async t => {
   assert.equal(file(w).paused, undefined)
 })
 
-test('A job by hand: alone when its run was missed, with a second person for an extra run in production', async t => {
-  const { w, program, ended } = await scene(t), missed = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start', { component: 'payout-file', missed: true })
-  assert.equal(w.kube.order('payouts', 'production').do, 'run')
+test('A job by hand: alone when a stop swallowed its run, with a second person for an extra run in production', async t => {
+  const { w, program, ended } = await scene(t), { sql } = program.pave.records, order = async (what: string, body: object, at: number) => {
+    const said = await w.call(program, 'ravi-shah', 'POST', `/v1/apps/payouts/${what}`, { component: 'payout-file', ...body })
+    await ended(said.body.record)
+    await sql`update records set asked_at = ${new Date(at)} where record = ${said.body.record}`.catch(() => {})
+    return said
+  }
+  // It was stopped over one of its times, whatever day this test runs on: 02:30, Monday to Friday, in London.
+  const due = dueBetween('30 2 * * 1-5', Date.now() - 7 * 24 * 3600_000, Date.now())!
+  await order('pause', { reason: 'The bank asks us to wait' }, due - 1200_000)
+  await order('resume', {}, Date.now())
+  const missed = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start', { component: 'payout-file' })
+  assert.deepEqual([w.kube.order('payouts', 'production').do, w.kube.order('payouts', 'production').id], ['run', `${missed.body.record}-1`], JSON.stringify(missed.body))
   await ended(missed.body.record)
+  const says = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start?plan=yes', { component: 'payout-file', missed: true })
+  assert.match(says.body.would.at(-1), /needs a yes from Marta or Chloe/, 'saying that it was missed does not make it so')
   const extra = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start', { component: 'payout-file' })
   assert.deepEqual([extra.status, extra.body.waitsFor], [202, 'a yes from Marta or Chloe'])
   assert.equal(w.kube.order('payouts', 'production').id, `${missed.body.record}-1`, 'nothing starts before the yes')
   const [ask] = (await w.call(program, 'pave-approval', 'GET', '/v1/approval/asks')).body
-  assert.deepEqual([ask.record, ask.kind, ask.app, ask.person], [extra.body.record, 'start', 'payouts', 'ravi-shah'])
+  assert.deepEqual([ask.record, ask.kind, ask.app, ask.person], [extra.body.record, 'run', 'payouts', 'ravi-shah'])
   await w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record: extra.body.record, answer: 'yes', by: 'marta-nowak' })
   await ended(extra.body.record)
   assert.equal(w.kube.order('payouts', 'production').id, `${extra.body.record}-2`)
@@ -72,6 +85,16 @@ test('Nobody else stops an app: another team, product, a wrong component, no rea
   assert.deepEqual((await stop('ravi-shah', { reason: 'too many errors' }, { minutesAgo: 6 }))[0], 401)
   assert.deepEqual([...await program.pave.records.sql`select * from records`], [])
   assert.equal(w.kube.order('payouts', 'production'), null)
+})
+
+test('Pave comes back after a night: its old order never goes over a newer one', async t => {
+  const { w, program, ended } = await scene(t), one = await w.call(program, 'chloe-dubois', 'POST', '/v1/apps/payouts/pause', { component: 'payout-file', reason: 'The bank asks us to wait' })
+  await ended(one.body.record)
+  const two = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/resume', { component: 'payout-file' })
+  await ended(two.body.record)
+  // As if Pave had died right after the first order went out, and heard of it only now.
+  const again = await program.pave.steps.handlers.order!({ record: one.body.record, row: (await program.pave.records.row(one.body.record))!, n: 1, name: 'order', input: { do: 'pause', environment: 'production', part: 'payout-file' }, tries: 0, results: {}, kept: undefined, say: () => {} })
+  assert.deepEqual([again, w.kube.order('payouts', 'production').id], [{ done: { id: `${one.body.record}-1` } }, `${two.body.record}-1`])
 })
 
 test('The platform cluster does not answer: the order is kept, and the answer says so', async t => {

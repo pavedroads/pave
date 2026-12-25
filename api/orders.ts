@@ -5,6 +5,7 @@ import type { Cell } from '../cells/cells.ts'
 import type { Ask } from '../releases/releases.ts'
 import { bring } from './changes.ts'
 import { cellText } from './cell.ts'
+import { dueBetween } from './clock.ts'
 import { late, versions } from './image.ts'
 import type { Stand } from './maps.ts'
 import { limit, notThere, notYou, wrong } from './no.ts'
@@ -37,9 +38,10 @@ export async function whereBack(pave: Pave, app: string, stand: Stand, wanted?: 
 export function orderSteps(pave: Pave): Record<string, Handler> {
   const give = async (job: Job, what: Ask['do']): Promise<void> => {
     const { environment, part } = job.input, app = job.row.app!, id = orderId(job), stand = await pave.maps.read(app, environment)
-    if (stand?.state?.asked === id || stand?.ask?.id === id) return
-    await pave.maps.order(app, environment, { id, do: what, by: job.row.person, ...(part ? { part } : {}) })
-    await job.say('pave', 'ordered', { do: what, environment, ...(part ? { part } : {}) })
+    // After a restart the order may be there already, or a later one of somebody else. An older order never goes over a newer one.
+    const there = Number(/^R-(\d+)/.exec(stand?.ask?.id ?? '')?.[1] ?? 0)
+    if (stand?.state?.asked !== id && stand?.ask?.id !== id && there <= Number(job.record.slice(2))) await pave.maps.order(app, environment, { id, do: what, by: job.row.person, ...(part ? { part } : {}) })
+    job.say('pave', 'ordered', { do: what, environment, ...(part ? { part } : {}) })
   }
   /** The order, at once. */
   const order: Handler = async job => { await give(job, job.input.do); return { done: { id: orderId(job) } } }
@@ -58,14 +60,14 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
         return { [path]: cellText(part ? { ...cell, components: { ...cell.components, [part]: { ...cell.components[part]!, paused: mark } } } : { ...cell, paused: mark, ...(what === 'pause' ? {} : { components: Object.fromEntries(Object.entries(cell.components).map(([name, one]) => [name, { ...one, paused: undefined }])) }) }) }
       },
     })
-    if ('done' in turn) await job.say('pave', what === 'pause' ? 'stays-stopped' : 'goes-on', { environment, ...turn.done })
+    if ('done' in turn) job.say('pave', what === 'pause' ? 'stays-stopped' : 'goes-on', { environment, ...turn.done })
     return turn
   }
 
   /** Waits until the release controller did it. */
   const heard: Handler = async job => {
     const { environment } = job.input, app = job.row.app!, stand = await pave.maps.read(app, environment), id = job.results.order?.id
-    if (stand && (stand.state?.asked === id || (stand.state && stand.ask?.id !== id))) { await job.say('pave-releases', 'done', { environment, ...(stand.says ? { text: stand.says.text } : {}) }); return { done: {} } }
+    if (stand && (stand.state?.asked === id || (stand.state && stand.ask?.id !== id))) { job.say('pave-releases', 'done', { environment, ...(stand.says ? { text: stand.says.text } : {}) }); return { done: {} } }
     return late(job, 10, 'the release controller', new End('failed', 'The release controller did not answer for 10 minutes. The way by hand stands in clusters/by-hand'), 2)
   }
 
@@ -73,12 +75,12 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
     const app = job.row.app!, state = (await pave.maps.read(app, 'production'))?.state, { to } = job.input
     const there = !!state && (state.main?.image === to.image || (state.next?.image === to.image && state.share === 100))
     if (!there) return late(job, 15, 'the calls to move', new End('failed', `The calls did not go back in 15 minutes. The way by hand stands in clusters/by-hand`), 2)
-    await job.say('pave-releases', 'calls-went-back', { from: job.input.from, to: to.version })
+    job.say('pave-releases', 'calls-went-back', { from: job.input.from, to: to.version })
     return { done: {} }
   }
   const git: Handler = async job => {
     const { from, to } = job.input, turn = await bring(pave.github, job, await goBack(pave, job.row.app!, to, [`${called(job.row.person)} took ${job.row.app} back from ${from} to ${to.version}. Why stands in the run record.`]))
-    if ('done' in turn) await job.say('pave', 'git-names-it', turn.done)
+    if ('done' in turn) job.say('pave', 'git-names-it', turn.done)
     return turn
   }
   /** The older version is Latest again, and the page of the newer one says when. The reason stays in the record. */
@@ -87,10 +89,25 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
     if (older) await repo.patch(`/releases/${older.id}`, { prerelease: false, make_latest: 'true' })
     const said = `Went back to ${to.version}: ${pave.page(job.record)}`
     if (newer && !newer.body.includes(said)) await repo.patch(`/releases/${newer.id}`, { prerelease: true, make_latest: 'false', body: `${newer.body}\n\n${said}` })
-    await job.say('pave', 'latest', { version: to.version })
+    job.say('pave', 'latest', { version: to.version })
     return { done: {} }
   }
   return { order, heard, 'paused-line': line, 'calls-back': moved, 'git-back': git, pages }
+}
+
+/** Did a stop swallow the last run of this job, and nobody made up for it? Worked out from our own records and the schedule, never taken from whoever asks. */
+export async function missed(pave: Pave, app: string, environment: string, part: string, schedule: string | undefined, now = Date.now()): Promise<boolean> {
+  const rows = await pave.records.sql<{ ask: string; at: Date; data: { part?: string; environment?: string } }[]>`
+    select r.ask, r.asked_at as at, e.data from records r join entries e on e.record = r.record and e.n = 1 where r.app = ${app} and r.ask in ('pause', 'resume', 'start') and r.state in ('open', 'done') order by r.asked_at`
+  let stopped: number | undefined, due: number | undefined, again = 0
+  for (const { ask, at, data } of rows) {
+    const time = at.getTime()
+    if (!schedule || data.environment !== environment || (data.part && data.part !== part)) continue
+    if (ask === 'pause') stopped ??= time
+    if (ask === 'resume' && stopped) { due = dueBetween(schedule, stopped, time); stopped = undefined; again = time }
+    if (ask === 'start' && data.part) due = undefined
+  }
+  return due !== undefined && dueBetween(schedule!, again, now) === undefined
 }
 
 /** What Security stopped, only Security starts again. */

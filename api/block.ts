@@ -11,7 +11,7 @@ export function blockSteps(pave: Pave): Record<string, Handler> {
         repository: 'guardrails', title: `Block an image of ${job.row.app ?? 'ours'}`, waits: 'Security', text: [`${called(job.row.person)} says a release with it was not theirs. It stays blocked until Security has read it.`],
         files: async main => { const text = (await main('blocked.yaml') ?? '').replace(/^\[\]\s*$/m, ''); return { 'blocked.yaml': text.includes(image) ? text : `${text.trimEnd()}${text.trim() ? '\n' : ''}- ${image} # ${job.record}\n` } },
       })
-      if ('done' in turn) await job.say('pave', 'blocked', { image })
+      if ('done' in turn) job.say('pave', 'blocked', { image })
       return turn
     },
   }

@@ -7,13 +7,16 @@ export type RecordState = 'open' | 'done' | 'refused' | 'taken-back' | 'failed' 
 export type Entry = { n: number; at: string; who: string; what: string; data: Record<string, any>; before: string | null; digest: string }
 export type Row = { record: string; ask: string; app: string | null; team: string | null; person: string; reason: string | null; state: RecordState; asked_at: Date; ended_at: Date | null }
 export type Sql = postgres.Sql<{}>
-type Inside = postgres.TransactionSql<{}>
+export type Inside = postgres.TransactionSql<{}>
 export type Plan = { name: string; input?: Record<string, any> }[]
+export type Said = [who: string, what: string, data?: Record<string, any>]
 export type NewAsk = {
   prefix?: Prefix; ask: string; app?: string; team?: string; person: string; reason?: string
   what: Record<string, any>                       // the ask itself: with the kind of ask it says whether two asks are the same
   caller: string; key: string                     // the caller's own key: the same key is done once
+  request?: string; answer?: Record<string, any>  // what came in with the key, and what is said to it
   steps: Plan | ((record: string) => Plan)
+  also?: (sql: Inside, record: string) => Promise<unknown>          // what has to lie ready before the first step, written with the ask or not at all
 }
 
 /** Somebody used a key twice for two different asks. */
@@ -51,8 +54,9 @@ export class Records {
         await sql`insert into records ${sql({ record, ask: ask.ask, app: ask.app ?? null, team: ask.team ?? null, person: ask.person, reason: ask.reason ?? null })}`
         await this.add(sql, record, ask.person, 'asked', ask.what)
         await this.plan(sql, record, typeof ask.steps === 'function' ? ask.steps(record) : ask.steps)
+        await ask.also?.(sql, record)
       }
-      await sql`insert into keys ${sql({ caller: ask.caller, key: ask.key, ask_digest: digest, record })}`
+      await sql`insert into keys ${sql({ caller: ask.caller, key: ask.key, ask_digest: digest, record, request: ask.request ?? null, answer: ask.answer ? sql.json(JSON.parse(JSON.stringify(ask.answer))) : null })}`
       return { record, joined: open !== undefined }
     }) as Promise<{ record: string; joined: boolean }>
   }
@@ -79,16 +83,28 @@ export class Records {
     return this.sql.begin(sql => this.add(sql, record, who, what, data)) as Promise<Entry>
   }
 
+  /** What a step said and how far it came go down together, or neither does. So a step that was cut off says nothing twice. */
+  together(record: string, said: Said[], change: (sql: Inside) => Promise<unknown>): Promise<void> {
+    return this.sql.begin(async sql => { for (const [who, what, data] of said) await this.add(sql, record, who, what, data); await change(sql) }) as Promise<void>
+  }
+
   /** The record has its end. What was still to do is left. */
-  async end(record: string, state: Exclude<RecordState, 'open'>, who: string, data?: Record<string, any>): Promise<boolean> {
+  async end(record: string, state: Exclude<RecordState, 'open'>, who: string, data?: Record<string, any>, said: Said[] = []): Promise<boolean> {
     return this.sql.begin(async sql => {
       const changed = await sql`update records set state = ${state}, ended_at = ${new Date(Date.now())} where record = ${record} and state = 'open'`
       if (changed.count === 0) return false
       await sql`update steps set state = 'failed' where record = ${record} and state in ('waiting', 'running')`
       await sql`update letters set sealed = null where record = ${record}`                       // no sealed text of an ask that ended
+      for (const [who, what, data] of said) await this.add(sql, record, who, what, data)
       await this.add(sql, record, who, state, data)
       return true
     }) as Promise<boolean>
+  }
+
+  /** What was asked with this key before, or what was first said about this record. */
+  async known(by: { caller: string; key: string } | { record: string }): Promise<{ record: string; request: string | null; answer: Record<string, any> | null } | undefined> {
+    const { sql } = this, rows = 'record' in by ? await sql<any[]>`select record, request, answer from keys where record = ${by.record} and answer is not null limit 1` : await sql<any[]>`select record, request, answer from keys where caller = ${by.caller} and key = ${by.key}`
+    return rows[0]
   }
 
   /** More to do, after what was planned first. */

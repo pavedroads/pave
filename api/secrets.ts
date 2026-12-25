@@ -60,15 +60,13 @@ export async function letters(pave: Pave, environment: string): Promise<Letter[]
 }
 /** The letterbox took it, or refused it. The sealed text goes in both cases. */
 export async function answerLetter(pave: Pave, record: string, environment: string, body: any): Promise<void> {
-  const { sql } = pave.records, [row] = await sql<{ app: string; name: string }[]>`update letters set sealed = null, taken_at = ${new Date(Date.now())} where record = ${record} and environment = ${environment} and taken_at is null returning app, name`
-  if (!row) {
-    const [had] = await sql`select 1 from letters where record = ${record} and environment = ${environment}`
-    if (had) return
-    throw new No(404, 'There is no such letter', '/no/not-found/')
-  }
-  const who = `letterbox-${environment}`
-  if (body?.done === true) { await pave.records.say(record, who, 'taken', { environment, name: row.name }); void pave.steps.go(record, true) }
-  else await pave.records.end(record, 'refused', who, { text: String(body?.refused ?? 'The letterbox refused it').slice(0, 300) })
+  const who = `letterbox-${environment}`, [row] = await pave.records.sql<{ name: string; taken_at: Date | null }[]>`select name, taken_at from letters where record = ${record} and environment = ${environment}`
+  if (!row) throw new No(404, 'There is no such letter', '/no/not-found/')
+  if (row.taken_at) return
+  // Each answer goes down whole or not at all. A no that was cut off must never look like a yes.
+  if (body?.done !== true) return void await pave.records.end(record, 'refused', who, { text: String(body?.refused ?? 'The letterbox refused it').slice(0, 300) })
+  await pave.records.together(record, [[who, 'taken', { environment, name: row.name }]], sql => sql`update letters set sealed = null, taken_at = ${new Date(Date.now())} where record = ${record}`)
+  void pave.steps.go(record, true)
 }
 
 /** Names, where they are set, and since when. Never a value. */

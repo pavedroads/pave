@@ -78,7 +78,7 @@ const flow = (doc: Document, value: unknown) => { const node: any = doc.createNo
 export function formSteps(pave: Pave): Record<string, Handler> {
   const file = (change: (job: Job) => Change): Handler => async job => {
     const turn = await request(pave, job, change(job))
-    if ('done' in turn) await job.say('pave', 'merged', turn.done)
+    if ('done' in turn) job.say('pave', 'merged', turn.done)
     return turn
   }
   const partner = file(job => {
@@ -150,7 +150,7 @@ export function formSteps(pave: Pave): Record<string, Handler> {
     if (open) return open
     for (const half of halves) { const turn = await bring(pave.github, job, half); if ('wait' in turn) return turn }
     await pave.ours.main('org', true)
-    await job.say('pave', 'moved', { from, to })
+    job.say('pave', 'moved', { from, to })
     return { done: {} }
   }
 
@@ -161,7 +161,7 @@ export function formSteps(pave: Pave): Record<string, Handler> {
       if (stand && stand.ask?.id !== id && stand.state?.step !== 'retired') await pave.maps.order(job.row.app!, environment, { id, do: 'retire', by: job.row.person })
       if (stand && stand.state?.step !== 'retired') return late(job, 15, `${job.row.app} to stop in ${environment}`, new End('failed', `${job.row.app} does not stop in ${environment}`), 2)
     }
-    await job.say('pave-releases', 'closed', {})
+    job.say('pave-releases', 'closed', {})
     return { done: {} }
   }
   const cells: Handler = job => bring(pave.github, job, {
@@ -173,7 +173,7 @@ export function formSteps(pave: Pave): Record<string, Handler> {
       repository: 'org', title: `${job.row.app} is retired`, waits: 'the check of pave-approval', text: [`${called(job.row.person)} retired ${job.row.app}. Its name is never given again.`],
       files: async main => ({ 'repositories.yaml': (await main('repositories.yaml') ?? '').replace(new RegExp(`^${job.row.app}: .*$`, 'm'), `${job.row.app}: {team: ${job.row.team}, retired: ${job.row.asked_at.toISOString().slice(0, 10)}}`) }),
     })
-    if ('done' in turn) await job.say('pave', 'retired', turn.done)
+    if ('done' in turn) job.say('pave', 'retired', turn.done)
     return turn
   }
   return { partner, exception, team, person, move, close, 'cells-out': cells, 'retired-line': mark }

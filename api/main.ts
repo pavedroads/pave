@@ -24,7 +24,7 @@ function pass(address: string): () => Promise<string> {
 
 const base = env.BASE ?? 'pavedroads.localhost:7080', keys = need('KEY_SERVICE'), realm = `realms/${env.REALM ?? 'pavedroads'}`
 const program = await start({
-  settings: { base, handbook: env.HANDBOOK ?? 'https://pavedroads.github.io/handbook', images: 'ghcr.io/pavedroads', doors: JSON.parse(env.DOORS ?? '{}') },
+  settings: { base, handbook: env.HANDBOOK ?? 'https://pavedroads.github.io/handbook', images: 'ghcr.io/pavedroads', people: env.PEOPLE ?? 'http://people.sign-in.svc:8080', doors: JSON.parse(env.DOORS ?? '{}') },
   database: need('DATABASE_URL'), github: { app: 6385407, sign: keyService(keys, 'pave', pass(keys)) },
   maps: new Maps(), registry: new Registry('https://ghcr.io'),
   proofs: proofChecker({ trust: new URL('./trusted_root.json', import.meta.url).pathname }),

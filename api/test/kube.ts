@@ -8,6 +8,8 @@ export class StandInKube {
   mood: 'well' | 'off' = 'well'
   url = ''
   asked: string[] = []
+  /** Called after a change was done and before the answer goes out. `true`: the answer is lost. */
+  changed: ((method: string, path: string, body: string) => boolean) | undefined
   close = async () => {}
 
   async listen(): Promise<this> {
@@ -19,7 +21,7 @@ export class StandInKube {
       if (ask.headers.authorization !== 'Bearer of-the-pod') return say(401, { message: 'Unauthorized' })
       this.asked.push(`${ask.method} ${name ?? ''}`)
       if (!name) return say(200, { items: [...this.maps.values()].filter(map => map.metadata.labels?.['pavedroads.dev/release'] === 'yes') })
-      if (ask.method === 'PATCH') { const { data } = JSON.parse(text), had = this.maps.get(name) ?? { metadata: { name }, data: {} }; this.maps.set(name, { ...had, data: { ...had.data, ...data } }) }
+      if (ask.method === 'PATCH') { const { data } = JSON.parse(text), had = this.maps.get(name) ?? { metadata: { name }, data: {} }; this.maps.set(name, { ...had, data: { ...had.data, ...data } }); if (this.changed?.('PATCH', name, text)) return void ask.socket.destroy() }
       const map = this.maps.get(name)
       map ? say(200, map) : say(404, { message: 'not found' })
     })

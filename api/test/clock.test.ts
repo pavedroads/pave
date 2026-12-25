@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import postgres from 'postgres'
-import { TIMED, lastDue, turnClock, working } from '../clock.ts'
+import { TIMED, dueBetween, lastDue, turnClock, working } from '../clock.ts'
 import { nightly } from '../program.ts'
 import { Bucket, compare, sendOutside } from '../outside.ts'
 import { standInStore } from './store.ts'
@@ -66,6 +66,13 @@ test('London time, in winter and in summer', () => {
   const daily = { ...TIMED[2]! }, iso = (time: string) => new Date(lastDue(daily, at(time))).toISOString()
   assert.deepEqual([iso('2026-12-28T04:59:00Z'), iso('2026-12-28T05:00:00Z'), iso('2026-07-01T03:59:00Z'), iso('2026-07-01T04:00:00Z')], ['2026-12-27T05:00:00.000Z', '2026-12-28T05:00:00.000Z', '2026-06-30T04:00:00.000Z', '2026-07-01T04:00:00.000Z'])
   assert.equal(new Date(lastDue(TIMED[3]!, at('2026-12-30T12:00:00Z'))).toISOString(), '2026-12-28T04:00:00.000Z', 'the last Monday')
+  const due = (schedule: string, from: string, to: string) => { const found = dueBetween(schedule, at(from), at(to)); return found && new Date(found).toISOString().slice(0, 16) }
+  assert.equal(due('30 2 * * 1-5', '2026-12-25T02:10:00Z', '2026-12-25T09:00:00Z'), '2026-12-25T02:30')
+  assert.equal(due('30 2 * * 1-5', '2026-12-26T02:10:00Z', '2026-12-27T09:00:00Z'), undefined, 'nothing on a weekend')
+  assert.equal(due('*/15 9-17 * * *', '2026-07-01T07:00:00Z', '2026-07-01T08:20:00Z'), '2026-07-01T08:15', 'summer time')
+  assert.equal(due('0 6 1 * *', '2026-12-02T00:00:00Z', '2026-12-31T00:00:00Z'), undefined)
+  assert.equal(due('0 6 1,15 * *', '2026-12-02T00:00:00Z', '2026-12-31T00:00:00Z'), '2026-12-15T06:00')
+  assert.equal(due('by hand', '2026-12-02T00:00:00Z', '2026-12-31T00:00:00Z'), undefined)
   assert.deepEqual([working(at('2026-12-28T09:00:00Z')), working(at('2026-12-26T10:00:00Z')), working(at('2026-07-01T08:30:00Z'))], [true, false, true])
 })
 

@@ -58,7 +58,7 @@ export function createSteps(pave: Pave): Record<string, Handler> {
         return { 'repositories.yaml': withLine(text, name, team) }
       },
     })
-    if ('done' in turn) { await pave.ours.main('org', true); await job.say('pave', 'name-is-yours', turn.done) }
+    if ('done' in turn) { await pave.ours.main('org', true); job.say('pave', 'name-is-yours', turn.done) }
     return turn
   }
 
@@ -67,27 +67,27 @@ export function createSteps(pave: Pave): Record<string, Handler> {
     const { name } = job.input as NewApp, repo = pave.github.with(name, { contents: 'read' })
     let there
     try { there = await repo.get('/git/ref/heads/main') } catch (error) { if (!(error instanceof Refused)) throw error }
-    if (there) { await job.say('org-admin', 'repository-ready', { repository: `https://github.com/pavedroads/${name}` }); return { done: { first: there.object.sha } } }
+    if (there) { job.say('org-admin', 'repository-ready', { repository: `https://github.com/pavedroads/${name}` }); return { done: { first: there.object.sha } } }
     return late(job, 30, 'the repository', new End('failed', 'The repository did not come in 30 minutes. Platform is on it', { step: 'repository' }))
   }
 
   /** ONE commit with the starter code. Only a repository that holds nothing but GitHub's first commit gets it. */
   const files: Handler = async job => {
     const app = job.input as NewApp, repo = pave.github.with(app.name, { contents: 'write', workflows: 'write' }), top = (await repo.get('/git/ref/heads/main')).object.sha as string
-    if (await repo.file('app.yaml', top) !== undefined) return { done: { commit: top } }
+    if (await repo.file('app.yaml', top) !== undefined) { job.say('pave', 'first-files', { commit: top }); return { done: { commit: top } } }
     const head = await repo.get(`/git/commits/${top}`)
     if (head.parents.length > 0) throw new End('refused', `There is code in ${app.name} already. Pave writes only into an empty repository`)
     const start = starter(await pave.ours.main('golden-paths').then(tree => tree.files), app), tree = await repo.post('/git/trees', { base_tree: head.tree.sha, tree: [...start].map(([path, content]) => ({ path, mode: modeOf(path, content), type: 'blob', content })) })
     const commit = await repo.post('/git/commits', { message: `Start ${app.name}\n\n${app.purpose}\n\nRun record: ${job.record}`, tree: tree.sha, parents: [top] })
     await repo.patch('/git/refs/heads/main', { sha: commit.sha, force: false })
-    await job.say('pave', 'first-files', { files: start.size, commit: commit.sha })
+    job.say('pave', 'first-files', { commit: commit.sha })
     return { done: { commit: commit.sha } }
   }
 
   const first: Handler = async job => {
     const { name } = job.input as NewApp, [run] = await pave.records.sql<{ record: string; state: string }[]>`select record, state from records where ask = 'image' and app = ${name} order by asked_at desc limit 1`
     const healthy = run && (await pave.records.entries(run.record)).find(entry => entry.what === 'healthy' && entry.data.environment === 'development')
-    if (healthy) { await job.say('pave', 'runs', { address: healthy.data.address, version: healthy.data.version }); return { done: { address: healthy.data.address } } }
+    if (healthy) { job.say('pave', 'runs', { address: healthy.data.address, version: healthy.data.version }); return { done: { address: healthy.data.address } } }
     const what = run ? `the first version (${run.record})` : 'the first build'
     return late(job, 60, what, new End('failed', `${name} is there, and its first version did not run within an hour. Look at the build: https://github.com/pavedroads/${name}/actions`))
   }

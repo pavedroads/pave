@@ -26,7 +26,7 @@ async function waiting({ pave, org, who }: Call): Promise<Answer> {
     select r.*, s.name as step, s.input from records r join lateral (select name, input from steps where record = r.record and state in ('waiting', 'running') order by n limit 1) s on true
     where r.state = 'open' and s.input ? 'waits' and r.person <> ${who.name} order by r.asked_at`
   const mine = rows.filter(row => /a yes/.test(row.input.waits) && (who.teams.some(t => t.team === row.team && ['approver', t.team].includes(t.role)) || (/Security/.test(row.input.waits) && who.security) || (row.input.to && who.teams.some(t => t.team === row.input.to && t.role === 'approver'))))
-  return { body: { waits: mine.map(row => ({ record: row.record, what: sentenceOf(row), app: row.app ?? undefined, since: row.asked_at.toISOString(), page: pave.yesPage(row.record) })) }, ...(org ? {} : {}) }
+  return { body: { waits: mine.map(row => ({ record: row.record, what: sentenceOf(row), app: row.app ?? undefined, since: row.asked_at.toISOString(), page: pave.yesPage(row.record) })) },  }
 }
 export function sentenceOf(row: Row & { input?: any }): string {
   const who = called(row.person), app = row.app ?? '', input = row.input ?? {}
