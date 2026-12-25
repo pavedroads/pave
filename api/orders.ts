@@ -3,7 +3,7 @@ import { parse } from 'yaml'
 import { former } from '../cells/cells.ts'
 import type { Cell } from '../cells/cells.ts'
 import { canEnd, returns, type Ask } from '../releases/releases.ts'
-import { bring } from './changes.ts'
+import { bring, close, isMerged, type Change } from './changes.ts'
 import { cellText } from './cell.ts'
 import { dueBetween } from './clock.ts'
 import { late, versions } from './image.ts'
@@ -65,7 +65,12 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
   /** The line `paused: R-1101` in the cell file: it keeps a new version from starting what somebody stopped. */
   const line: Handler = async job => {
     const { environment, part, do: what } = job.input, app = job.row.app!, thing = part ? `${app}/${part}` : app
-    const turn = await bring(pave.github, job, {
+    // The clusters did each order at once, and here the lines follow one after the other. So the last word is what stays in Git.
+    const [before] = await pave.records.sql`
+      select 1 from records r join steps s on s.record = r.record and s.name = 'paused-line' and s.state in ('waiting', 'running')
+      where r.app = ${app} and r.state = 'open' and s.input->>'environment' = ${environment} and (r.asked_at, r.record) < (${job.row.asked_at}, ${job.record}) limit 1`
+    if (before) return { wait: 2, for: 'the line of the order before it' }
+    const change: Change = {
       repository: 'deployments', title: `${what === 'pause' ? 'Pause' : 'Resume'} ${thing} in ${environment}`, waits: 'the check of pave-approval',
       text: [`${called(job.row.person)} ${what === 'pause' ? 'stopped' : 'started'} ${thing} in ${environment}.`],
       files: async main => {
@@ -75,7 +80,17 @@ export function orderSteps(pave: Pave): Record<string, Handler> {
         if (part && !cell.components[part]) return {}
         return { [path]: cellText(part ? { ...cell, components: { ...cell.components, [part]: { ...cell.components[part]!, paused: mark } } } : { ...cell, paused: mark, ...(what === 'pause' ? {} : { components: Object.fromEntries(Object.entries(cell.components).map(([name, one]) => [name, { ...one, paused: undefined }])) }) }) }
       },
-    })
+    }
+    // Somebody let it go on before this line was in. It stays out, or the release controller would take it for a new order and stop the app once more.
+    const [later] = what !== 'pause' ? [] : await pave.records.sql<{ record: string }[]>`
+      select r.record from records r join steps s on s.record = r.record and s.name = 'heard' and s.state = 'done'
+      where r.app = ${app} and r.ask = 'resume' and s.input->>'environment' = ${environment} and (s.input->>'part' is null or s.input->>'part' = ${part ?? null}) and (r.asked_at, r.record) > (${job.row.asked_at}, ${job.record}) order by r.asked_at limit 1`
+    if (later && !await isMerged(pave.github, job.record, change)) {
+      await close(pave.github, job.record, 'deployments', `${later.record} let it go on`)
+      job.say('pave', 'goes-on', { environment, with: later.record })
+      return { done: { nothing: true } }
+    }
+    const turn = await bring(pave.github, job, change)
     if ('done' in turn) job.say('pave', what === 'pause' ? 'stays-stopped' : 'goes-on', { environment, ...turn.done })
     return turn
   }

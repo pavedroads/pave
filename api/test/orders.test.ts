@@ -13,8 +13,8 @@ async function scene(t: TestContext) {
   w.github.addRepo('payouts', { 'app.yaml': PAYOUTS })
   w.github.commit('deployments', { 'apps/payouts/production.yaml': cellText(cell) })
   w.deploy(); w.kube.healthy('payouts', 'production', 60)
-  const program = await w.start(), obey = () => { w.approve(); const ask = w.kube.order('payouts', 'production'); if (ask) w.kube.state('payouts', 'production', state => ({ asked: ask.id, paused: ask.do === 'pause' ? [...new Set([...state.paused, ask.part ?? '*'])] : ask.do === 'resume' ? state.paused.filter(part => ask.part && part !== ask.part) : state.paused })) }
-  return { w, program, obey, ended: (record: string) => w.until(`${record} ends`, async () => (await program.pave.records.row(record))!.state === 'done', obey) }
+  const program = await w.start(), hear = () => { const ask = w.kube.order('payouts', 'production'); if (ask) w.kube.state('payouts', 'production', state => ({ asked: ask.id, paused: ask.do === 'pause' ? [...new Set([...state.paused, ask.part ?? '*'])] : ask.do === 'resume' ? state.paused.filter(part => ask.part && part !== ask.part) : state.paused })) }, obey = () => { w.approve(); hear() }
+  return { w, program, hear, obey, ended: (record: string) => w.until(`${record} ends`, async () => (await program.pave.records.row(record))!.state === 'done', obey) }
 }
 const file = (w: World) => parse(w.github.file('deployments', 'apps/payouts/production.yaml')!)
 
@@ -33,6 +33,22 @@ test('The bank asks to wait: Chloe stops one job at once, and it stays stopped i
   assert.equal(on.status, 202, JSON.stringify(on.body))
   await ended(on.body.record)
   assert.equal(file(w).components['payout-file'].paused, undefined)
+})
+
+test('Stopped, and let go on before the line came into Git: the last word counts, and nothing stops it once more', async t => {
+  const { w, program, hear, ended } = await scene(t), paused = () => file(w).components['payout-file'].paused, ask = async (who: string, what: 'pause' | 'resume', more = {}) => {
+    const { status, body } = await w.call(program, who, 'POST', `/v1/apps/payouts/${what}`, { component: 'payout-file', ...more })
+    assert.equal(status, 202, JSON.stringify(body))
+    // The release controller does it at once. Nobody lets the line for Git through yet, as in an hour in which GitHub does not answer.
+    await w.until(`${what} is done`, async () => (await program.pave.records.entries(body.record)).some(entry => entry.what === 'done'), hear)
+    return body.record as string
+  }
+  const stop = await ask('chloe-dubois', 'pause', { reason: 'The bank asks us to wait' }), on = await ask('ravi-shah', 'resume')
+  await ended(on); await ended(stop)
+  assert.equal(paused(), undefined, 'it goes on')
+  const [first, second, last] = [await ask('chloe-dubois', 'pause', { reason: 'The bank asks us to wait' }), await ask('ravi-shah', 'resume'), await ask('chloe-dubois', 'pause', { reason: 'They ask once more' })]
+  for (const record of [last, second, first]) await ended(record)
+  assert.equal(paused(), last, 'it stays stopped')
 })
 
 test('What Security stopped, only Security starts again', async t => {

@@ -109,8 +109,10 @@ const orderCall = (what: 'pause' | 'resume' | 'start' | 'stop') => async (call: 
   if (stops && already) throw new No(409, `${thing} is stopped already`, '/no/already-under-way/')
   if (!stops && !stand.state?.paused.length && !stand.wish.paused.length) throw new No(409, `${thing} is not stopped`, '/no/already-under-way/')
   const input = { do: stops ? 'pause' : 'resume', environment, ...(part ? { part } : {}) }
+  // The same order again is the same ask only while nothing came between. Else a second stop would join the first one, which is done, and stop nothing.
+  const [between] = await pave.records.sql<{ record: string }[]>`select record from records where app = ${app} and ask = ${stops ? 'resume' : 'pause'} and state = 'open' order by asked_at desc, record desc limit 1`
   return begin(call, {
-    ask: stops ? 'pause' : 'resume', app, team, reason, what: { part, environment, ...(stops && who.security ? { security: true } : {}) }, steps: steps('order', 'heard', 'tell', 'paused-line')(input), usually: '1 minute',
+    ask: stops ? 'pause' : 'resume', app, team, reason, what: { part, environment, ...(between ? { after: between.record } : {}), ...(stops && who.security ? { security: true } : {}) }, steps: steps('order', 'heard', 'tell', 'paused-line')(input), usually: '1 minute',
     done: 'your ask is written down', notYet: 'the order', would: [`${thing} ${stops ? 'stops' : 'goes on'} in ${environment}, and its data stays`, ...(stops ? ['it stays stopped, also in a new version'] : [])],
   })
 }
