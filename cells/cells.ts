@@ -93,7 +93,7 @@ const WORKLOAD: Record<string, string> = { answers: 'deployment', worker: 'deplo
 const PORT: Record<string, number> = { database: 5432, topic: 4222, files: 8333 }
 const NEVER = '0 0 1 1 *'
 // The emergency key answers at by-hand.production., and `pave-releases` takes over what it says there. So nobody else may answer at that address.
-const KEY = 'by-hand'
+export const KEY = 'by-hand'
 // The second line and the services of a database have names of their own. Inside a cell the last one to write a name wins, so nobody else may take them.
 const TAKEN = /-(next|rw|ro|r)$/
 

@@ -168,7 +168,7 @@ export const commands: Command[] = [
   },
   { words: 'team status', says: 'who is in, and who has not accepted yet', who: 'everybody', args: [{ name: 'team', what: 'the team. Without it: yours', optional: true }], example: 'pave team status checkout', run: async () => (await teams()).status },
   { words: 'team open', says: 'the board, or the wiki', who: 'everybody', args: [{ name: 'team', what: 'the team. Without it: yours', optional: true }], flags: [{ name: 'wiki', what: 'the wiki, not the board' }], example: 'pave team open\npave team open checkout --wiki', run: async () => (await teams()).open },
-  { words: 'team retire', says: 'end it, once it has no apps', changes: 'pave', notYet: true, who: 'engineers and approvers', args: [{ name: 'team', what: 'the team' }], example: 'pave team retire merchants', run: async () => (await teams()).retire },
+  { words: 'team retire', says: 'end it, once it has no apps', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'team', what: 'the team' }], example: 'pave team retire merchants', run: async () => (await teams()).retire },
 
   // ---- secrets and agents
   {

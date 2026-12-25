@@ -1,5 +1,6 @@
 // A new app: one line in `org`, a repository, one commit with starter code, and the first version runs.
 import { takenEndings, takenWords, longestName } from '@pavedroads/specs/words'
+import { KEY } from '../cells/cells.ts'
 import { costOfNew, teamCost } from './costs.ts'
 import { dependabotSteps, withCopy } from './dependabot.ts'
 import { Refused } from './github.ts'
@@ -30,7 +31,7 @@ export function newApp(body: any): NewApp {
 export function checkName(name: unknown): asserts name is string {
   if (typeof name !== 'string' || !/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name)) throw wrong('A name has small letters, digits and single hyphens, and begins with a letter', '/no/name-does-not-fit/')
   if (name.length > longestName) throw wrong(`${name} has ${name.length} letters. A name has at most ${longestName}`, '/no/name-does-not-fit/')
-  if (takenWords.includes(name) || takenEndings.some(end => name.endsWith(end)) || /-(development|staging|production|preview|pr-\d+)$/.test(name) || name.startsWith('team-')) throw wrong(`${name} would clash with a word we use ourselves. Take another name`, '/no/name-does-not-fit/')
+  if (takenWords.includes(name) || name === KEY || takenEndings.some(end => name.endsWith(end)) || /-(development|staging|production|preview|pr-\d+)$/.test(name) || name.startsWith('team-')) throw wrong(`${name} would clash with a word we use ourselves. Take another name`, '/no/name-does-not-fit/')
 }
 
 /** Limits come first: when one says no, nothing is made. */
@@ -39,6 +40,9 @@ export async function mayCreate(pave: Pave, org: Org, app: NewApp): Promise<{ po
   if (had) throw new No(409, `${app.name} belongs to ${called(had.team)}. A name is never given twice`, '/no/name-is-taken/', { owner: had.team })
   const clash = reservedIn(app.name, [...org.repositories.keys()])
   if (clash) throw new No(409, `${app.name} is too close to ${clash}: inside OpenRiti the two would share a name`, '/no/name-does-not-fit/')
+  // A second page or api of an app answers at <component>-<app>, such as desk-payouts. The cell maker refuses whoever comes later, and by then a repository would be there and the name used up.
+  const there = (await pave.maps.all().catch(() => [])).find(({ app: other, wish }) => other !== app.name && wish.hosts?.includes(app.name))
+  if (there) throw new No(409, `${there.app} answers at the address ${app.name} already. Take another name`, '/no/name-is-taken/', { owner: org.repositories.get(there.app)?.team ?? there.app })
   const pounds = costOfNew(app.type, app.tier), { budget } = org.teams.get(app.team)!, { total } = await teamCost(pave, org, app.team)
   if (total + pounds > budget) {
     const left = Math.max(0, budget - total)
