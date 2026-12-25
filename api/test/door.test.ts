@@ -9,8 +9,8 @@ import { world } from './world.ts'
 
 async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {})
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {})
   const program = await w.start(), image = w.build('refunds')
   await w.until('it is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(); w.deploy(); w.porthos() })
   return { w, program, image }
@@ -162,7 +162,7 @@ test('What the portal and the command read: people, apps, a team, costs, and why
   assert.deepEqual(app.runs.places.map(({ since, ...place }: any) => place), [{ environment: 'production', waitsFor: 'the first release' }, { environment: 'staging', version: 'v1.0.0', healthy: true }, { environment: 'development', version: 'v1.0.0', healthy: true }])
   assert.deepEqual(app.runs.places.map((place: any) => !!Date.parse(place.since)), [false, true, true], 'since when it runs as it does now')
   assert.deepEqual([app.porthos.ready, app.cost.total, app.logs], [true, 11, undefined])
-  assert.equal(app.links.runbook, 'https://github.com/pavedroads/refunds/blob/main/docs/when-it-fails.md', 'the page that each golden path brings along')
+  assert.equal(app.links.runbook, 'https://github.com/pavedroads/product-api-refunds/blob/main/docs/when-it-fails.md', 'the page that each golden path brings along')
   assert.deepEqual((await get('/v1/apps/refunds', 'ravi-shah')).logs, { no: 'Logs of refunds are for Checkout and who is on call' })
   assert.deepEqual((await get('/v1/apps/refunds/releases')).next.version, 'v1.0.0')
   const { bill, places, budget } = await get('/v1/apps/refunds/cost')
