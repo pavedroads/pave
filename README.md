@@ -42,7 +42,9 @@ npm ci --ignore-scripts
 npm run check
 ```
 
-That checks the types and runs every test. No test needs a cluster or GitHub.
+That checks the types and runs every test, in one or two minutes. No test needs a cluster or GitHub. A test that hangs is ended after five minutes, so the command always ends.
+
+The tests of `api/` share one small database on your computer. Two runs at the same time disturb each other there: give the second one `TEST_DATABASE=another-name`.
 
 To see what the cell maker makes of a cell file, give it a folder with `apps/`, `partners/` and `types/`:
 
@@ -52,7 +54,11 @@ node cells/show.ts FOLDER refunds production
 
 ## How a release moves
 
-A new version starts beside the old one. Once its copies are ready it gets 10 of 100 calls, then 50, then all. Each step takes at least ten minutes and 200 calls. While as many apps release as the clusters can carry, the next one waits and says for whom. When it does worse than the old version, or when no figures arrive for five minutes, every call goes back by itself. One person can go back at any time, without a yes and without GitHub.
+A new version starts beside the old one. Once its copies are ready it gets 10 of 100 calls, then 50, then all. Each step takes at least ten minutes and 200 calls, and with every call it stays for half an hour before it is Latest. While as many apps release as the clusters can carry, the next one waits and says for whom.
+
+Every call goes back by itself when the new version does worse than the old one, when its programs do not stay up, or when no figures arrive for five minutes. Worse means: at least 3 failed calls and more than twice the old version's share of them, or slower than its goal and more than one and a half times as slow as the old version. That is looked at for the whole step, and for the last five minutes by themselves.
+
+One person can go back at any time, without a yes, without GitHub and without figures. They get the version before, also when the platform changed something about today's version in between.
 
 When Pave itself is off, the emergency key in [`clusters`](https://github.com/pavedroads/clusters/tree/main/by-hand) goes back inside the cell. Pave hears of it as soon as it runs again, keeps what the person did, and writes it into Git.
 
@@ -60,7 +66,7 @@ The rules stand in [`releases/releases.ts`](releases/releases.ts), and every one
 
 ## How to change it
 
-Open a pull request. Say with the label `patch`, `minor` or `major` how big the change is. Our own check has to be green, and somebody else has to agree.
+Open a pull request. Say with the label `patch`, `minor` or `major` how big the change is. Our own check has to be green. From the day the check `approval` is on, somebody else has to agree too. Until then GitHub asks for the pull request only, and whoever merges looks at the check.
 
 A new package goes into `package.json` with its exact version. Take as few as you can.
 

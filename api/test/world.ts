@@ -83,6 +83,8 @@ export async function world(t: TestContext) {
       const run = github.run(name, { head: commit, by: more.by ?? 'a-real-account', event: more.event ?? (pull ? 'pull_request' : 'push'), branch: more.branch ?? pull?.head ?? 'main', artifacts: { 'pave-request': { 'pave-request.json': JSON.stringify({ apiVersion: 'pavedroads.dev/v1', kind: 'Request', ask: pull || more.event === 'pull_request' ? 'preview' : 'image', image }) } } })
       return { image, commit, run }
     },
+    /** Puts one more signed statement beside an image. */
+    sign: (name: string, image: string, statement: object) => attach(name, image, statement),
     /** Porthos looked at every image that Pave asked about. */
     porthos: (until = new Date(Date.now() + 48 * 3600_000).toISOString()) => {
       const repo = github.repo('porthos')
@@ -101,7 +103,7 @@ export async function world(t: TestContext) {
     /** One call as this person. A POST gets a key of its own, unless the test names one. When Pave wants the second factor again, they show it, unless the test says how old their sign-in is. */
     call: async (program: { port: number }, who: string, method: string, path: string, body?: object, { key = randomUUID() as string, minutesAgo = undefined as number | undefined } = {}): Promise<{ status: number; body: any }> => {
       const text = body === undefined ? undefined : JSON.stringify(body)
-      const pass = who === 'pave-approval' ? signIn.approval(method, path, text) : who.startsWith('letterbox') ? signIn.program(who.endsWith('production') ? 'production' : 'nonprod', who.replace('letterbox', 'write')) : signIn.person(who, minutesAgo ?? 0)
+      const pass = who === 'pave-approval' ? signIn.approval(method, path, text) : who.startsWith('look-door-') ? signIn.program(who.slice(10) as 'production' | 'nonprod', 'look-door', 'look-door') : who.startsWith('letterbox') ? signIn.program(who.endsWith('production') ? 'production' : 'nonprod', who.replace('letterbox', 'write')) : signIn.person(who, minutesAgo ?? 0)
       const answer = await fetch(`http://127.0.0.1:${program.port}${path}`, { method, headers: { authorization: pass, ...(method === 'POST' ? { 'idempotency-key': key } : {}) }, ...(text === undefined ? {} : { body: text }) })
       const said = { status: answer.status, body: await answer.json() as any }, wrong = wrongWithAnswer(method, path, said.status, said.body)
       if (wrong.length) throw new Error(`${method} ${path} answers ${said.status}, and that does not fit the contract: ${wrong.join('. ')}`)

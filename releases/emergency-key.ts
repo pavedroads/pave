@@ -10,7 +10,8 @@ export async function usesOfTheKey(where: string | undefined): Promise<Map<strin
   if (!where) return new Map()
   try {
     const answer = await fetch(where, { signal: AbortSignal.timeout(3_000) }), { uses } = await answer.json() as { uses: Use[] }
-    return new Map(uses.map(use => [use.app, use]))
+    // An entry that lacks a field is no use of the key, and must not stop the orders of its app.
+    return new Map(uses.filter(use => use && [use.app, use.do, use.who, use.at, use.state].every(field => typeof field === 'string')).map(use => [use.app, use]))
   } catch { return new Map() }
 }
 

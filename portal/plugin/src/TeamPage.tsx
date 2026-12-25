@@ -7,7 +7,7 @@ import { Aside } from './Aside'
 import { usePave } from './ask'
 import { appPage, teamPage } from './entity'
 import { Answered, Card, Cards, Code, Figures, Line, Marked, Note, Quiet, RecordLink, Rows, Used } from './look'
-import { clock, date, day, list, plain, pounds, title } from './words'
+import { clock, date, moment, plain, pounds, title, whoSays } from './words'
 
 export const TeamPages = () => (
   <Routes>
@@ -71,7 +71,7 @@ function Overview({ answer }: { answer: Team }) {
               <>
                 {waits.list.map(w => (
                   <div key={w.record} style={{ marginBottom: 12 }}>
-                    <Typography><b>{w.what}</b> waits for {list(w.who, 'or')}, since {day(w.since, asOf)} {clock(w.since)}. Run record <RecordLink record={w.record} />.</Typography>
+                    <Typography><b>{w.what}</b> waits for {whoSays(w.who)}, since {moment(w.since, asOf)}. Run record <RecordLink record={w.record} />.</Typography>
                     <Button color="primary" variant="outlined" size="small" href={w.yes} style={{ marginTop: 8 }}>Open the page for the yes</Button>
                   </div>
                 ))}

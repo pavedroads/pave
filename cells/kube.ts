@@ -14,8 +14,20 @@ export function path(thing: { apiVersion: string; kind: string; metadata: { name
   return `${root}${namespace ? `/namespaces/${namespace}` : ''}/${plural(thing.kind)}${name ? `/${name}` : ''}`
 }
 
+const writing = new Set<Promise<unknown>>()
+/** Ends the program after the writes that are under way. Kubernetes stops the old one before a new one starts, and nobody moves calls until then. */
+export function endWhenTold(): void {
+  for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, async () => { await Promise.allSettled(writing); process.exit(0) })
+}
+
 // The certificate of the cluster comes from NODE_EXTRA_CA_CERTS. The token is read each time, because it changes.
 async function call(method: string, where: string, body?: unknown, type = 'application/json'): Promise<any> {
+  if (method === 'GET') return ask(method, where, body, type)
+  const write = ask(method, where, body, type)
+  writing.add(write)
+  try { return await write } finally { writing.delete(write) }
+}
+async function ask(method: string, where: string, body: unknown, type: string): Promise<any> {
   const answer = await fetch(BASE + where, {
     method, signal: AbortSignal.timeout(20_000), body: body === undefined ? undefined : JSON.stringify(body),
     headers: { 'content-type': type, ...(OUTSIDE ? {} : { authorization: `Bearer ${readFileSync(TOKEN, 'utf8')}` }) }

@@ -33,8 +33,14 @@ export const facts = (record: RunRecord): RunRecord => ({ ...Object.assign({}, .
 /** What Pave wrote about one step, as a line. */
 export const step = (entry: RunRecord['entries'][number]): string => entry.data?.says ?? (entry.data?.text ? `${entry.what}: ${entry.data.text}` : entry.what)
 
-/** Prints each new step with its time, until the ask has ended. The ask goes on in Pave, so a short silence ends nothing here. */
+/** Prints each new step with its time, until the ask has ended. The ask goes on in Pave, so neither a short silence nor Ctrl+C ends it. */
 export async function follow(accepted: Accepted, say: (line: string) => void): Promise<RunRecord> {
+  const leave = () => { console.error(`\n${accepted.record} goes on by itself. Look again: pave why ${accepted.record}`); process.exit(10) }
+  process.once('SIGINT', leave)
+  try { return await toItsEnd(accepted, say) } finally { process.off('SIGINT', leave) }
+}
+
+async function toItsEnd(accepted: Accepted, say: (line: string) => void): Promise<RunRecord> {
   let shown = 0, waits = '', silent = 0
   for (;;) {
     let now: RunRecord

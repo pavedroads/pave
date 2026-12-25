@@ -1,5 +1,5 @@
 // Where everything is. One setting moves it all: PAVE_ADDRESS, such as pavedroads.localhost:7080.
-const at = process.env.PAVE_ADDRESS || 'pavedroads.localhost:7080'
+export const at = process.env.PAVE_ADDRESS || 'pavedroads.localhost:7080'
 const scheme = /(^|\.)localhost(:\d+)?$/.test(at) ? 'http' : 'https'
 
 /** http://api.pavedroads.localhost:7080 */

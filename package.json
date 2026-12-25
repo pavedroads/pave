@@ -8,14 +8,14 @@
     "node": ">=26"
   },
   "scripts": {
-    "test": "node --test \"{api,cells,command,releases,tables,test}/**/*.test.ts\" portal/test/build.test.ts portal/test/stand-in.test.ts portal/test/words.test.ts",
+    "test": "node --test --test-timeout=300000 \"{api,cells,command,releases,tables,test}/**/*.test.ts\" portal/test/build.test.ts portal/test/stand-in.test.ts portal/test/words.test.ts",
     "types": "tsc --noEmit",
     "check": "npm run types && npm test",
     "build": "node build.ts && node portal/build.ts"
   },
   "dependencies": {
     "@pavedroads/agents": "github:pavedroads/agents#69cdafe1a225568a9880f8d2e20d810bcbfca00a",
-    "@pavedroads/specs": "github:pavedroads/specs#192f00ed08c7cc38a86ffc13a42a1c165bad554b",
+    "@pavedroads/specs": "github:pavedroads/specs#f432adf8d40a3517c39310de9dbb1bec389224ea",
     "jose": "6.3.1",
     "postgres": "3.4.11",
     "yaml": "2.9.1"

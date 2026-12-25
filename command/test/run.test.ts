@@ -9,13 +9,14 @@ import { test } from 'node:test'
 import { compared } from '../do/check.ts'
 import { readable } from '../do/run.ts'
 import { front } from '../run/front.ts'
-import { callers, fits } from '../run/ways.ts'
+import { callers, fits, play } from '../run/ways.ts'
 import { platform } from './help.ts'
 import { starter } from './starter.ts'
 
 const docker = spawnSync('docker', ['version'], { stdio: 'ignore' }).status === 0
 const dockerfile = 'FROM ghcr.io/pavedroads/images/node-26:2026.12.25@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661\nCOPY build/app /app/\nENTRYPOINT ["/nodejs/bin/node", "/app/main.js"]\n'
-const file = (name: string, more: string) => `name: ${name}\nowner: checkout\ncomponents:\n  api:\n    type: api\n${more}`
+const head = (name: string, owner = 'checkout') => `apiVersion: pavedroads.dev/v1\nkind: App\nname: ${name}\nowner: ${owner}\npurpose: Shows what an app gets\ntier: low\ndata: internal\ncomponents:\n`
+const file = (name: string, more: string) => `${head(name)}  api:\n    type: api\n${more}`
 // Answers with all that it got, and with what the others say.
 const shows = `import { createServer } from 'node:http'
 const { PORT, PAYMENTS_URL, CARD_PROCESSOR_URL, ...env } = process.env
@@ -27,7 +28,7 @@ createServer(async (q, a) => {
 const quiet = (...args: string[]) => spawnSync('docker', args, { stdio: 'ignore' }).status === 0
 /** Docker takes a moment to let go of what a container had. */
 async function forget(app: string, ...stores: string[]) {
-  for (const container of stores.map(store => `pave-${app}-${store}`)) for (let tries = 0; tries < 20 && quiet('volume', 'inspect', container); tries++) {
+  for (const container of stores.map(store => `pave-${app}.${store}`)) for (let tries = 0; tries < 20 && quiet('volume', 'inspect', container); tries++) {
     quiet('rm', '--force', container)
     if (!quiet('volume', 'rm', container)) await new Promise(done => setTimeout(done, 250))
   }
@@ -68,7 +69,7 @@ test('Every call goes to a stand-in, every secret is made up, and whoever may ca
 test('Yuki tries refunds', { skip: !docker && 'needs Docker', timeout: 60_000 }, async t => {
   const { pave, until, write, folder } = await platform(t), name = `pave-try-${process.pid}`
   t.after(() => forget(name, 'db'))
-  write('app.yaml', file(name, '    uses: [db]\nresources:\n  db: {type: database, keep: 1 day}\n'))
+  write('app.yaml', file(name, '    uses: [db]\nresources:\n  db: {type: database, purpose: Try, keep: 1 day}\n'))
   write('Dockerfile', dockerfile)
   write('build/app/package.json', '{"type":"module"}')
   write('build/app/main.js', `import { createServer } from 'node:http'
@@ -98,7 +99,7 @@ createServer(async (q, a) => {
 
 test('A page asks the api of its own app, and comes with a pass of that app', async t => {
   const { until, write } = await platform(t)
-  write('app.yaml', 'name: pair\nowner: checkout\ncomponents:\n  web:\n    type: web\n    uses: [api]\n  api:\n    type: api\n    openTo: {pair: [read]}\n')
+  write('app.yaml', `${head('pair')}  web:\n    type: web\n    uses: [api]\n  api:\n    type: api\n`)
   write('Dockerfile', dockerfile)
   write('build/app/package.json', '{"type":"module"}')
   write('build/app/main.js', `import { createServer } from 'node:http'
@@ -119,7 +120,7 @@ createServer(async (q, a) => {
 
 test('A page for one team knows who sits there', async t => {
   const { it, until, write, pave } = await platform(t)
-  write('app.yaml', 'name: desk\nowner: settlement\ncomponents:\n  web:\n    type: web\n    openTo: [team/settlement]\n  shop:\n    type: web\n    openTo: [public]\n')
+  write('app.yaml', `${head('desk', 'settlement')}  web:\n    type: web\n    openTo: [team/settlement]\n  shop:\n    type: web\n    openTo: [public]\n`)
   write('Dockerfile', dockerfile)
   write('build/app/package.json', '{"type":"module"}')
   write('build/app/main.js', "import { createServer } from 'node:http'\ncreateServer((q, a) => a.end(q.url === '/health' ? '' : JSON.stringify({ person: q.headers['x-pavedroads-person'] ?? null }))).listen(process.env.PORT)")
@@ -213,4 +214,87 @@ test('Small things of the run', () => {
   assert.deepEqual(callers({ 'merchant-app': ['ask'], public: ['read'], 'team/checkout': ['read'], 'partner/bank': ['tell'] }), ['merchant-app'])
   assert.equal(readable('{"time":"2026-12-25T03:00:00Z","level":"info","component":"api","event":"call","method":"GET","status":200,"trace":"x"}'), 'call, method GET, status 200')
   assert.equal(readable('plain words'), 'plain words')
+})
+
+const isThere = (container: string) => spawnSync('docker', ['inspect', '--format', '{{.Id}}', container], { encoding: 'utf8' }).stdout.trim()
+const gone = async (pid: number) => { for (let tries = 0; tries < 40; tries++) { try { process.kill(pid, 0) } catch { return true } await new Promise(done => setTimeout(done, 100)) } return false }
+const simple = "import { createServer } from 'node:http'\ncreateServer((q, a) => a.end(String(process.pid))).listen(process.env.PORT)"
+
+test('With --fresh a second run touches nothing of the first one', { skip: !docker && 'needs Docker', timeout: 60_000 }, async t => {
+  const { pave, until, write } = await platform(t), name = `pave-try-s${process.pid}`
+  t.after(() => forget(name, 'db', 'old'))
+  // The living run has only one of the two databases. The second run would start with the other one.
+  write('app.yaml', `${head(name)}  api:\n    type: api\n    uses: [db]\n  other:\n    type: api\n    uses: [old]\nresources:\n  old: {type: database, purpose: Try, keep: 1 day}\n  db: {type: database, purpose: Try, keep: 1 day}\n`)
+  write('Dockerfile', dockerfile)
+  write('build/app/package.json', '{"type":"module"}')
+  write('build/app/main.js', simple)
+  const first = await until('app run --component api', /Stop it with/), container = isThere(`pave-${name}.db`)
+  assert.ok(container)
+  for (const typed of ['app run', 'app run --fresh', 'app run --fresh --component other']) {
+    const ran = await pave(typed)
+    assert.deepEqual([ran.exit, ran.err], [3, `${name} runs already in another terminal of this laptop.\nStop it there with Ctrl+C.`], typed)
+    assert.equal(isThere(`pave-${name}.db`), container, typed)
+  }
+  assert.equal(await first.stop(), 0)
+})
+
+test('A run that was killed leaves programs behind, and --stop or the next run ends them', async t => {
+  const { pave, until, write } = await platform(t)
+  write('app.yaml', file('killed', ''))
+  write('Dockerfile', dockerfile)
+  write('build/app/package.json', '{"type":"module"}')
+  write('build/app/main.js', simple)
+  const killed = async () => {
+    const run = await until('app run', /Stop it with/), pid = await asked(/running api (\S+)/.exec(run.said())![1])
+    await run.kill()
+    assert.doesNotThrow(() => process.kill(pid, 0), 'the program of the app goes on alone')
+    return pid as number
+  }
+  const one = await killed(), stopped = await pave('app run --stop --json')
+  assert.deepEqual([stopped.exit, JSON.parse(stopped.out)], [0, { stopped: 1 }])
+  assert.ok(await gone(one), 'it said that nothing runs, and that is true')
+
+  const two = await killed(), next = await until('app run', /Stop it with/)
+  assert.ok(await gone(two), 'the next run begins alone')
+  // A living run is left alone by the next one, and ended by --stop.
+  const beside = await until('app run', /Stop it with/), mine = await asked(/running api (\S+)/.exec(next.said())![1])
+  assert.equal(typeof mine, 'number')
+  await Promise.all([next.stop(), beside.stop()])
+})
+
+test('A wrong answer in a file of the team is said before anything starts', async t => {
+  const { pave, write } = await platform(t)
+  write('app.yaml', file('shows', '    calls: [payments]\n'))
+  write('Dockerfile', dockerfile)
+  write('build/app/main.js', "console.log('it started')")
+  const entry = (answer: object) => write('tests/stand-ins/payments.json', JSON.stringify([{ method: 'GET', path: '/x', answer: {} }, { method: 'POST', path: '/charges', answer }]))
+  for (const [answer, says] of [
+    [{ status: 0, body: {} }, 'status 0 is no answer. Write a whole number from 200 to 599, such as 201.'], [{ status: 201.5 }, 'status 201.5 is no answer. Write a whole number from 200 to 599, such as 201.'],
+    [{ status: '201' }, 'status "201" is no answer. Write a whole number from 200 to 599, such as 201.'], [{ headers: { 'a b': 'c' } }, 'the header "a b" can\'t be sent. Write its name and its value as plain text.'], [{ headers: { a: 'b\nc' } }, 'the header "a" can\'t be sent. Write its name and its value as plain text.'],
+  ] as const) {
+    entry(answer)
+    const ran = await pave('app run')
+    assert.deepEqual([ran.exit, ran.err], [3, `tests/stand-ins/payments.json, entry 2 (POST /charges): ${says}`])
+    assert.doesNotMatch(ran.out, /it started/)
+  }
+})
+
+test('A mistake in app.yaml is said in the words of pave app check, and not as a mistake of ours', async t => {
+  const { pave, write } = await platform(t)
+  write('app.yaml', file('shows', '    calls: payments\n'))
+  write('Dockerfile', dockerfile)
+  const ran = await pave('app run')
+  assert.deepEqual([ran.exit, ran.err], [3, 'app.yaml line 11: calls takes a list: [payments].\npave app check says all that is wrong.'])
+})
+
+test('A page in a browser may ask whoever is played', async t => {
+  const { folder, write } = await platform(t)
+  write('tests/stand-ins/payments.json', '[{"method": "POST", "path": "/holds", "answer": {"status": 201, "body": {"id": "h-1"}}}]')
+  const way = await play(folder, 'payments'), headers = { origin: 'http://localhost:8080' }
+  t.after(way.stop)
+  const first = await fetch(`${way.url}/holds`, { method: 'OPTIONS', headers: { ...headers, 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type,idempotency-key' } })
+  assert.deepEqual([first.status, ...['origin', 'methods', 'headers'].map(what => first.headers.get(`access-control-allow-${what}`))], [204, '*', 'POST', 'content-type,idempotency-key'])
+  const then = await fetch(`${way.url}/holds`, { method: 'POST', headers })
+  assert.deepEqual([then.status, then.headers.get('access-control-allow-origin')], [201, '*'])
+  assert.equal((await fetch(`${way.url}/holds`, { method: 'POST' })).headers.get('access-control-allow-origin'), null, 'a program needs none of it')
 })

@@ -23,7 +23,8 @@ export function mayAsk(run: any, repository: string, accepted: Record<string, st
   const file = String(run.path).replace('.github/workflows/', '').split('@')[0], onMain = run.head_branch === 'main' && run.event !== 'pull_request'
   if (file === 'ci.yml' && build('app')) return onMain && run.event === 'push' ? { ask: 'image', build: build('app')! } : run.event === 'pull_request' ? { ask: 'preview', build: build('app')! } : undefined
   if (!onMain) return undefined
-  if (file === 'ci.yml' && TOOLS.includes(repository) && build('tool')) return { ask: 'version', build: build('tool')! }
+  // A version is asked for only by the build that Pave itself began. Whoever starts one by hand gets signatures, and no version.
+  if (file === 'ci.yml' && TOOLS.includes(repository) && build('tool')) return run.event === 'repository_dispatch' && run.actor?.login === 'pavedroads-pave[bot]' ? { ask: 'version', build: build('tool')! } : undefined
   if (file === 'copy.yml' && repository === 'images') return { ask: 'copy', build: '' }
   if (repository === 'org' && ['people.yml', 'settings.yml'].includes(file!)) return { ask: 'news', build: '' }
   if (repository.startsWith('team-')) return { ask: 'site', build: '' }
@@ -61,7 +62,8 @@ export class News {
 
   async one(repository: string, org: Org): Promise<void> {
     const { pave } = this, { sql } = pave.records, repo = pave.github.with(repository, { actions: 'read' })
-    const { data } = await repo.news(`/actions/runs?status=success&per_page=50`)
+    // `images` tells of each copy that everybody can read, also in a run where another copy went wrong.
+    const { data } = await repo.news(`/actions/runs?status=${repository === 'images' ? 'completed' : 'success'}&per_page=50`)
     if (data && !this.labelled.has(repository) && (isApp(repository) || TOOLS.includes(repository))) {
       // New or old, once after each start. Without labels a team can still work, so they never hold up the news.
       await sizeLabels(pave, repository).then(() => this.labelled.add(repository), error => pave.log({ level: 'warn', repository, text: `no labels for the size of a change: ${error.message}` }))

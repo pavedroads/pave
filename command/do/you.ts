@@ -1,5 +1,4 @@
 // The commands about yourself.
-import { issuer } from '../address.ts'
 import type { Input, Output } from '../commands.ts'
 import { step, type RunRecord } from '../follow.ts'
 import { get } from '../pave.ts'
@@ -13,8 +12,9 @@ const inTeams = (teams: { team: string, role: string }[]) => list(teams.map(t =>
 const teamsOf = (groups: string[]) => Object.entries(signIn.rolesOf(groups)).map(([team, role]) => ({ team, role }))
 const until = (at: number) => `until ${clock(at)}${day(at) === 'today' ? '' : ' tomorrow'}`
 
-export async function login({ flags, say }: Input): Promise<Output> {
-  const me = await signIn.login(issuer, { github: 'github' in flags, ...('code' in flags ? { code: true } : {}), say })
+export async function login({ flags, json, say }: Input): Promise<Output> {
+  // A person has to see the address and the code, also when a script reads the answer.
+  const me = await signIn.login({ github: 'github' in flags, ...('code' in flags ? { code: true } : {}), say: json ? line => console.error(line) : say })
   const teams = teamsOf(me.groups)
   return { body: { account: me.account, name: me.name, teams, until: new Date(me.until).toISOString() }, lines: [`Signed in as ${me.name}, ${inTeams(teams)}, ${until(me.until)}`] }
 }

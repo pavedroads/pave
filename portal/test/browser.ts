@@ -73,6 +73,14 @@ export class Page {
     await pause(100)
   }
 
+  /** Presses one key, as a person without a mouse does. */
+  async key(key: 'Tab' | 'Enter') {
+    const code = { Tab: 9, Enter: 13 }[key]
+    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code, ...(key === 'Enter' ? { text: '\r' } : {}) })
+    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code })
+    await pause(100)
+  }
+
   async picture(file: string, whole = true) {
     const height = whole ? await this.run('Math.max(document.body.scrollHeight, ...[...document.querySelectorAll("main, article")].map(e => e.scrollHeight + e.getBoundingClientRect().top))') : 900
     const { width = 1440 } = this.size
