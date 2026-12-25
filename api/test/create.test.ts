@@ -55,6 +55,15 @@ test('Limits come first: a taken name, a clash, a wrong word, a full budget and 
   assert.equal(w.github.repo('org').pulls.length, 0)
 })
 
+test('desk-payouts is the address of a page that runs: whoever wants that name for an app hears it before anything is made', async t => {
+  const w = await world(t), program = await w.start(), ask = async (name: string) => { const { status, body } = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { ...refunds, name }); return [status, body.message, body.page?.replace('https://handbook', '')] }
+  const part = { type: 'web 3.1.0', openTo: { 'team/settlement': ['see'] }, objectives: { availability: '99%', within: '1 s' }, size: 'small' }
+  w.kube.wish({ apiVersion: 'pavedroads.dev/v1', kind: 'Cell', app: 'payouts', environment: 'development', version: 'v1.0.0', image: `sha256:${'a'.repeat(64)}`, record: 'R-1', owner: 'settlement', tier: 'standard', data: 'internal', components: { web: part, desk: part } } as any)
+  assert.deepEqual(await ask('desk-payouts'), [409, 'payouts answers at the address desk-payouts already. Take another name.', '/no/name-is-taken/'])
+  assert.deepEqual((await ask('by-hand'))[0], 400, 'there the emergency key answers')
+  assert.equal(w.github.repo('org').pulls.length, 0)
+})
+
 test('--plan says what would happen and writes nothing', async t => {
   const w = await world(t), program = await w.start(), said = await w.call(program, 'leila-haddad', 'POST', '/v1/apps?plan=yes', refunds)
   assert.deepEqual([said.status, said.body.would], [200, ['repository pavedroads/refunds', 'owner checkout (approvers: Sofia and Yuki)', 'starter code in Node, with one component api', 'runs at http://refunds.development.pavedroads.localhost:7080', 'cost about £15 a month']])
