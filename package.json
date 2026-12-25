@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@pavedroads/agents": "github:pavedroads/agents#69cdafe1a225568a9880f8d2e20d810bcbfca00a",
-    "@pavedroads/specs": "github:pavedroads/specs#192f00ed08c7cc38a86ffc13a42a1c165bad554b",
+    "@pavedroads/specs": "github:pavedroads/specs#f432adf8d40a3517c39310de9dbb1bec389224ea",
     "jose": "6.3.1",
     "postgres": "3.4.11",
     "yaml": "2.9.1"
