@@ -82,7 +82,7 @@ export class Steps {
       const why = silent ? error.message : 'Something of ours does not work. It is not you'
       this.log({ level: silent ? 'warn' : 'error', record, step: name, tries, text: String(silent ? error.message : error?.stack ?? error) })
       if (!silent && Date.now() - Date.parse(since) > GIVE_UP) { await this.records.end(record, 'failed', 'pave', { step: name, text: why }); return false }
-      await this.wait(step, at(AGAIN[Math.min(tries, AGAIN.length) - 1]!), { for: why, keep: step.result?.keep, failing: since }, tries, tries === AGAIN.length ? [['pave', 'waits', { step: name, for: why }]] : [])
+      await this.wait(step, at(AGAIN[Math.min(tries, AGAIN.length) - 1]!), { for: why, keep: step.result?.keep, failing: since }, tries, tries === AGAIN.length ? [['pave', 'waits', { step: name, for: whoIsSilent(why) }]] : [])
       return false
     }
   }
@@ -92,14 +92,21 @@ export class Steps {
     await this.records.together(step.record, said, sql => sql`update steps set state = 'waiting', not_before = ${until}, tries = ${tries}, result = ${sql.json(JSON.parse(JSON.stringify({ ...about, since })))} where record = ${step.record} and n = ${step.n}`)
   }
 
-  /** What an open record waits for, and since when. */
-  async waitsFor(record: string): Promise<{ step: string; for: string; since?: string; failing?: true } | undefined> {
+  /** What an open record waits for, and since when. While something is silent, `says` is the whole sentence about it. */
+  async waitsFor(record: string): Promise<{ step: string; for: string; since?: string; failing?: true; says?: string } | undefined> {
     const [next] = await this.records.sql<{ name: string; result: any }[]>`select name, result from steps where record = ${record} and state in ('waiting', 'running') order by n limit 1`
-    return next && { step: next.name, for: next.result?.for || 'its next step, which begins in a few seconds', ...(next.result?.since ? { since: next.result.since } : {}), ...(next.result?.failing ? { failing: true as const } : {}) }
+    const { for: what, since, failing } = next?.result ?? {}
+    return next && { step: next.name, for: (failing ? whoIsSilent(what) : what) || 'its next step, which begins in a few seconds', ...(since ? { since } : {}), ...(failing ? { failing: true as const, says: what } : {}) }
   }
 
   /** Lets what is under way come to its end, and begins nothing new. */
   async stop(): Promise<void> { this.stopped = true; await Promise.allSettled(this.busy.values()) }
+}
+
+/** "GitHub does not answer" is a sentence. After "Waits for" stands a thing: "GitHub, which does not answer". */
+export function whoIsSilent(says: string): string {
+  const [, who, does] = /^(.+?) ((?:does not|asks us|gives|says|answers|has) .+)$/s.exec(says) ?? []
+  return who ? `${who.replace(/^(The|Our|Something) /, word => word.toLowerCase())}, which ${does!.replace(/^asks us to wait until /, 'answers us again at ')}` : says
 }
 
 /** Only one Pave works at a time, also while a new one starts beside the old one. `mine` is false while another one works. */

@@ -5,10 +5,12 @@ import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import { firstState, type Cell, type Release, type State } from '../../cells/cells.ts'
 import { statusLines } from '../../command/do/app.ts'
+import { cellNamespace } from '../../cells/names.ts'
 import { ask, elsewhere, production, type Calls, type Facts } from '../../releases/releases.ts'
 import { cellOf, cellText, readApp } from '../cell.ts'
 import { nameOf } from '../maps.ts'
-import { runsNow } from '../stands.ts'
+import { clock, runsNow } from '../stands.ts'
+import { StandInStore } from './figures-store.ts'
 import { appFile, world } from './world.ts'
 
 const image = (letter: string) => `sha256:${letter.repeat(64)}`, MINUTE = 60_000
@@ -17,9 +19,10 @@ const WELL: Calls = { api: { old: count(1350, 2), fresh: count(250, 0), goal: 0.
 const seen = new Set<string>()
 
 /** refunds in one place, with the real release controller. Its clock ends at this moment, so what it wrote ten minutes ago is ten minutes old. */
-async function scene(t: TestContext, environment: 'production' | 'staging' = 'production') {
+async function scene(t: TestContext, environment: 'production' | 'staging' = 'production', figures?: string) {
   const w = await world(t), cell = (version: string, letter: string): Cell => cellOf({ app: readApp(appFile('refunds', 'checkout', '    openTo: [public]\n')), environment, version, image: image(letter), record: 'R-1', versions: { api: '3.1.0' } } as any)
   const v100 = cell('v1.0.0', 'a'), v110 = cell('v1.1.0', 'b'), page = (version: string, letter: string, prerelease: boolean) => ({ id: ++w.github.count, tag_name: version, name: version, body: `A change\n\nImage: ghcr.io/pavedroads/refunds@${image(letter)}\nCommit: ${w.github.main('refunds').sha}\nRun record: R-1\n`, draft: false, prerelease, target_commitish: 'main', published_at: '2026-12-25T05:00:00Z' })
+  if (figures) w.parts.figures = figures
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
   w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {})
   const old = page('v1.0.0', 'a', false)
@@ -188,6 +191,44 @@ test('When a cluster does not answer, every page says so, and none of them says 
   assert.match(statusLines(app).join('\n'), /^runs now +waits for the platform cluster, which does not answer$/m)
   const { status, body } = await s.w.call(s.program, 'leila-haddad', 'GET', '/v1/apps/refunds/releases')
   assert.deepEqual([status, body.message], [503, 'The platform cluster does not answer. It is not you.'])
+})
+
+test('How a release goes: since when it has its calls, how both versions do, and when it goes on', async t => {
+  const store = await new StandInStore().listen(), s = await scene(t, 'production', store.url), { sql } = s.program.pave.records
+  t.after(() => store.close())
+  s.wish(s.v100); for (const minutes of [0, 0, 11, 0]) s.look({}, minutes)
+  s.wish(s.v110); for (const minutes of [0, 0, 0, 0, 4]) s.look({}, minutes)          // its time begins when everything is up
+  const { record } = await s.program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.1.0', image: image('b'), commit: s.w.github.main('refunds').sha }, caller: 'leila-haddad', key: 'k', steps: [{ name: 'calls', input: {} }] } as any)
+  const map = () => s.w.kube.maps.get(nameOf('refunds', 'production'))!.data, state = (): State => JSON.parse(map().state!), at = (minutes: number) => clock(Date.parse(state().since) + minutes * MINUTE)
+  const next = async (): Promise<string> => {
+    await sql`update steps set state = 'waiting', not_before = now() + interval '1 hour', result = ${sql.json({ for: JSON.parse(map().says!).text })} where record = ${record}`
+    return (await s.call('/v1/apps/refunds/releases')).next.says
+  }
+  /** What Cilium counted at each line: so many calls before the step began, and so many since. */
+  let begins = Date.parse(state().since)
+  const counted = (line: string, before: number, since: number, status = '200') => store.line('hubble_http_requests_total', { destination_namespace: cellNamespace('refunds', 'production'), destination_pod: `refunds-${line}-7c66975f8f-52gc8`, reporter: 'server', source_namespace: 'openriti-data-plane', status }, { from: begins - (before ? 60 * MINUTE : 0) }, time => (time <= begins + 30_000 ? before : before + since))
+
+  assert.equal(await next(), `v1.1.0 gets 10 of 100 calls since ${at(0)}. 50 of 100 from ${at(10)} on at the earliest, if it does no worse than v1.0.0`, 'nobody counted yet, so nobody says how it does')
+  counted('api', 9000, 404); counted('api-next', 0, 45); counted('api-next', 0, 1, '503')
+  assert.equal(await next(), `v1.1.0 gets 10 of 100 calls since ${at(0)}. It failed 1 of 46 calls, and v1.0.0 0 of 404. 50 of 100 from ${at(10)} on at the earliest, if it does no worse than v1.0.0`)
+  // The moment that the sentence names is the one in which the controller goes on.
+  s.look({}, 5.8)
+  assert.equal(state().step, 'ten')
+  s.look({ calls: { api: { old: count(1080, 0), fresh: count(120, 0), goal: 0.5 } } }, 0.3)
+  assert.match(await next(), /^v1\.1\.0 waits for calls: it got 120 of the 200 that a step needs\. It failed 1 of 46 calls, and v1\.0\.0 0 of 404$/, 'nobody knows when it goes on')
+  s.look({ calls: WELL }); s.look()
+  assert.deepEqual([state().step, await next()], ['fifty', `v1.1.0 gets 50 of 100 calls since ${at(0)}. Every call from ${at(10)} on at the earliest, if it does no worse than v1.0.0`])
+  s.look({}, 10); s.look()
+  assert.deepEqual([state().step, await next()], ['all', `v1.1.0 gets every call since ${at(0)}. Latest from ${at(30)} on at the earliest, if it does no worse than v1.0.0`])
+  s.look({}, 4); begins = Date.parse(state().since)
+  store.series.length = 0; counted('api', 9500, 3); counted('api-next', 900, 3103)
+  assert.equal(await next(), `v1.1.0 gets every call since ${at(0)}. It failed 0 of 3,103 calls. Latest from ${at(30)} on at the earliest, if it does no worse than v1.0.0`)
+  store.mood = 'off'
+  assert.equal(await next(), `v1.1.0 gets every call since ${at(0)}. Latest from ${at(30)} on at the earliest, if it does no worse than v1.0.0`, 'without the store of figures only the numbers are missing')
+  s.look({}, 25.8)
+  assert.equal(state().step, 'all')
+  s.look({}, 0.3); for (let looks = 0; looks < 5 && state().step !== 'latest'; looks++) s.look()
+  assert.equal(state().step, 'latest', 'half an hour after it got every call, and a few looks')
 })
 
 test('An old version that lost its last copy during a release is ill, and one that is counted is not', () => {

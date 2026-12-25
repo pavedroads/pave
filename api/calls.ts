@@ -69,7 +69,7 @@ export async function answered(pave: Pave, record: string, { usually, yes, more,
   const row = (await pave.records.row(record))!, waits = await pave.steps.waitsFor(record)
   const page = yes && row.state === 'open' ? pave.yesPage(record) : pave.page(record)
   if (row.state === 'refused' || row.state === 'failed') throw new No(422, String((await pave.records.entries(record)).at(-1)?.data.text ?? 'It did not work'), pave.page(record), { record })
-  if (waits?.failing) throw new No(503, `${waits.for}. It is not you`, '/no/our-turn/', { ...(done ? { done } : {}), ...(notYet ? { notYet } : {}), record })
+  if (waits?.failing) throw new No(503, `${waits.says?.replace(/\. It is not you$/, '')}. It is not you`, '/no/our-turn/', { ...(done ? { done } : {}), ...(notYet ? { notYet } : {}), record })
   return { status: 202, body: { record, page, waitsFor: waits?.for ?? '', usually, ...(joined ? { message: row.state === 'open' ? `${record} goes on by itself.${waits?.for ? ` Waiting for ${waits.for}.` : ''} It is not you` : `${record} has its end: ${row.state}` } : {}), ...more } }
 }
 /** What somebody gives as the reason stands in the record, and nowhere else. */
