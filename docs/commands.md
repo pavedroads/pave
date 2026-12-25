@@ -205,15 +205,17 @@ pave app retire fees
 
 ### pave release promote
 
-Put it live, or ask for it. It freezes the image and all that will change in production, then tells the people who may say yes. For engineers and approvers.
+Put it live, or ask for it. It freezes the image and all that will change in production, then tells the people who may say yes. A new version gets more calls only after 200 of them went well. When an app has so few that this takes too long, another approver of your team can let it go on. For engineers and approvers.
 
 ```sh
 pave release promote refunds
+pave release promote refunds --few-calls --reason "A quiet Sunday"
 ```
 
 | | |
 |---|---|
 | `app` | the app. Leave it out in its own folder |
+| `--few-calls` | let the release that waits for calls go on without them |
 
 ### pave release status
 
