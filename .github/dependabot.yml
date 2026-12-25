@@ -1,0 +1,21 @@
+# A copy of the blocks in org/settings/dependabot.yml that fit this repository. Pave makes it, so change it there.
+
+version: 2
+updates:
+  - package-ecosystem: docker # our own base images, and the cards in `images`. Nothing to wait for
+    directory: /
+    schedule: {interval: daily, time: "05:30", timezone: Europe/London}
+    cooldown: {default-days: 0}
+    open-pull-requests-limit: 20 # `images` has a card for each
+    ignore:
+      # a database never moves to the next PostgreSQL by itself: that one gets a card of its own
+      - {dependency-name: cloudnative-pg/postgresql, update-types: ["version-update:semver-major"]}
+  - package-ecosystem: npm # web packages, and what our own programs are built with
+    directory: /
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7}
+    groups: {small: {update-types: [minor, patch]}}
+  - package-ecosystem: github-actions # our pipeline
+    directory: /
+    schedule: {interval: weekly}
+    cooldown: {default-days: 7, exclude: ["pavedroads/*"]}
