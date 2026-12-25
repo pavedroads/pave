@@ -16,7 +16,7 @@ It is one file, and nothing else gets installed.
 | Mac | `mkdir -p ~/.local/bin && curl -fsSL https://github.com/pavedroads/pave/releases/latest/download/pave-macos-arm64.gz \| gunzip > ~/.local/bin/pave && chmod +x ~/.local/bin/pave && codesign --force --sign - ~/.local/bin/pave` |
 | Windows | `Invoke-WebRequest https://github.com/pavedroads/pave/releases/latest/download/pave-windows-x64.exe -OutFile pave.exe` |
 
-"Command not found"? Then your shell does not look in `~/.local/bin` yet. [Installing](install.md) says how to tell it.
+"Command not found"? Then your shell does not look in `~/.local/bin` yet. [Installing](install.md) says how to tell it. No file there yet? Then [start it from its source](install.md#from-the-source).
 
 Now ask whether this laptop is ready:
 

@@ -33,6 +33,16 @@ export PATH="$HOME/.local/bin:$PATH"
 
 `pave doctor` tells you when there is a newer version, and what to type for it.
 
+## From the source
+
+The first version is not out yet (25 December 2026), so the file above is not there today. Until then, and for whoever wants to change the command, this does it on Linux and on a Mac. It needs git and [Node 26](https://nodejs.org/en/download):
+
+```sh
+mkdir -p ~/.local/bin
+git clone https://github.com/pavedroads/pave ~/pave && npm ci --prefix ~/pave --ignore-scripts
+printf '#!/bin/sh\nexec node ~/pave/command/main.ts "$@"\n' > ~/.local/bin/pave && chmod +x ~/.local/bin/pave
+```
+
 ## What your system says about it
 
 Nobody has bought a maker's certificate for this file yet. On 25 December 2026 we asked both systems, on machines of GitHub:
