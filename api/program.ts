@@ -18,7 +18,7 @@ import { Maps } from './maps.ts'
 import { News } from './news.ts'
 import { orderSteps } from './orders.ts'
 import { Ours, keptIn } from './ours.ts'
-import { Bucket, compare, sendOutside, type Store } from './outside.ts'
+import { Bucket, compare, pastTheCopy, sendOutside, type Store } from './outside.ts'
 import { Pave, type Settings } from './pave.ts'
 import { tellEnds } from './ends.ts'
 import { keepBoards } from './org-news.ts'
@@ -68,6 +68,8 @@ export async function nightly(pave: Pave, bucket: Bucket): Promise<void> {
 
 export async function start(parts: Parts): Promise<Program> {
   const { pave, news } = putTogether(parts), { pace = 1 } = parts, server = door(pave, whoAsks(parts.signIn), [...routes, ...reading, ...agentRoutes])
+  // Before the first ask gets a number. A silent copy holds nobody up.
+  if (parts.outside) await Promise.race([pastTheCopy(pave, new Bucket(parts.outside)), new Promise<void>((_, late) => setTimeout(() => late(new Error('The copy of the records takes too long')), 15_000).unref())]).catch(error => pave.log({ level: 'warn', text: error.message }))
   await new Promise<void>(done => server.listen(parts.port, done))
   let stopped = false
   const waiting = new Set<() => void>(), wait = (seconds: number) => new Promise<void>(done => {

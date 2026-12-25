@@ -5,7 +5,7 @@ import { parse } from 'yaml'
 import { TIMED, dueBetween, lastDue, turnClock, working } from '../clock.ts'
 import { untar } from '../org.ts'
 import { nightly } from '../program.ts'
-import { Bucket, compare, sendOutside } from '../outside.ts'
+import { Bucket, compare, pastTheCopy, sendOutside } from '../outside.ts'
 import { standInStore } from './store.ts'
 import { world } from './world.ts'
 
@@ -141,4 +141,18 @@ test('Somebody deletes a record, or changes a line: that night Security hears, a
   assert.ok((await compare(pave, bucket)).includes(`${one}, line 1: somebody wrote over the copy outside. The first text is still there, below the new one`), 'also when the new text is the same: ours may have been changed first')
   store.objects.delete(`${three}/000001.json`)
   assert.ok((await compare(pave, bucket)).includes(`${three}, line 1: the copy outside does not have it any more`), 'and the other way round')
+})
+
+test('The database was lost and is back a few minutes younger than the copy outside: no number is given a second time', async t => {
+  const { w, pave } = await scene(t, '2026-12-28T14:00:00Z'), store = await standInStore(t), bucket = new Bucket(store.settings), ask = async (key: string) => (await pave.records.begin({ ask: 'practice', person: 'leila-haddad', what: { key }, caller: 'test', key, steps: [] })).record
+  await pastTheCopy(pave, bucket)
+  assert.equal(await ask('one'), 'R-1001', 'an empty copy changes nothing')
+  await sendOutside(pave, bucket)
+  for (const name of ['R-1007/000001.json', 'R-1007/000002.json', 'INC-12/000001.json', 'boards/2026-12-28.json']) store.objects.set(name, '{}')      // written in the minutes that are lost
+  await pastTheCopy(pave, bucket); await pastTheCopy(pave, bucket)
+  assert.deepEqual([await ask('two'), await ask('three')], ['R-1008', 'R-1009'])
+  store.objects.set('R-1020/000001.json', '{}')
+  w.parts.outside = store.settings
+  const program = await w.start(), said = await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name: 'fees', team: 'checkout', type: 'api', purpose: 'Works out fees', tier: 'low', data: 'internal' })
+  assert.equal(said.body.record, 'R-1021', 'Pave looks at the copy before it answers the first ask')
 })
