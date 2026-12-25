@@ -46,6 +46,8 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
   assert.match(page(w, 'v1.1.0').body, new RegExp(`^Run record: ${record}$`, 'm'), 'the draft is frozen')
   assert.match(pull().body, new RegExp(`Leila Haddad asks[^]*- api copies: 2 to 3[^]*Run record: ${record}$`))
   assert.equal(production(w).version, 'v1.0.0', 'nothing moves before the yes')
+  const todo = async () => [(await w.call(program, 'yuki-tanaka', 'GET', '/v1/waiting')).body.waits, (await w.call(program, 'leila-haddad', 'GET', '/v1/teams/checkout')).body.waits.list].map(list => list.some((one: any) => one.record === record))
+  assert.deepEqual(await todo(), [true, true])
 
   // Something moves after the question: Owen merges, and a thief points the draft to a branch.
   w.github.commit('refunds', { 'src/more.ts': 'later' }, 'One more')
@@ -63,6 +65,7 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
     await w.until(`the record knows ${step}`, async () => (await program.pave.records.entries(record)).some(entry => entry.what === 'calls' && entry.data.step === step))
     assert.equal(page(w, 'v1.1.0').prerelease, true)
   }
+  assert.deepEqual(await todo(), [false, false], 'after the yes nobody is asked again, although the release goes on for most of an hour')
   w.kube.healthy('refunds', 'production')
   await w.until('Latest', async () => (await program.pave.records.row(record))!.state === 'done')
   assert.deepEqual([page(w, 'v1.1.0').prerelease, page(w, 'v1.1.0').make_latest], [false, 'true'])

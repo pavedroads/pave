@@ -11,9 +11,10 @@ export type Check = { id: number; name: string; head: string; app: number; statu
 export type Run = { id: number; name: string; path: string; event: string; branch: string; head: string; status: string; conclusion: string | null; attempt: number; by: string; from: string; shared: { path: string; ref: string }[]; artifacts: Map<string, Buffer>; created: string; updated: string; jobs?: { name: string; conclusion: string; steps: { name: string; conclusion: string }[] }[] }
 export type Release = { id: number; tag_name: string; name: string; body: string; draft: boolean; prerelease: boolean; make_latest?: string; target_commitish: string; published_at: string | null; assets?: { id: number; name: string; data: Buffer }[] }
 export type Issue = { number: number; repository: string; at: string; closed: string | null; title: string; body: string; by: string; state: 'open' | 'closed'; labels: string[]; assignees: string[]; comments: { id: number; by: string; body: string }[] }
+export type Label = { name: string; color: string; description: string | null }
 export type Repo = {
   name: string; id: number; commits: Map<string, Commit>; trees: Map<string, Tree>; blobs: Map<string, string>; refs: Map<string, string>; numbers: number
-  pulls: Pull[]; checks: Check[]; runs: Run[]; releases: Release[]; issues: Issue[]; proofs: Map<string, unknown[]>; deployments: any[]; events: { type: string; payload: any; by: string }[]
+  pulls: Pull[]; checks: Check[]; runs: Run[]; releases: Release[]; issues: Issue[]; labels: Label[]; proofs: Map<string, unknown[]>; deployments: any[]; events: { type: string; payload: any; by: string }[]
 }
 export type App = { number: number; slug: string; key: KeyObject; may: Record<string, 'read' | 'write'> }
 type Given = { app: App; repository: string; may: Record<string, string>; until: number }
@@ -49,7 +50,7 @@ export class StandInGitHub {
   }
 
   addRepo(name: string, files: Record<string, string> = {}, message = 'First commit'): Repo {
-    const repo: Repo = { name, id: ++this.count, commits: new Map(), trees: new Map(), blobs: new Map(), refs: new Map(), numbers: 0, pulls: [], checks: [], runs: [], releases: [], issues: [], proofs: new Map(), deployments: [], events: [] }
+    const repo: Repo = { name, id: ++this.count, commits: new Map(), trees: new Map(), blobs: new Map(), refs: new Map(), numbers: 0, pulls: [], checks: [], runs: [], releases: [], issues: [], labels: ['bug', 'enhancement'].map(name => ({ name, color: 'ededed', description: null })), proofs: new Map(), deployments: [], events: [] }
     this.repos.set(name, repo)
     this.commit(name, files, message)
     return repo
@@ -303,6 +304,8 @@ export class StandInGitHub {
       return paged(issue.comments, c => ({ id: c.id, body: c.body, user: { login: c.by } }))
     }
     if ((hit = on('/issues/comments/(\\d+)'))) { const one = repo.issues.flatMap(i => i.comments).find(c => c.id === Number(hit![1])); if (!one) return no(404, 'Not Found'); if (method === 'PATCH') one.body = body.body; return ok({ id: one.id, body: one.body, user: { login: one.by } }) }
+    if (rest === '/labels' && method === 'POST') { if (repo.labels.some(l => l.name.toLowerCase() === body.name.toLowerCase())) return no(422, 'Validation Failed'); repo.labels.push({ name: body.name, color: body.color ?? 'ededed', description: body.description ?? null }); return ok(repo.labels.at(-1), 201) }
+    if (rest === '/labels') return paged(repo.labels, l => l)
     if (rest === '/issues' && method === 'POST') { const made = this.issue(name, { title: body.title, body: body.body ?? '', labels: body.labels ?? [], assignees: body.assignees ?? [], by }); return ok({ number: made.number, html_url: `https://github.com/pavedroads/${name}/issues/${made.number}` }, 201) }
     if (rest === '/issues') { const labels = query.get('labels')?.split(',') ?? [], state = query.get('state') ?? 'open'; return paged(repo.issues.filter(i => (state === 'all' || i.state === state) && labels.every(l => i.labels.includes(l))), issueOf) }
     if ((hit = on('/issues/(\\d+)'))) { const issue = repo.issues.find(i => i.number === Number(hit![1])); if (!issue) return no(404, 'Not Found'); if (method === 'PATCH') for (const key of ['title', 'body', 'state', 'labels'] as const) if (body[key] !== undefined) (issue as any)[key] = body[key]; issue.closed = issue.state === 'open' ? null : issue.closed ?? now(); return ok(issueOf(issue)) }
@@ -382,6 +385,7 @@ function rights(method: string, rest: string, isPull: (number: number) => boolea
   if (/^\/(check-runs|commits\/[^/]+\/check-runs)/.test(rest)) return 'checks'
   if (/^\/(contents|git|releases|dispatches|commits|tarball|dependabot)/.test(rest)) return 'contents'
   if (rest.startsWith('/pulls')) return 'pull_requests'
+  if (rest.startsWith('/labels')) return 'issues'
   for (const right of ['issues', 'actions', 'attestations', 'deployments']) if (rest.startsWith(`/${right}`)) return right
 }
 

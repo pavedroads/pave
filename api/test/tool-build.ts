@@ -20,9 +20,10 @@ export function tool(w: World, name: string, makes: Makes = {}, change = 'Give M
   repo.refs.set('tags/v1.0.0', first)
   repo.releases.unshift({ id: ++github.count, tag_name: 'v1.0.0', name: 'v1.0.0', body: `The first version.\n\nCommit: ${first}\n`, draft: false, prerelease: false, target_commitish: first, published_at: new Date().toISOString() })
   let handled = repo.events.length, since: number | undefined
+  const looks = () => github.asked.filter(one => one.method === 'GET' && one.path.includes(`/${name}/actions/workflows/ci.yml/runs?event=repository_dispatch`)).length
   const it = {
     repo, wrong: {} as Wrong, builds: 0,
-    /** GitHub shows a run some moments after somebody started it, in ms. */
+    /** GitHub shows a run some moments after somebody started it: only when Pave has looked for it this often. Counted in looks, so it is the same on a slow machine. */
     slow: 0,
     /** Somebody merges, and the draft names the new commit. A draft with a run record is left alone, and the next number begins. */
     merge: (text: string, files: Record<string, string> = { [`change-${++github.count}`]: 'x' }): string => {
@@ -37,7 +38,7 @@ export function tool(w: World, name: string, makes: Makes = {}, change = 'Give M
     turn: () => {
       while (handled < repo.events.length) {
         const { type, payload, by } = repo.events[handled]!
-        if (type === 'release' && Date.now() - (since ??= Date.now()) < it.slow) return
+        if (type === 'release' && looks() - (since ??= looks()) < it.slow) return
         handled++; since = undefined
         if (type === 'release') build(payload as { version: string; commit: string }, by)
       }

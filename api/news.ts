@@ -1,9 +1,10 @@
 // GitHub never calls us, so Pave asks each repository what is new. A run of a workflow can leave a file with an ask in it.
 // What it may ask for follows from what GitHub says about that run, never from the file.
 import type { Repository } from './github.ts'
+import { sizeLabels } from './labels.ts'
 import type { Pave } from './pave.ts'
 import { isDigest } from './registry.ts'
-import type { Org } from './rights.ts'
+import { isApp, type Org } from './rights.ts'
 import { unzip } from './unzip.ts'
 import { takeNews } from './org-news.ts'
 import { takeSite } from './site.ts'
@@ -35,6 +36,7 @@ export class News {
   readonly take: Record<string, Take>
   readonly pace: number
   readonly next = new Map<string, number>()
+  readonly labelled = new Set<string>()
   constructor(pave: Pave, take: Record<string, Take>, pace = 1) { this.pave = pave; this.take = { site: takeSite(pave), news: takeNews(pave), ...take }; this.pace = pace }
 
   /** One round: every repository whose time has come. One that does not answer never holds up the others. */
@@ -62,6 +64,10 @@ export class News {
     const { pave } = this, { sql } = pave.records, repo = pave.github.with(repository, { actions: 'read' })
     // `images` tells of each copy that everybody can read, also in a run where another copy went wrong.
     const { data } = await repo.news(`/actions/runs?status=${repository === 'images' ? 'completed' : 'success'}&per_page=50`)
+    if (data && !this.labelled.has(repository) && (isApp(repository) || TOOLS.includes(repository))) {
+      // New or old, once after each start. Without labels a team can still work, so they never hold up the news.
+      await sizeLabels(pave, repository).then(() => this.labelled.add(repository), error => pave.log({ level: 'warn', repository, text: `no labels for the size of a change: ${error.message}` }))
+    }
     const fresh = ((data?.workflow_runs ?? []) as any[]).filter(run => Date.now() - Date.parse(run.updated_at) < 3 * DAY)
     const [row] = await sql<{ mark: string }[]>`select mark from seen where source = ${`runs:${repository}`}`, done: string[] = row ? JSON.parse(row.mark) : []
     const open = fresh.filter(run => !done.includes(runKey(run))).reverse()                             // the oldest first

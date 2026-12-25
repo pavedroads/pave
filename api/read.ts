@@ -9,6 +9,7 @@ import { costOf, teamCost } from './costs.ts'
 import { callsOf, doesOf, firstOf, goalsOf, kept, old, partsOf, promiseOf } from './goals.ts'
 import { versions, type Draft } from './image.ts'
 import { imagesOf } from './images.ts'
+import { askedFor } from './halt.ts'
 import { HIDDEN, linesOf } from './logs.ts'
 import type { Stand } from './maps.ts'
 import { morningOf, yesFrom } from './morning.ts'
@@ -31,11 +32,14 @@ async function me({ who, org }: Call): Promise<Answer> {
 }
 
 /** What waits for this person: asks of their teams that somebody else began. */
+/** The steps after the yes carry the same words, "a yes from Sofia", so the answers count. Whoever said yes is not asked again. */
+const stillAsks = ({ records: { sql } }: Pave) => sql`(select count(*) from entries e where e.record = r.record and e.what = 'agreed') < case when s.input->>'waits' like '% and one of %' then 2 else 1 end`
 async function waiting({ pave, org, who }: Call): Promise<Answer> {
   const rows = await pave.records.sql<(Row & { step: string; input: any })[]>`
     select r.*, s.name as step, s.input from records r join lateral (select name, input from steps where record = r.record and state in ('waiting', 'running') order by n limit 1) s on true
-    where r.state = 'open' and s.input ? 'waits' and r.person <> ${who.name} order by r.asked_at`
-  const mine = rows.filter(row => /a yes/.test(row.input.waits) && ((row.input.waits !== 'a yes from Security' && who.teams.some(t => t.team === row.team && ['approver', t.team, ...(['secret', 'run'].includes(row.input.kind) ? ['engineer'] : [])].includes(t.role))) || (/Security/.test(row.input.waits) && who.security) || (row.input.to && who.teams.some(t => t.team === row.input.to && t.role === 'approver'))))
+    where r.state = 'open' and s.input ? 'waits' and r.person <> ${who.name} and ${stillAsks(pave)} order by r.asked_at`
+  const mine = rows.filter(row => /a yes/.test(row.input.waits) && (['look', 'secret', 'run'].includes(row.input.kind) ? askedFor(org, row.team ?? '', row.person).includes(who.name)
+    : (row.input.waits !== 'a yes from Security' && who.teams.some(t => t.team === row.team && ['approver', t.team].includes(t.role))) || (/Security/.test(row.input.waits) && who.security) || (row.input.to && who.teams.some(t => t.team === row.input.to && t.role === 'approver'))))
   return { body: { waits: [...mine.map(row => ({ record: row.record, what: sentenceOf(row), app: row.app ?? undefined, since: row.asked_at.toISOString(), page: pave.yesPage(row.record) })), ...await agentsWait({ pave, org, who }), ...await tasksWait(pave, who)] } }
 }
 export function sentenceOf(row: Row & { input?: any }): string {
@@ -44,7 +48,7 @@ export function sentenceOf(row: Row & { input?: any }): string {
   const say: Record<string, string> = {
     create: `${who} starts ${app}`, release: `${who} asks to give ${app} ${input.version ?? ''} to every customer`, rollback: `${who} took ${app} back`, pause: `${who} stopped ${app}`, resume: `${who} let ${app} go on`, start: `${who} asks for a run of ${app}/${input.part ?? ''}`,
     'go-on': `${who} asks to go on with few calls to ${app}`, retire: `${who} asks to retire ${app}`, move: `${who} asks to give ${app} to ${called(input.to ?? '')}`, partner: `${who} asks that ${app} may call ${input.partner ?? 'a partner'}`, exception: `${who} asks that ${input.rule ?? 'a rule'} waits for ${app}`,
-    team: `${who} starts the team ${row.team}`, 'end-team': `${who} asks to end the team ${row.team}`, person: `${who} changes who is in ${called(row.team ?? '')}`, secret: `${who} sets a secret of ${app}`, image: `${app} was built from main`, block: 'An image is blocked until Security has read it', alarm: `Alarm: ${input.text ?? app}`,
+    team: `${who} starts the team ${row.team}`, 'end-team': `${who} asks to end the team ${row.team}`, person: `${who} changes who is in ${called(row.team ?? '')}`, secret: `${who} sets a secret of ${app}`, access: `${who} asks to look into ${app}${input.environment ? ` in ${input.environment}` : ''}${input.minutes ? ` for ${input.minutes} minutes` : ''}`, image: `${app} was built from main`, block: 'An image is blocked until Security has read it', alarm: `Alarm: ${input.text ?? app}`,
     version: `${who} asks to bring out ${app} ${input.version ?? ''}`, 'take-version': `${input.repository ?? 'We'} may take ${app} ${input.version ?? ''}`,
   }
   return (say[row.ask] ?? `${who} asked: ${row.ask}`).trim()
@@ -78,10 +82,11 @@ const parts = (stand: Stand | undefined, environment: string, cell?: Cell): obje
 /** The open asks of an app: "Accepted 1 min 20 s ago, not ready. Waiting for: the database." */
 async function openAsks(pave: Pave, app: string): Promise<object[]> {
   const rows = await pave.records.sql<Row[]>`select * from records where app = ${app} and state = 'open' and ask <> 'alarm' order by asked_at desc limit 20`
-  return Promise.all(rows.map(async row => { const waits = await pave.steps.waitsFor(row.record); return { record: row.record, ask: row.ask, waitsFor: waits?.for ?? '', since: row.asked_at.toISOString(), usually: await usually(pave, row), page: pave.page(row.record) } }))
+  return Promise.all(rows.map(async row => { const waits = await pave.steps.waitsFor(row.record); return { record: row.record, ask: row.ask, waitsFor: waits?.for ?? '', since: row.asked_at.toISOString(), usually: await usually(pave, row, waits?.for), page: pave.page(row.record) } }))
 }
-/** What the person was told when they asked. The first version of an app goes live faster than a later one. */
-const usually = async (pave: Pave, row: Row): Promise<string> => (await pave.records.known({ record: row.record }))?.answer?.usually ?? USUALLY[row.ask] ?? ''
+/** What the person was told when they asked. The first version of an app goes live faster than a later one, and an open look waits for no yes any more. */
+const usually = async (pave: Pave, row: Row, waits = ''): Promise<string> =>
+  /^the end of the look/.test(waits) ? '5 to 60 minutes' : (await pave.records.known({ record: row.record }))?.answer?.usually ?? USUALLY[row.ask] ?? ''
 const USUALLY: Record<string, string> = { create: '10 minutes', image: '10 minutes', release: '53 minutes after the yes', rollback: 'under 5 minutes', pause: '1 minute', resume: '1 minute', partner: '1 working day', exception: '1 working day', secret: '1 minute', access: 'as long as the yes takes', alarm: 'as long as the trouble lasts', version: '10 minutes, and then as long as the yes takes' }
 
 /** Asked for, and its line in `org` is not on main yet: in its first minutes an app is known by its open ask. */
@@ -217,7 +222,7 @@ async function team({ pave, org, params, who }: Call): Promise<Answer> {
   const { total, apps } = await teamCost(pave, org, one.name), mine = who.security || who.teams.some(t => t.team === one.name), own = [...org.repositories].filter(([app, line]) => line.team === one.name && !line.retired && isApp(app)).map(([app]) => app)
   const stands = new Map((await pave.maps.all().catch(() => [])).filter(stand => stand.environment === 'production').map(stand => [stand.app, stand]))
   const keeps = new Map(await Promise.all(own.map(async app => { const cell = await pave.cell(app, 'production'), first = cell && firstOf(cell); return [app, first && kept(goalsOf(...first, await doesOf(pave, app, 'production')))] as const })))
-  const open = await pave.records.sql<(Row & { input: any })[]>`select r.*, s.input from records r join lateral (select input from steps where record = r.record and state in ('waiting', 'running') order by n limit 1) s on true where r.team = ${one.name} and r.state = 'open' and s.input ? 'waits' order by r.asked_at`
+  const open = await pave.records.sql<(Row & { input: any })[]>`select r.*, s.input from records r join lateral (select input from steps where record = r.record and state in ('waiting', 'running') order by n limit 1) s on true where r.team = ${one.name} and r.state = 'open' and s.input ? 'waits' and ${stillAsks(pave)} order by r.asked_at`
   return { body: {
     asOf: now(), name: one.name, purpose: one.purpose, buddy: one.buddy, people: Object.entries(one.members).map(([person, { role, away }]) => ({ name: called(person), account: person, role, ...(one.lead === person ? { lead: true } : {}), ...(org.first === person ? { onCall: true } : {}), ...(away ? { away } : {}) })),
     budget: { used: total, limit: one.budget }, apps: own.map(app => { const state = stands.get(app)?.state; return { name: app, ...(state?.main ? { version: state.main.version, healthy: !state.ill, ...(keeps.get(app) === undefined ? {} : { keepsPromise: keeps.get(app) }) } : { waitsFor: 'the first release' }), cost: apps.get(app) } }),
@@ -235,7 +240,7 @@ async function record({ pave, org, who, params }: Call): Promise<Answer> {
   if (!row || !read) throw notThere(`There is no record ${params[0]}`)
   if (!mayRead(org, who, row, read.entries)) throw notYou(`${row.record} is for ${called(row.team ?? 'security')}, for Security, and for whoever stands in it`)
   const waits = row.state === 'open' ? await pave.steps.waitsFor(row.record) : undefined, address = read.entries.findLast((entry: Entry) => entry.data.address)?.data.address
-  return { body: { ...read, page: pave.page(row.record), says: sentenceOf({ ...row, input: read.entries[0].data }), ...(waits ? { waitsFor: waits.for, since: row.asked_at.toISOString(), usually: await usually(pave, row), ...(await asksForYes(pave, row.record, read.entries) ? { yes: pave.yesPage(row.record) } : {}) } : {}), ...(address ? { address } : {}) } }
+  return { body: { ...read, page: pave.page(row.record), says: sentenceOf({ ...row, input: read.entries[0].data }), ...(waits ? { waitsFor: waits.for, since: row.asked_at.toISOString(), usually: await usually(pave, row, waits.for), ...(await asksForYes(pave, row.record, read.entries) ? { yes: pave.yesPage(row.record) } : {}) } : {}), ...(address ? { address } : {}) } }
 }
 
 export const reading: Route[] = [

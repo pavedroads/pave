@@ -156,9 +156,10 @@ async function goOn(call: Call): Promise<Answer> {
 async function retire(call: Call): Promise<Answer> {
   const { pave, org, who } = call, [app = ''] = call.params, team = teamOf(org, app)
   mine(call, team, app)
+  // Two people, one of them an approver (`lost` in guardrails/approval/judge.ts): when an approver asks, anybody who works on the code may be the other one.
   const lost = await wouldBeLost(pave, app), callers = await stillCalled(pave, app), names = approversOf(org, team).filter(name => name !== who.name).map(firstName)
   if (callers.length) throw limit(`Not yet: ${list(callers)} still ${callers.length > 1 ? 'call' : 'calls'} it. Remove that line, then ask again. ${list(names, 'or')} has to agree. ${lost.filter(line => line.startsWith('the data')).map(line => line.replace(/^the data in \S+/, 'The data')).join('. ') || 'It keeps no data'}`, '/no/still-called/', { ask: list(callers) })
-  const practice = isPractice(app), waits = practice ? 'the check of pave-approval' : whoSaysYes(org, team, who.name)
+  const practice = isPractice(app), waits = practice ? 'the check of pave-approval' : approversOf(org, team).includes(who.name) ? somebodyElse(org, team, who.name) : whoSaysYes(org, team, who.name)
   return begin(call, { ask: 'retire', app, team, reason: why(call.body), what: {}, steps: steps(...(practice ? [] : ['yes']), 'close', 'cells-out', 'retired-line')({ waits, kind: 'retire', text: lost.join('. ') }), usually: '10 minutes after the yes', yes: !practice, would: [...lost, ...(practice ? [] : [`needs ${waits}`])], more: { lost } })
 }
 

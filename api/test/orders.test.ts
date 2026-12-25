@@ -65,7 +65,7 @@ test('A job by hand: alone when a stop swallowed its run, with a second person f
   const says = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start?plan=yes', { component: 'payout-file', missed: true })
   assert.match(says.body.would.at(-1), /needs a yes from Marta or Chloe/, 'saying that it was missed does not make it so')
   const extra = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/payouts/start', { component: 'payout-file' })
-  assert.deepEqual([extra.status, extra.body.waitsFor], [202, 'a yes from Marta or Chloe'])
+  assert.deepEqual([extra.status, extra.body.waitsFor], [202, 'a yes from Marta or Chloe, or from somebody in Checkout'])
   assert.equal(w.kube.order('payouts', 'production').id, `${missed.body.record}-1`, 'nothing starts before the yes')
   const [ask] = (await w.call(program, 'pave-approval', 'GET', '/v1/approval/asks')).body
   assert.deepEqual([ask.record, ask.kind, ask.app, ask.person], [extra.body.record, 'run', 'payouts', 'ravi-shah'])
