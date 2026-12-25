@@ -266,11 +266,12 @@ export class StandInGitHub {
     if ((hit = on('/actions/workflows/([^/]+)/runs'))) return paged(repo.runs.filter(r => r.path.endsWith(`/${hit![1]}`)), r => this.runOf(repo, r), 'workflow_runs')
     if ((hit = on('/actions/runs/(\\d+)'))) { const run = repo.runs.find(r => r.id === Number(hit![1])); return run ? ok(this.runOf(repo, run)) : no(404, 'Not Found') }
     if ((hit = on('/actions/runs/(\\d+)/artifacts'))) { const run = repo.runs.find(r => r.id === Number(hit![1])); return run ? paged([...run.artifacts], ([file, data]) => ({ id: `${run.id}-${file}`, name: file, size_in_bytes: data.length, expired: false }), 'artifacts') : no(404, 'Not Found') }
+    if (rest === '/actions/artifacts') return paged(repo.runs.flatMap(run => [...run.artifacts].map(([file, data]) => ({ run, file, data }))).filter(({ file }) => !query.get('name') || file === query.get('name')), ({ run, file, data }) => ({ id: `${run.id}-${file}`, name: file, size_in_bytes: data.length, expired: false, created_at: run.updated, workflow_run: { id: run.id, head_branch: run.branch } }), 'artifacts')
     if ((hit = on('/actions/artifacts/(\\d+)-(.+)/zip'))) return { status: 302, head: { location: `${this.url.replace('127.0.0.1', 'localhost')}/store/${hit[1]}/${hit[2]}` } }
 
     // Releases, issues, proofs, deployments
     if (rest === '/releases' && method === 'POST') { const made: Release = { id: ++this.count, tag_name: body.tag_name, name: body.name ?? body.tag_name, body: body.body ?? '', draft: body.draft ?? false, prerelease: body.prerelease ?? false, target_commitish: body.target_commitish ?? 'main', published_at: body.draft ? null : now() }; repo.releases.unshift(made); return ok(made, 201) }
-    if (rest === '/releases') return paged(given?.may.contents === 'write' ? repo.releases : repo.releases.filter(r => !r.draft), r => r)
+    if (rest === '/releases') return paged(given?.may.contents === 'write' ? repo.releases : repo.releases.filter(r => !r.draft), r => ({ ...r, html_url: `https://github.com/pavedroads/${name}/releases/tag/${r.tag_name}` }))
     if ((hit = on('/releases/(\\d+)'))) {
       const release = repo.releases.find(r => r.id === Number(hit![1]))
       if (!release) return no(404, 'Not Found')

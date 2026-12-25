@@ -107,7 +107,7 @@ const orderCall = (what: 'pause' | 'resume' | 'start' | 'stop') => async (call: 
   if (!stops && !stand.state?.paused.length && !stand.wish.paused.length) throw new No(409, `${thing} is not stopped`, '/no/already-under-way/')
   const input = { do: stops ? 'pause' : 'resume', environment, ...(part ? { part } : {}) }
   return begin(call, {
-    ask: stops ? 'pause' : 'resume', app, team, reason, what: { part, environment, ...(stops && who.security ? { security: true } : {}) }, steps: steps('order', 'heard', 'paused-line')(input), usually: '1 minute',
+    ask: stops ? 'pause' : 'resume', app, team, reason, what: { part, environment, ...(stops && who.security ? { security: true } : {}) }, steps: steps('order', 'heard', 'tell', 'paused-line')(input), usually: '1 minute',
     done: 'your ask is written down', notYet: 'the order', would: [`${thing} ${stops ? 'stops' : 'goes on'} in ${environment}, and its data stays`, ...(stops ? ['it stays stopped, also in a new version'] : [])],
   })
 }
@@ -119,7 +119,7 @@ async function rollback(call: Call): Promise<Answer> {
   await again(call)
   const input = { do: 'rollback', environment: 'production', from, to: { version: to.version, image: to.image, record: to.record } }
   return begin(call, {
-    ask: 'rollback', app, team, reason, what: { from, to: to.version }, steps: steps('order', 'calls-back', 'git-back', 'pages')(input), usually: 'under 5 minutes', more: { from, to: to.version }, done: 'your ask is written down', notYet: 'the calls',
+    ask: 'rollback', app, team, reason, what: { from, to: to.version }, steps: steps('order', 'calls-back', 'tell', 'git-back', 'pages')(input), usually: 'under 5 minutes', more: { from, to: to.version }, done: 'your ask is written down', notYet: 'the calls',
     would: [`every call of ${app} goes from ${from} back to ${to.version}`, 'the database stays as it is'],
   })
 }
@@ -136,7 +136,7 @@ async function promote(call: Call): Promise<Answer> {
   const one = await candidate(pave, org, app), waits = isPractice(app) ? 'the check of pave-approval' : whoSaysYes(org, team, who.name), plan = planOf(org, app, team, who.name, one)
   return begin(call, {
     ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: '53 minutes after the yes', would: plan,
-    steps: steps('look-once-more', 'freeze', 'production', 'publish', 'calls', 'latest')({ again: one.again, image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
+    steps: steps('look-once-more', 'freeze', 'production', 'publish', 'calls', 'latest', 'tell')({ again: one.again, image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
     more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : [])], asked: approversOf(org, team).filter(name => name !== who.name).map(firstName) },
   })
 }
@@ -267,7 +267,7 @@ async function notMe(call: Call, { told = false, rehearsal = false } = {}): Prom
   if (stand && image && (stand.state?.main?.image === image || stand.state?.next?.image === image)) {
     const { from, to } = await whereBack(pave, row.app!, stand).catch(() => ({ from: '', to: undefined }))
     if (to) {
-      back = (await pave.records.begin({ ask: 'rollback', app: row.app!, team: row.team ?? undefined, person: who.name, what: { from, to: to.version, because: record }, caller: 'not-me', key: record, steps: steps('order', 'calls-back', 'git-back', 'pages')({ do: 'rollback', environment: 'production', from, to: { version: to.version, image: to.image, record: to.record } }) })).record
+      back = (await pave.records.begin({ ask: 'rollback', app: row.app!, team: row.team ?? undefined, person: who.name, what: { from, to: to.version, because: record }, caller: 'not-me', key: record, steps: steps('order', 'calls-back', 'tell', 'git-back', 'pages')({ do: 'rollback', environment: 'production', from, to: { version: to.version, image: to.image, record: to.record } }) })).record
       void pave.steps.go(back)
     }
   }
