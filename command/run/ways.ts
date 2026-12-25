@@ -52,7 +52,7 @@ export function cluster() {
     keys: JSON.stringify({ keys: [{ ...publicKey as unknown as object, kid, alg: 'RS256', use: 'sig' }] }),
     pass(caller: string, called: string): string {
       const now = Math.floor(Date.now() / 1000)
-      const said = `${text({ alg: 'RS256', kid })}.${text({ aud: [called], iat: now, exp: now + 86_400, 'kubernetes.io': { namespace: `dp-pavedroads-${caller}-development-00000000` } })}`
+      const said = `${text({ alg: 'RS256', kid })}.${text({ aud: [called], iat: now, exp: now + 86_400, 'kubernetes.io': { namespace: `dp-pavedroads-${caller}-development-00000000`, serviceaccount: { name: `${caller}.api` } } })}`
       return `${said}.${createSign('RSA-SHA256').update(said).sign(key, 'base64url')}`
     },
   }
