@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { about, askedBy, clock, count, date, day, duration, ending, goal, large, lastDay, list, moment, noNewer, percent, person, plain, pounds, program, sentence, shortMoment, since, takenBack, title, waiting, waits, wellIn, whoSays } from '../plugin/src/words.ts'
+import { about, askedBy, clock, count, date, day, duration, ending, goal, hours, large, lastDay, list, moment, noNewer, percent, person, plain, pounds, program, sentence, shortMoment, since, takenBack, title, waiting, waits, wellIn, whoSays } from '../plugin/src/words.ts'
 
 test('A promise that was not kept is never rounded up to one that was', () => {
   assert.equal(percent(99.982), '99.98%')
@@ -96,4 +96,14 @@ test('Names', () => {
 test('What is under way says first what it is', () => {
   assert.equal(about('preview') + waiting('room for one more test copy', '05:40 today'), 'Test copy: Waits for room for one more test copy, since 05:40 today.')
   assert.equal(about('something-new') + about(undefined), '', 'an ask without a word here goes without')
+})
+
+test('The times below a chart stand at their place, whatever minute the points begin at', () => {
+  const every = (from: string, many: number) => Array.from({ length: many }, (_, n) => ({ at: new Date(Date.parse(from) + n * 30 * 60_000).toISOString() }))
+  assert.deepEqual(hours(every('2026-12-25T01:57:37Z', 8)), [{ n: 0, says: '01:57' }, { n: 7, says: '05:27' }], 'too young for two of them: when it begins and ends')
+  const day = hours(every('2026-12-25T07:15:00Z', 48))
+  assert.deepEqual(day.map(mark => mark.says), ['12:00', '18:00', '00:00', '06:00'])
+  assert.equal(day[0].n, 9.5, 'noon is half way from 11:45 to 12:15')
+  assert.deepEqual(hours(every('2027-06-01T07:00:00Z', 48)).map(mark => mark.says), ['12:00', '18:00', '00:00', '06:00'], 'in summer too, in London time')
+  assert.deepEqual(hours([]), [])
 })

@@ -34,6 +34,20 @@ export const some = (n: number, thing: string) => `${count(n)} ${thing}${n === 1
 
 export const clock = (at?: string) => (isTime(at) ? part(at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : unknown)
 
+const HOUR = 3_600_000
+/** The times below a chart: 0, 6, 12 and 18 o'clock in London, each at its place between the points (`n` counts them, 1.5 is half way from the second to the third).
+ *  A chart that is too young for two of these says when it begins and when it ends. */
+export function hours(points: { at: string }[]): { n: number; says: string }[] {
+  const at = points.map(p => Date.parse(p.at)), marks: { n: number; says: string }[] = []
+  for (let n = 1; n < at.length; n++) {
+    for (let hour = Math.floor(at[n - 1] / HOUR) * HOUR + HOUR; hour <= at[n]; hour += HOUR) {
+      const says = clock(new Date(hour).toISOString())
+      if (/^(00|06|12|18):/.test(says)) marks.push({ n: n - 1 + (hour - at[n - 1]) / (at[n] - at[n - 1]), says })
+    }
+  }
+  return marks.length > 1 || at.length < 2 ? marks : [{ n: 0, says: clock(points[0].at) }, { n: at.length - 1, says: clock(points[at.length - 1].at) }]
+}
+
 /** 4 March 2027 */
 export const date = (at?: string) => (isTime(at) ? part(at, { day: 'numeric', month: 'long', year: 'numeric' }) : unknown)
 
