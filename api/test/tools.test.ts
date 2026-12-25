@@ -4,7 +4,7 @@ import { test, type TestContext } from 'node:test'
 import type { Program } from '../program.ts'
 import { mayAsk } from '../news.ts'
 import { compareVersions, wordsOf } from '../tools.ts'
-import { withBuild, withImages } from '../tool-users.ts'
+import { withBuild, withImages, withTypes } from '../tool-users.ts'
 import { sum, tool } from './tool-build.ts'
 import { world, type World } from './world.ts'
 
@@ -43,7 +43,7 @@ test('Mateo asks for the next version of workflows: signed, compared, agreed to,
   assert.deepEqual(page, {
     record, kind: 'version', app: 'workflows', team: 'platform', person: 'mateo-ruiz', text: 'Mateo Ruiz asks to bring out workflows v1.0.1', version: 'v1.0.1', since: 'v1.0.0', commit, images: [], files: [{ name: 'workflows.tgz', digest }],
     changes: ['Give Maven the patience that its store asks for (#11; written by mateo-ruiz)'],
-    uses: ['Apps and tools may build with v1.0.1 once Security adds it to build-versions.yaml in guardrails. Pave opens that pull request', 'Everybody who names a version of workflows gets a pull request from Dependabot'],
+    uses: ['Apps and tools may build with v1.0.1 once Security adds it to build-versions.yaml in guardrails. Pave opens that pull request', 'Apps that take v1.0.1 keep their types. Pave opens a pull request in golden-paths with that line', 'Everybody who names a version of workflows gets a pull request from Dependabot'],
   })
   assert.equal(it.draft().draft, true, 'nothing comes out before the yes')
   const todo = (await w.call(program, 'tom-fischer', 'GET', '/v1/waiting')).body.waits
@@ -68,6 +68,9 @@ test('Mateo asks for the next version of workflows: signed, compared, agreed to,
   assert.equal(pull!.title, 'Let workflows v1.0.1 count')
   assert.equal(w.github.file('guardrails', 'build-versions.yaml', pull!.head), 'app: [v1.0.0, v1.0.1]\ntool: [v1.0.0, v1.0.1]\nrepository: [v1.0.0, v1.0.1]\n')
   assert.equal(w.github.file('guardrails', 'build-versions.yaml'), 'app: [v1.0.0]\ntool: [v1.0.0]\nrepository: [v1.0.0]\n', 'nothing counts before their yes')
+  // An app that takes it finds its types.
+  const types = await w.until('the pull request in golden-paths', () => w.github.repo('golden-paths').pulls[0]), had = w.github.file('golden-paths', 'versions.yaml')!
+  assert.deepEqual([types.title, w.github.file('golden-paths', 'versions.yaml', types.head)], ['Give apps their types with workflows v1.0.1', withTypes(had, 'v1.0.1')])
 })
 
 test('A version of a tool that misses one signature is refused', async t => {
@@ -224,5 +227,7 @@ test('The words of a draft, the newer of two versions, and the files that name o
   assert.deepEqual(wordsOf('What is new since v1.0.0.\n\n## You have to change something\n\n- Ask with one word (#4; written by elin-berg)\n  > Write it in small letters\n\n## Is it ours?\n\n- not this\n\nImage: x\nCommit: y'), ['Ask with one word (#4; written by elin-berg)', 'Write it in small letters'])
   assert.deepEqual([compareVersions('v1.10.0', 'v1.9.9') > 0, compareVersions('v1.0.1', 'v1.0.1'), compareVersions('v1.0.9', 'v2.0.0') < 0], [true, 0, true])
   assert.equal(withBuild('# words stay\napp: [v1.0.0]\ntool: []\nrepository: [v1.0.1]\n', 'v1.0.1'), '# words stay\napp: [v1.0.0, v1.0.1]\ntool: [v1.0.1]\nrepository: [v1.0.1]\n')
+  assert.equal(withTypes('# words stay\nv1.0.0: {api: 3.0.0}\nv1.0.1: {api: 3.1.0}\n', 'v1.0.2'), '# words stay\nv1.0.0: {api: 3.0.0}\nv1.0.1: {api: 3.1.0}\nv1.0.2: {api: 3.1.0}\n')
+  assert.equal(withTypes('v1.0.1: {api: 3.1.0}\nv1.0.2: {api: 4.0.0}\n', 'v1.0.1'), 'v1.0.1: {api: 3.1.0}\nv1.0.2: {api: 4.0.0}\n', 'a line that is there stays as it is')
   assert.equal(withImages('ghcr.io/pavedroads/pave-more:1@sha256:' + '1'.repeat(64), [{ name: 'pave', digest: 'x' }]), 'ghcr.io/pavedroads/pave-more:1@sha256:' + '1'.repeat(64), 'another name that begins the same')
 })
