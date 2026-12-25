@@ -519,7 +519,7 @@ pave login --code
 
 ### pave logout
 
-Sign out here, in the portal and everywhere.
+Sign out on this computer.
 
 ```sh
 pave logout

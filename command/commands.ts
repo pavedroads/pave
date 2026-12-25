@@ -179,7 +179,7 @@ export const commands: Command[] = [
     words: 'login', says: 'sign in with the browser, once a day', who: 'everybody',
     flags: [{ name: 'code', what: 'show a code for a browser on another computer. Over SSH it does so by itself' }, { name: 'github', what: 'go straight to GitHub' }], example: 'pave login\npave login --code', run: async () => (await you()).login,
   },
-  { words: 'logout', says: 'sign out here, in the portal and everywhere', who: 'everybody', example: 'pave logout', run: async () => (await you()).logout },
+  { words: 'logout', says: 'sign out on this computer', who: 'everybody', example: 'pave logout', run: async () => (await you()).logout },
   { words: 'whoami', says: 'my team, my roles, until when', who: 'everybody', example: 'pave whoami', run: async () => (await you()).whoami },
   { words: 'doctor', says: 'is this laptop ready?', who: 'everybody', more: 'It looks at your side: the command, your sign-in, the tools that this repository needs, and whether the platform answers. It changes nothing.', example: 'pave doctor', run: async () => (await import('./do/doctor.ts')).doctor },
   { words: 'todo', says: 'what waits for me?', who: 'everybody', example: 'pave todo', run: async () => (await you()).todo },
