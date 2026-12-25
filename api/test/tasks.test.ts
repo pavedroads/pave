@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { broken } from '../records.ts'
 import { wakeAgents } from '../wakes.ts'
 import { card } from './our-agents.ts'
-import { APP, DEPENDABOT, END, FILES, MENDED, scene } from './task-scene.ts'
+import { APP, CODE, DEPENDABOT, END, FILES, MENDED, scene } from './task-scene.ts'
 
 test('Who made this pull request? Its first line says an agent did, which one, and who answers for it', async t => {
   const { w, dependabot, checks, repo, step, woken, told, send, door } = await scene(t), program = await w.start(), { records } = program.pave, theirs = dependabot()
@@ -26,6 +26,8 @@ test('Who made this pull request? Its first line says an agent did, which one, a
   assert.deepEqual([made.status, made.body.try, pull.by, commit.by, commit.parents], [200, 1, 'pavedroads-pave[bot]', 'pavedroads-pave[bot]', [w.github.main(APP).sha]])
   assert.equal(pull.body.split('\n')[0], 'An agent wrote this: upkeep. Tom Fischer answers for it, and Checkout decides.')
   assert.match(pull.body, /Two people of Checkout\. An agent is never one of the two/)
+  assert.ok(pull.body.includes(`#${theirs.number}, from Dependabot. This one holds it too: merge this one, and Dependabot closes its own.`), pull.body)
+  assert.match(pull.body, /A stand-in with prepared answers, and no model/, 'and it does not take the word of the agent for it')
   assert.doesNotMatch(pull.body, /Run record:/, 'so the approval machine never takes Pave for a person who asked')
   assert.deepEqual([commit.tree.get('src/pay.ts'), commit.tree.get('package.json')], [MENDED.files[0]!.text, '{"dependencies": {"quick-pay": "5.0.0"}}\n'])
   assert.equal((await step(program, task, 'GET', 'checks')).body.state, 'running')
@@ -47,6 +49,8 @@ test('Who made this pull request? Its first line says an agent did, which one, a
   assert.deepEqual([await waits('marta-nowak'), await waits('ben-whitfield')], [[], []], 'another team, and somebody who reads no code')
 
   // Two people of Checkout read it, and one of them merges it on GitHub.
+  const read = `http://approve.${program.pave.settings.base}/requests/${APP}/${pull.number}`
+  assert.deepEqual([(await waits('leila-haddad'))[0].page, (await w.call(program, 'leila-haddad', 'POST', `/v1/records/${task.toUpperCase()}/yes`, {})).body.page], [read, read], 'pave todo and pave approve lead there')
   Object.assign(pull, { state: 'closed', merged: commit.sha })
   await w.until('the end', async () => (await records.row(task.toUpperCase()))!.state === 'done')
   assert.deepEqual(await waits('leila-haddad'), [])
@@ -83,10 +87,13 @@ test('A flaw with a fix that Porthos found makes one task, unless Dependabot mov
 })
 
 test('Once a month it looks whether an app stands on our newest image', async t => {
-  const { w } = await scene(t), { pave } = w.pave(), old = `sha256:${'1'.repeat(64)}`
+  const { w, dependabot } = await scene(t), { pave } = w.pave(), old = `sha256:${'1'.repeat(64)}`
   w.github.commit(APP, { Dockerfile: `FROM ghcr.io/pavedroads/images/node-26:2026.11.20@${old}\nCOPY . /app\n` })
   assert.deepEqual(await wakeAgents(pave), [], 'there is nothing newer')
   const digest = w.registry.manifest('pavedroads/images/node-26', { schemaVersion: 2, mediaType: 'application/vnd.oci.image.manifest.v1+json' }, '2026.12.25')
+  const theirs = dependabot(APP, 'success', 'Bump pavedroads/images/node-26 from 2026.11.20 to 2026.12.25')
+  assert.deepEqual(await wakeAgents(pave), [], 'Dependabot moves it already, so there is no second pull request')
+  theirs.state = 'closed'
   const [record, ...more] = await wakeAgents(pave), work = (await pave.records.entries(record!))[0]!.data
   assert.deepEqual([more, work.event.kind, work.about, work.versions['node-26']], [[], 'monthly-round', { name: 'node-26', version: `2026.11.20@${old}`, file: 'Dockerfile' }, [{ version: `2026.12.25@${digest}`, day: '2026-12-25' }]])
   assert.deepEqual(await wakeAgents(pave), [])
@@ -153,6 +160,58 @@ test('The checks fail three times: there is no fourth try, and Checkout takes ov
   assert.deepEqual([last.status, last.body.message, all.length, repo().commits.get(repo().refs.get(`heads/${mine!.head}`)!)!.parents], [422, 'All 3 tries are used up.', 1, [w.github.main(APP).sha]], 'one pull request with one commit, however many tries')
   await step(program, task, 'POST', 'end', { ...END, how: 'stopped', because: 'tries', says: 'All 3 tries are used up, and a check is still red.' })
   await w.until('pave todo', async () => (await w.call(program, 'sofia-marques', 'GET', '/v1/waiting')).body.waits.some((one: any) => one.what === `upkeep in ${APP}: upkeep did not manage it: All 3 tries are used up, and a check is still red. What it tried stands in pull request ${mine!.number}. Checkout takes over.`))
+})
+
+test('Somebody changes the same file on main while it works: no check starts there, and it hears why at once', async t => {
+  const { w, dependabot, step, woken, repo } = await scene(t), program = await w.start()
+  dependabot()
+  const task = await woken(program)
+  await step(program, task, 'POST', 'begin', {})
+  w.github.commit(APP, { 'src/pay.ts': `// Sofia was faster\n${CODE}` })
+  await step(program, task, 'POST', 'change', MENDED)
+  const mine = repo().pulls.at(-1)!, said = await step(program, task, 'GET', 'checks')
+  assert.deepEqual([said.body.state, said.body.says], ['red', `No check starts: pull request ${mine.number} no longer fits onto main. Somebody changed the same lines there since this task began, so a person has to bring the two together.`])
+  assert.equal((await program.pave.records.entries(task.toUpperCase())).findLast(one => one.what === 'checks')!.data.state, 'red', 'the record keeps it')
+})
+
+test('Main goes on: Dependabot brings its change onto it, and Pave lays the files of the agent on top, also while people read', async t => {
+  const { w, dependabot, checks, step, woken, repo } = await scene(t), program = await w.start(), theirs = dependabot(), task = await woken(program)
+  const packages = (quick: string, slow: string) => ({ 'package.json': `{"dependencies": {"quick-pay": "${quick}", "slow-pay": "${slow}"}}\n` }), dependabotAgain = (slow: string) => { repo().refs.delete(`heads/${theirs.head}`); w.github.commit(APP, packages('5.0.0', slow), theirs.title, { branch: theirs.head, by: DEPENDABOT }) }
+  await step(program, task, 'POST', 'begin', {})
+  await step(program, task, 'POST', 'change', MENDED)
+  const mine = repo().pulls.at(-1)!, head = () => repo().refs.get(`heads/${mine.head}`)!, now = () => { const { tree, parents, by } = repo().commits.get(head())!; return [parents, by, tree.get('src/pay.ts'), tree.get('package.json')] }, first = head()
+  const right = (slow: string) => [[w.github.main(APP).sha], 'pavedroads-pave[bot]', MENDED.files[0]!.text, packages('5.0.0', slow)['package.json']]
+  w.github.commit(APP, packages('4.0.0', '2.0.0'))
+  assert.deepEqual([(await step(program, task, 'GET', 'checks')).body, head()], [{ state: 'running' }, first], 'Dependabot is about to move, so nothing is red')
+  dependabotAgain('2.0.0')
+  assert.equal((await step(program, task, 'GET', 'checks')).body.state, 'running')
+  assert.deepEqual(now(), right('2.0.0'))
+  checks('success')
+  assert.equal((await step(program, task, 'GET', 'checks')).body.state, 'green')
+  await step(program, task, 'POST', 'end', END)
+
+  // The task is over, two people have it, and main goes on once more.
+  w.github.commit(APP, packages('4.0.0', '3.0.0')); dependabotAgain('3.0.0')
+  await w.until('the second time', () => now()[3] === right('3.0.0')[3])
+  assert.deepEqual(now(), right('3.0.0'))
+  const says = async () => (await program.pave.records.entries(task.toUpperCase())).filter(one => one.what === 'brought-up').map(one => one.data.says)
+  await w.until('both stand in the record', async () => (await says()).length === 2)
+  assert.equal((await says())[0], `main went on, so Pave brought pull request ${mine.number} onto it, as Dependabot did with its own`)
+
+  // Somebody of Checkout goes on in this branch. From then on it is theirs.
+  const { sha } = w.github.commit(APP, { 'README.md': 'Sofia mends it\n' }, 'By hand', { branch: mine.head, by: 'sofia-marques' })
+  w.github.commit(APP, packages('4.0.0', '4.0.0')); dependabotAgain('4.0.0')
+  await new Promise(done => setTimeout(done, 1000))
+  assert.equal(head(), sha)
+})
+
+test('Dependabot closes its request before the agent has a place: nothing is to do, and nobody gets a page about it', async t => {
+  const { w, dependabot, step, woken, repo, tasks, told } = await scene(t), program = await w.start(), theirs = dependabot(), task = await woken(program)
+  theirs.state = 'closed'
+  const said = await step(program, task, 'POST', 'begin', {})
+  assert.deepEqual([said.status, said.body.message], [403, `Pull request ${theirs.number} is closed already, so nothing was to do.`])
+  assert.deepEqual([(await program.pave.records.row(task.toUpperCase()))!.state, await tasks(program), repo().issues.find(one => one.number === theirs.number)!.comments], ['done', [], []])
+  assert.deepEqual(await told(program.pave.records, task), ['asked', 'done'])
 })
 
 test('Two pounds are gone: the next step gets no, and Pave ends the task when its program does not', async t => {

@@ -40,6 +40,16 @@ async function turn(sql: Inside, change: (had: State) => State): Promise<void> {
   await sql`update seen set mark = ${JSON.stringify(change(read(row!.mark)))}, at = ${new Date(Date.now())} where source = ${ROW}`
 }
 
+/** A serious mistake holds an agent at 0 at once, before its card says so. When the card on main says 0 for this work in every team, the card alone counts again, and from there it climbs step by step. */
+export async function cardSaysSo(pave: Pave, agents: Agent[]): Promise<void> {
+  const cards = new Map(agents.map(({ card }) => [card.name, card])), counts = (name: string, work: string): boolean => { const teams = cards.get(name)?.levels[work]; return !teams || Object.values(teams).some(level => Number(level) > 0) }
+  const left = ({ mistakes }: State): State['mistakes'] => Object.fromEntries(Object.entries(mistakes).map(([name, all]) => [name, all.filter(one => counts(name, one.work))] as const).filter(([, all]) => all.length))
+  const { mistakes } = await stateOf(pave.records.sql)
+  if (JSON.stringify(left({ now: {}, mistakes })) === JSON.stringify(mistakes)) return
+  await pave.records.sql.begin(sql => turn(sql, had => ({ ...had, mistakes: left(had) })))
+  pave.log({ level: 'info', text: `the card says 0 after a serious mistake, so it alone counts again: ${Object.keys(mistakes).join(', ')}` })
+}
+
 /** What Pave knows about an agent beside its card. Work in a practice app is practice: nothing there is real. */
 export function standingOf(org: Org, { card, tests, digest }: Agent, state: State, app = ''): Standing {
   return {

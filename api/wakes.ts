@@ -1,7 +1,7 @@
 // What wakes an agent: a red pull request of Dependabot, a flaw with a fix that Porthos found, and the round once a month. Only Pave wakes one, and never because somebody wrote something.
 // Each event makes one task, once. Its key says which event it was, so a second look finds the record of the first.
 import { mayStep } from '@pavedroads/agents'
-import { agentsOf, standingOf, stateOf, type Agent } from './agents.ts'
+import { agentsOf, cardSaysSo, standingOf, stateOf, type Agent } from './agents.ts'
 import { APPROVAL } from './changes.ts'
 import type { Pave } from './pave.ts'
 import { findingsOf } from './porthos.ts'
@@ -16,12 +16,13 @@ type Move = { name: string; from: string; to: string }
 export async function wakeAgents(pave: Pave): Promise<string[]> {
   const agents = [...(await agentsOf(pave)).values()].filter(({ card }) => WORK in card.levels)
   if (!agents.length) return []
+  await cardSaysSo(pave, agents)
   const org = await pave.org(), state = await stateOf(pave.records.sql), made: string[] = []
   for (const agent of agents) for (const [app, { team, retired }] of org.repositories) {
     if (retired || !isApp(app) || !mayStep(agent.card, 'read-code', WORK, team, standingOf(org, agent, state, app)).ok) continue
     try {
       const dependabot = await pullsOf(pave, app)
-      for (const one of [...await red(pave, app, dependabot), ...await flaws(pave, app, dependabot), ...await round(pave, app)]) made.push(await wake(pave, agent, app, team, one))
+      for (const one of [...await red(pave, app, dependabot), ...await flaws(pave, app, dependabot), ...await round(pave, app, dependabot)]) made.push(await wake(pave, agent, app, team, one))
     } catch (error: any) { pave.log({ level: 'warn', app, text: `no look for ${agent.card.name}: ${error.message}` }) }
   }
   return made
@@ -75,13 +76,13 @@ async function flaws(pave: Pave, app: string, pulls: Pull[]): Promise<Woken[]> {
   })
 }
 
-/** Once a month: does the app stand on our newest image? */
-async function round(pave: Pave, app: string): Promise<Woken[]> {
+/** Once a month: does the app stand on our newest image? Dependabot looks at our images too, so one update has one pull request. */
+async function round(pave: Pave, app: string, pulls: Pull[]): Promise<Woken[]> {
   const month = new Date(Date.now()).toISOString().slice(0, 7), key = `monthly-round ${app} ${month}`
   if (await pave.records.known({ caller: 'pave:wakes', key })) return []
   const base = `${pave.settings.images}/images/`, text = await pave.github.with(app, { contents: 'read' }).file('Dockerfile') ?? '', from = text.split('\n').find(one => one.startsWith(`FROM ${base}`))?.slice(`FROM ${base}`.length).split(' ')[0]
   const [, name, tag, digest] = /^([a-z0-9-]+):([0-9.]+)@(sha256:[0-9a-f]{64})$/.exec(from ?? '') ?? []
-  if (!name || !tag) return []
+  if (!name || !tag || pulls.some(pull => movesOf(pull).some(move => move.name === name || move.name.endsWith(`/images/${name}`)))) return []
   const repo = `${pave.settings.images.split('/').slice(1).join('/')}/images/${name}`, tags = (await pave.registry.tags(repo)).filter(one => /^\d{4}\.\d{2}\.\d{2}(\.\d+)?$/.test(one) && one > tag).sort().reverse().slice(0, 5)
   if (!tags.length) return []
   const versions: Version[] = await Promise.all(tags.map(async one => ({ version: `${one}@${(await pave.registry.document(repo, one)).digest}`, day: one.slice(0, 10).replaceAll('.', '-') })))
