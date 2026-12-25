@@ -4,7 +4,7 @@ import { Refused, type GitHub, type Repository } from './github.ts'
 import { End, type Job, type Turn } from './steps.ts'
 
 export const APPROVAL = { check: 'approval', app: 6385411 }
-const LET_IN = ['success', 'neutral']
+const LET_IN = ['success', 'neutral'], RED = ['failure', 'timed_out', 'cancelled', 'startup_failure'], WAS_RED = '(a check was red)', TRIES = 3
 
 export type Read = (path: string) => Promise<string | undefined>
 export type Change = {
@@ -20,7 +20,7 @@ export type Change = {
 /** One step from the first look to the merge. `done.number` is the pull request, `done.nothing` says that main had it already. */
 export async function bring(github: GitHub, job: Job, change: Change): Promise<Turn> {
   const repo = github.with(change.repository, { contents: 'write', pull_requests: 'write', checks: 'read' }), branch = `pave/${job.record}`
-  const ours = (await pullsOf(repo, branch)).filter(pull => pull.title === change.title)
+  const all = await pullsOf(repo, branch), ours = all.filter(pull => pull.title === change.title)
   const merged = ours.find(pull => pull.merged_at), open = ours.find(pull => pull.state === 'open')
   if (merged) { await drop(repo, branch); return { done: { number: merged.number, commit: merged.merge_commit_sha } } }
   if (!open) {
@@ -28,14 +28,20 @@ export async function bring(github: GitHub, job: Job, change: Change): Promise<T
     return begin(repo, branch, job, change)
   }
 
-  const { number, head: { sha } } = open, again = async (): Promise<Turn> => {
+  const { number, head: { sha } } = open, again = async (why = '(too old)'): Promise<Turn> => {
     // An old request never wins: it gets another title, so nobody takes it for the new one.
-    await repo.patch(`/pulls/${number}`, { title: `${change.title} (too old)`, state: 'closed' })
+    await repo.patch(`/pulls/${number}`, { title: `${change.title} ${why}`, state: 'closed' })
     await drop(repo, branch)
     return { wait: 0, for: `${change.repository} moved on. Pave asks again` }
   }
   if (await isOld(repo, sha, change)) return again()
   const [check] = (await repo.news(`/commits/${sha}/check-runs?check_name=${APPROVAL.check}&app_id=${APPROVAL.app}&filter=latest`)).data?.check_runs ?? []
+  // A red run keeps the files of its hour for ever. So when main moved since, Pave writes the same change once more, three times at most. Then somebody has to look.
+  const red = ((await repo.news(`/commits/${sha}/check-runs?filter=latest&per_page=100`)).data?.check_runs ?? []).find((one: any) => one.app?.id !== APPROVAL.app && RED.includes(one.conclusion))
+  if (red) {
+    if (all.filter(pull => pull.title === `${change.title} ${WAS_RED}`).length < TRIES && (await places(repo, sha)).moved) return again(WAS_RED)
+    return { wait: 60, for: `Platform, because the check "${red.name}" on pull request ${number} in ${change.repository} is red`, keep: { number, sha, red: red.name, repository: change.repository } }
+  }
   const wait: Turn = { wait: 10, for: check?.output?.title ? `pave-approval, which says: ${check.output.title}` : change.waits ?? `the check ${APPROVAL.check} on pull request ${number}`, keep: { number, sha } }
   if (!LET_IN.includes(check?.conclusion)) return wait
   if (change.hold) return { wait: 5, for: 'the other half', keep: { number, sha, ready: true } }
@@ -49,10 +55,10 @@ export async function bring(github: GitHub, job: Job, change: Change): Promise<T
   }
 }
 
-/** The ask ended without a merge: its requests are closed, and nothing of it stays behind. */
-export async function close(github: GitHub, record: string, repository: string): Promise<void> {
+/** The ask ended without a merge: its requests are closed, with one sentence, and nothing of it stays behind. */
+export async function close(github: GitHub, record: string, repository: string, why?: string): Promise<void> {
   const repo = github.with(repository, { contents: 'write', pull_requests: 'write' }), branch = `pave/${record}`
-  for (const pull of await pullsOf(repo, branch)) if (pull.state === 'open') await repo.patch(`/pulls/${pull.number}`, { state: 'closed' })
+  for (const pull of await pullsOf(repo, branch)) if (pull.state === 'open') await repo.patch(`/pulls/${pull.number}`, { state: 'closed', ...(why ? { body: `${pull.body ?? ''}\n\nClosed: ${why}.` } : {}) })
   await drop(repo, branch)
 }
 
@@ -74,10 +80,15 @@ async function begin(repo: Repository, branch: string, job: Job, change: Change)
   return { wait: 3, for: change.waits ?? `the check ${APPROVAL.check} on pull request ${pull.number}`, keep: { number: pull.number, sha: commit.sha } }
 }
 
+/** Where main stands, and where it stood when this pull request was made. */
+async function places(repo: Repository, head: string): Promise<{ top: string; base: string; moved: boolean }> {
+  const top = (await repo.news('/git/ref/heads/main')).data.object.sha as string, base = (await repo.news(`/commits/${head}`)).data.parents[0].sha as string
+  return { top, base, moved: top !== base }
+}
 /** Did somebody change the same file on main since this pull request was made? */
 async function isOld(repo: Repository, head: string, change: Change): Promise<boolean> {
-  const top = (await repo.news('/git/ref/heads/main')).data.object.sha as string, base = (await repo.news(`/commits/${head}`)).data.parents[0].sha as string
-  if (top === base) return false
+  const { top, base, moved } = await places(repo, head)
+  if (!moved) return false
   for (const path of Object.keys(await change.files(path => repo.file(path, base)))) if (await repo.file(path, top) !== await repo.file(path, base)) return true
   return false
 }

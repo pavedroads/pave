@@ -2,7 +2,7 @@
 import { request as httpRequest } from 'node:http'
 import { parse } from 'yaml'
 import { placeOf } from '../cells/cells.ts'
-import { bring } from './changes.ts'
+import { bring, close } from './changes.ts'
 import { cellOf, cellText } from './cell.ts'
 import { Silent } from './github.ts'
 import { runsHere } from './maps.ts'
@@ -77,7 +77,9 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
   /** Another image of this app came after this one. Pave never puts an older one over a newer one. */
   const older = async (job: Job): Promise<void> => {
     const [newer] = await pave.records.sql<{ record: string }[]>`select record from records where ask = 'image' and app = ${job.row.app} and asked_at > ${job.row.asked_at} and record <> ${job.record} order by asked_at limit 1`
-    if (newer) throw new End('taken-back', `A newer build came: ${newer.record}`, { newer: newer.record })
+    if (!newer) return
+    await close(pave.github, job.record, 'deployments', `a newer build came, and ${newer.record} goes on`)
+    throw new End('taken-back', `A newer build came: ${newer.record}`, { newer: newer.record })
   }
 
   const proofs: Handler = async job => {

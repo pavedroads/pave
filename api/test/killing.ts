@@ -6,12 +6,12 @@ import type { Life, World } from './world.ts'
 
 const refunds = { name: 'refunds', team: 'checkout', type: 'api', language: 'node', purpose: 'Gives a customer their money back', tier: 'critical', data: 'confidential' }
 const turn = (w: World) => () => { w.approve(); w.people(); w.deploy(); w.porthos() }
-/** Kills the program right after each change, once for each: the work is done, and Pave never hears of it. */
-export function afterEachChange(w: World, life: Life): string[] {
+/** Kills the program right after each change, once for each: the work is done, and Pave never hears of it. `only`: at these changes. */
+export function afterEachChange(w: World, life: Life, only = /./): string[] {
   const seen = new Set<string>(), killed: string[] = []
   w.github.changed = w.kube.changed = (method, path, body) => {
     const key = `${method} ${path} ${body}`.replace(/\b[0-9a-f]{40}\b/g, 'a commit')                 // a commit made again has another time, so another number
-    if (seen.has(key) || /^\/repos\/[^/]+\/[^/]+\/deployments/.test(path)) return false     // what GitHub shows loses each answer in where.test.ts, without 30 more starts here
+    if (seen.has(key) || !only.test(`${method} ${path}`) || /^\/repos\/[^/]+\/[^/]+\/deployments/.test(path)) return false     // what GitHub shows loses each answer in where.test.ts, without 30 more starts here
     seen.add(key); killed.push(`${method} ${path}`); life.kill()
     return true
   }

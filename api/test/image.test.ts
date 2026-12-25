@@ -73,3 +73,33 @@ test('It does not answer in development: staging does not follow, and a newer bu
   const rows = await pave.records.sql<any[]>`select record, state from records order by asked_at`
   assert.equal(rows[0].state, 'taken-back')
 })
+
+test('A check on the change is red for ever: a newer build overtakes it, and its request is closed with one sentence', async t => {
+  const w = await world(t)
+  withRefunds(w)
+  w.build('refunds')
+  const { pave } = await w.start(), deployments = w.github.repo('deployments'), record = async (n: number) => (await pave.records.sql<any[]>`select * from records where ask = 'image' order by asked_at`)[n]
+  const old = await w.until('the first request', () => deployments.pulls[0])
+  w.github.check('deployments', w.github.headOf(deployments, old), 'tool / check', 'failure')
+  const first = await record(0)
+  await w.until('it says so', async () => /^Platform, because the check "tool \/ check"/.test((await pave.steps.waitsFor(first.record))?.for ?? ''))
+  await w.until('Platform hears of it', async () => (await pave.records.sql`select 1 from steps where name = 'alarm' and input->>'text' like 'A check on a change of Pave is red%'`).length === 1)
+
+  w.github.commit('refunds', { 'src/new.ts': 'export {}\n' }, 'Something new')
+  const { image: next } = w.build('refunds')
+  await w.until('the second one goes on', async () => (await record(1))?.state === 'done', turn(w))
+  assert.deepEqual([(await record(0)).state, old.state, old.merged, image(w, 'development')], ['taken-back', 'closed', null, next])
+  assert.match(old.body, new RegExp(`Closed: a newer build came, and ${(await record(1)).record} goes on\\.$`))
+})
+
+test('A request whose record has ended does not stay open for ever, and one of a person does', async t => {
+  const w = await world(t)
+  withRefunds(w)
+  w.build('refunds')
+  const { pave } = await w.start(), deployments = w.github.repo('deployments'), left = await w.until('the request', () => deployments.pulls[0])
+  w.github.commit('deployments', { 'README.md': 'by a person' }, 'By hand', { branch: 'pave/R-1001-by-hand' })
+  await pave.records.end('R-1001', 'failed', 'pave', { text: 'cut off' })
+  await w.until('it is closed', () => left.state === 'closed')
+  assert.match(left.body, /Closed: R-1001 has ended, and nothing waits for this any more\.$/)
+  assert.equal(deployments.refs.has('heads/pave/R-1001-by-hand'), true)
+})

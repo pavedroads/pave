@@ -13,6 +13,7 @@ import { GitHub, type Sign } from './github.ts'
 import { blockSteps } from './block.ts'
 import { imageSteps, takeImage } from './image.ts'
 import type { Store as Lines } from './logs.ts'
+import { lookForLeft } from './left.ts'
 import { Maps } from './maps.ts'
 import { News } from './news.ts'
 import { orderSteps } from './orders.ts'
@@ -92,6 +93,7 @@ export async function start(parts: Parts): Promise<Program> {
       loop('releases', 5, async () => afterTheKey(pave, await pave.maps.all())),
       loop('troubles', 60, () => lookAtTroubles(pave)),
       loop('alarms', 60, () => numberAlarms(pave)),
+      loop('left', 60, () => lookForLeft(pave)),
       loop('papers', 5, () => carry(pave)),
       loop('previews', 60, () => comparePreviews(pave)),
       loop('dependabot', 300, looksAtCopies(pave)),
