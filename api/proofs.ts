@@ -22,7 +22,7 @@ export type Wanted = {
   type: string                    // which statement
   signers: string[]               // the workflows that count, from `workflow(…)`
   repository?: string             // whose run it was: refunds
-  branch?: string                 // of which branch: main
+  branch?: string                 // of which branch: main, or refs/pull/41/merge
 }
 export type Statement = { predicate: any; signer: string; repository: string; commit: string; branch: string; run: string; trigger: string; at: string }
 export type Checker = (image: Pick<Document, 'digest' | 'bytes'>, bundles: unknown[], wanted: Wanted) => Promise<Statement>
@@ -60,7 +60,7 @@ export function proofChecker({ trust, gh = 'gh', owner = US }: { trust: string; 
         const said = await run(gh, folder, [
           'attestation', 'verify', at('manifest.json'), '--bundle', at('bundle.json'), '--custom-trusted-root', at('trust.jsonl'), '--deny-self-hosted-runners', '--format', 'json',
           '--predicate-type', wanted.type, '--cert-identity-regex', `^(${signers})$`,
-          ...(wanted.repository ? ['--repo', `${owner.name}/${wanted.repository}`] : ['--owner', owner.name]), ...(wanted.branch ? ['--source-ref', `refs/heads/${wanted.branch}`] : []),
+          ...(wanted.repository ? ['--repo', `${owner.name}/${wanted.repository}`] : ['--owner', owner.name]), ...(wanted.branch ? ['--source-ref', wanted.branch.startsWith('refs/') ? wanted.branch : `refs/heads/${wanted.branch}`] : []),
         ])
         if ('no' in said) { why = said.no; continue }
         const { statement, signature: { certificate: c }, verifiedTimestamps: [first] } = said.yes[0].verificationResult

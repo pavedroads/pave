@@ -20,8 +20,8 @@ export class StandInKube {
       const url = new URL(ask.url!, 'http://x'), name = /\/namespaces\/pavedroads\/configmaps(?:\/(.+))?$/.exec(url.pathname)?.[1], say = (status: number, body: unknown) => { answer.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body)) }
       if (ask.headers.authorization !== 'Bearer of-the-pod') return say(401, { message: 'Unauthorized' })
       this.asked.push(`${ask.method} ${name ?? ''}`)
-      if (!name) return say(200, { items: [...this.maps.values()].filter(map => map.metadata.labels?.['pavedroads.dev/release'] === 'yes') })
-      if (ask.method === 'PATCH') { const { data } = JSON.parse(text), had = this.maps.get(name) ?? { metadata: { name }, data: {} }; this.maps.set(name, { ...had, data: { ...had.data, ...data } }); if (this.changed?.('PATCH', name, text)) return void ask.socket.destroy() }
+      if (!name) { const [label = '', wanted] = (url.searchParams.get('labelSelector') ?? '').split('='); return say(200, { items: [...this.maps.values()].filter(map => map.metadata.labels?.[label] === wanted) }) }
+      if (ask.method === 'PATCH') { const { metadata, data } = JSON.parse(text), had = this.maps.get(name) ?? { metadata: { name, labels: metadata.labels }, data: {} }; this.maps.set(name, { ...had, data: { ...had.data, ...data } }); if (this.changed?.('PATCH', name, text)) return void ask.socket.destroy() }
       const map = this.maps.get(name)
       map ? say(200, map) : say(404, { message: 'not found' })
     })
