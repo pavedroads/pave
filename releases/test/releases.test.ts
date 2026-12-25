@@ -287,6 +287,27 @@ test('While the line "paused" stands in Git, nothing starts it, and when it goes
   git(); deepEqual(world.state.paused, ['*'])                                                                    // what was retired never starts
 })
 
+test('What is paused in staging proves nothing, so it does not count as healthy', () => {
+  const world = new World(release('v1.1.0', { api: 'answers', file: 'job' })), order = (id: string, what: 'pause' | 'resume' | 'run', part?: string) => world.take(ask(world.state, { id, do: what, part, by: 'chloe' }, world.get()))
+  order('1', 'pause', 'api')
+  world.facts = { runs: { file: 'good' } }; world.run(10, elsewhere)
+  equal(world.state.step, 'checking')
+  order('2', 'resume', 'api'); world.run(1, elsewhere)
+  equal(world.state.step, 'healthy')
+  for (const part of [undefined, 'file']) {
+    order(`3${part}`, 'pause', part); world.run(40, elsewhere)
+    equal(world.state.step, 'checking')
+    order(`4${part}`, 'resume', part); world.run(1, elsewhere)
+    ok(world.state.step === 'healthy' && world.now - Date.parse(world.state.since) < 60_000)                    // its thirty minutes start again
+  }
+  const runs = world.state.runs
+  order('5', 'pause', 'file'); order('6', 'run', 'file')
+  match(world.said.at(-1)!, /file does not start: it is paused/)
+  order('7', 'run', 'api')
+  match(world.said.at(-1)!, /api does not start/)
+  deepEqual(world.state.runs, runs)
+})
+
 test('A paused app stays where it is', () => {
   const world = latest()
   world.wish = release('v1.1.0'); world.run(3)
