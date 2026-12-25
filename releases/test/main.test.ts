@@ -16,15 +16,18 @@ const listen = (server: Server) => new Promise<number>(done => server.listen(0, 
 
 async function start(t: TestContext) {
   const kube = await kubernetes()
-  const figures = createServer((_, reply) => reply.end(JSON.stringify({ data: { result: [] } }))), port = await listen(figures), free = createServer(), shown = await listen(free)
+  let uses: object[] = []
+  const figures = createServer((request, reply) => reply.end(JSON.stringify(request.url === '/v1/uses' ? { uses, refused: [] } : { data: { result: [] } }))), port = await listen(figures), free = createServer(), shown = await listen(free)
   await new Promise(done => free.close(done))
-  const program = spawn(process.execPath, [fileURLToPath(new URL('../../main.ts', import.meta.url)), 'releases'], { env: { KUBE_URL: kube.address, PROMETHEUS_URL: `http://127.0.0.1:${port}`, EVERY_SECONDS: '0.05', FIGURES_PORT: String(shown) }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const program = spawn(process.execPath, [fileURLToPath(new URL('../../main.ts', import.meta.url)), 'releases'], { env: { KUBE_URL: kube.address, PROMETHEUS_URL: `http://127.0.0.1:${port}`, EVERY_SECONDS: '0.05', FIGURES_PORT: String(shown), USES_OF_THE_KEY: `http://127.0.0.1:${port}/v1/uses` }, stdio: ['ignore', 'pipe', 'pipe'] })
   let said = ''
   for (const stream of [program.stdout, program.stderr]) stream.on('data', text => { said += text })
   t.after(() => { program.kill(); kube.close(); figures.close() })
   const name = (app: string) => `pave-release-${app}-production`, data = (app: string) => kube.get('v1', 'ConfigMap', 'pavedroads', name(app))?.data ?? {}
   return {
     said: () => said, data,
+    /** What the emergency key says about its last use for each app. */
+    key: (...said: object[]) => { uses = said },
     metrics: async () => (await fetch(`http://127.0.0.1:${shown}/metrics`)).text(),
     state: (app: string) => JSON.parse(data(app).state ?? '{}') as State,
     says: (app: string) => (JSON.parse(data(app).says ?? '{}') as { text?: string }).text ?? '',
@@ -70,4 +73,40 @@ test('The alarms compare with what the app file promises, and with nothing that 
     'pave_goal_seconds{app="refunds",component="refunds-sender",environment="production"} 300',
     'pave_goal_availability{app="refunds",component="refunds-api",environment="production"} 0.999'
   ])
+})
+
+test('Yuki went back with the emergency key while Pave was off: Pave takes it over, and no call moves twice', async t => {
+  const world = await start(t), old = refunds({}, '1'), cell = refunds({}, '2'), hour = (ago: number) => new Date(Date.now() - ago * 3600_000).toISOString()
+  const state: State = { ...running(cell), healthy: [frozen(cell), frozen(old)], since: hour(2), asked: 'a1' }
+  world.key({ app: 'refunds', do: 'back', who: 'yuki-tanaka', at: hour(1), state: 'at work' })
+  world.put(cell, { state: JSON.stringify(state), ask: JSON.stringify({ id: 'a1', do: 'rollback', by: 'chloe-dubois' }) })
+  await new Promise(done => setTimeout(done, 300))
+  equal(world.state('refunds').step, 'latest')                                // it is not done yet
+  world.key({ app: 'refunds', do: 'back', who: 'yuki-tanaka', at: hour(1), state: 'back at the version before' })
+  await world.until('it is taken over', () => world.state('refunds').step === 'returned')
+  const { share, next, held, refused, asked, since } = world.state('refunds')
+  deepEqual([share, next!.id, held, refused, asked], [100, frozen(old).id, true, [frozen(cell).id], 'a1'])
+  match(world.says('refunds'), /every call went to .* by hand \(yuki-tanaka\)/)
+  await new Promise(done => setTimeout(done, 300))
+  equal(world.state('refunds').since, since)
+})
+
+test('A use of the emergency key counts once: what was stopped starts again when a person says so', async t => {
+  const world = await start(t), hour = (ago: number) => new Date(Date.now() - ago * 3600_000).toISOString()
+  const [stopped, later, first] = ['refunds', 'payouts', 'ledger'].map(app => ({ ...refunds(), app }))
+  world.key(
+    { app: 'refunds', do: 'stop', who: 'yuki-tanaka', at: hour(1), state: 'stopped. Its data stays' },
+    { app: 'payouts', do: 'back', who: 'yuki-tanaka', at: hour(3), state: 'back at the version before' },
+    { app: 'ledger', do: 'back', who: 'yuki-tanaka', at: hour(1), state: 'back at the version before' })
+  world.put(stopped, { state: JSON.stringify({ ...running(stopped), since: hour(2) }) })
+  world.put(later, { state: JSON.stringify({ ...running(later), healthy: [frozen(later), frozen(refunds({}, '1'))], since: hour(2) }) })
+  world.put(first, { state: JSON.stringify({ ...running(first), since: hour(2) }) })
+  await world.until('it is stopped', () => world.state('refunds').paused.includes('*'))
+  await world.until('nothing is there to go back to', () => /no earlier healthy version/.test(world.says('ledger')))
+  world.put(stopped, { ask: JSON.stringify({ id: 'r1', do: 'resume', by: 'yuki-tanaka' }) })
+  world.put(first, { ask: JSON.stringify({ id: 'l1', do: 'pause', by: 'chloe-dubois' }) })
+  await world.until('both orders are heard', () => world.state('refunds').asked === 'r1' && world.state('ledger').asked === 'l1')
+  await new Promise(done => setTimeout(done, 300))
+  deepEqual([world.state('refunds').paused, world.state('ledger').paused], [[], ['*']])
+  equal(world.state('payouts').step, 'latest')                                // that use is older than its last release
 })

@@ -53,6 +53,8 @@ node cells/show.ts FOLDER refunds production
 
 A new version starts beside the old one. Once its copies are ready it gets 10 of 100 calls, then 50, then all. Each step takes at least ten minutes and 200 calls. When it does worse than the old version, or when no figures arrive for five minutes, every call goes back by itself. One person can go back at any time, without a yes and without GitHub.
 
+When Pave itself is off, the emergency key in [`clusters`](https://github.com/pavedroads/clusters/tree/main/by-hand) goes back inside the cell. Pave hears of it as soon as it runs again, keeps what the person did, and writes it into Git.
+
 The rules stand in [`releases/releases.ts`](releases/releases.ts), and every one of them has a test.
 
 ## How to change it

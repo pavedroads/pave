@@ -74,6 +74,7 @@ export type State = {
   lines: string[]                      // those of them that the cell file names
   runs: Record<string, { once: string; asked: string; number: number }>
   asked: string                        // the last thing a person asked for
+  key?: string                         // the last use of the emergency key that we heard of
 }
 
 export function firstState(now: string): State {
