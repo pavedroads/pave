@@ -52,6 +52,15 @@ test('The same key twice is one ask, and a key for another ask is refused', asyn
   assert.match((await answer.json() as any).message, /Idempotency-Key/)
 })
 
+test('An ask for a release names the app and nothing of its own: no run, no image, no version, no commit', async t => {
+  const { w, program } = await scene(t), records = async () => Number((await program.pave.records.sql`select count(*) as n from records`)[0]!.n), before = await records()
+  for (const own of [{ run: 99999999999 }, { image: `sha256:${'a'.repeat(64)}` }, { version: 'v9.9.9' }, { commit: 'b'.repeat(40) }]) {
+    const { status, body } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds', ...own })
+    assert.deepEqual([status, body.message], [400, `${Object.keys(own)[0]} is not a key. Known: app, reason.`])
+  }
+  assert.equal(await records(), before, 'nothing is written')
+})
+
 test('A team reads its own records, and nobody can read or say yes in the name of another', async t => {
   const { w, program } = await scene(t), read = async (who: string) => (await w.call(program, who, 'GET', '/v1/records/R-1001')).status
   assert.deepEqual([await read('leila-haddad'), await read('ben-whitfield'), await read('daniel-okafor'), await read('ravi-shah')], [200, 200, 200, 403])
