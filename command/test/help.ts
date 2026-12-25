@@ -23,15 +23,31 @@ export async function platform(t: TestContext) {
     GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0', PAVE_LETTERS: join(folder, '.letters'),
     GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.file://${folder}/.github/.insteadOf`, GIT_CONFIG_VALUE_0: 'https://github.com/pavedroads/',
   }
-  const pave = (typed: string, { more = {}, input, cwd = folder }: { more?: Record<string, string | undefined>, input?: string, cwd?: string } = {}): Promise<Ran> => new Promise(done => {
+  type More = { more?: Record<string, string | undefined>, input?: string, cwd?: string }
+  const begin = (typed: string, { more = {}, cwd = folder }: More = {}) => {
     const words = [...typed.matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2])
-    const child = spawn(process.execPath, [main, ...words], { cwd, env: { ...env, ...more } as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'pipe'] })
+    return spawn(process.execPath, [main, ...words], { cwd, env: { ...env, ...more } as NodeJS.ProcessEnv, stdio: ['pipe', 'pipe', 'pipe'] })
+  }
+  const pave = (typed: string, more: More = {}): Promise<Ran> => new Promise(done => {
+    const child = begin(typed, more)
     let out = '', err = ''
     child.stdout.on('data', part => { out += part })
     child.stderr.on('data', part => { err += part })
     child.on('close', code => done({ exit: code ?? 1, out: out.trimEnd(), err: err.trimEnd() }))
     child.stdin.on('error', () => {})
-    child.stdin.end(input)
+    child.stdin.end(more.input)
   })
-  return { it, folder, env, pave, write: (path: string, text: string) => { mkdirSync(join(folder, path, '..'), { recursive: true }); writeFileSync(join(folder, path), text) } }
+  /** For a command that goes on until somebody stops it: starts it, and waits for a word of it. */
+  const until = async (typed: string, word: RegExp, more: More = {}) => {
+    const child = begin(typed, more)
+    let out = ''
+    const ended = new Promise<number>(done => child.on('close', code => done(code ?? 1)))
+    t.after(() => { child.kill('SIGKILL') })
+    await new Promise<void>((done, failed) => {
+      for (const pipe of [child.stdout, child.stderr]) pipe.on('data', part => { out += part; if (word.test(out)) done() })
+      void ended.then(() => failed(new Error(`it ended before: ${out}`)))
+    })
+    return { said: () => out, stop: async () => { child.kill('SIGINT'); return ended } }
+  }
+  return { it, folder, env, pave, until, write: (path: string, text: string) => { mkdirSync(join(folder, path, '..'), { recursive: true }); writeFileSync(join(folder, path), text) } }
 }

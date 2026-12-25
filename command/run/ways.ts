@@ -1,33 +1,59 @@
-// The ways out of an app on a laptop: other apps answer from development, and a partner is played by a stand-in or by nobody.
-import { createServer, request, type Server } from 'node:http'
+// Who an app speaks with on a laptop. Every app and partner that it calls is played from a file of the team: tests/stand-ins/<name>.json.
+// Nothing leaves the laptop. For those who call the app there is a pass that is good for this one run.
+import { createPrivateKey, createSign, generateKeyPairSync, randomUUID } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { appAddress } from '../address.ts'
-import { isLocal, lookup } from '../http.ts'
+import { join } from 'node:path'
+import { yours } from '../ends.ts'
 
-const listen = (server: Server): Promise<{ url: string, stop: () => void }> => new Promise(done => server.listen(0, '127.0.0.1', () => done({
-  url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, stop: () => { server.close(); server.closeAllConnections() },
-})))
+type Entry = { method: string, path: string, answer: { status?: number, body?: unknown, headers?: Record<string, string> } }
+export type Way = { url: string, stop: () => void, played: number }
 
-const say = (message: string) => `${JSON.stringify({ message })}\n`
+const place = (name: string) => `tests/stand-ins/${name}.json`
 
-/**
- * Calls to another app go to development, with the name of the person who types.
- * The name is no proof, and the person's pass never goes along: whoever got it could use it at Pave.
- */
-export function toDevelopment(app: string, person: string) {
-  const there = new URL(appAddress(app, 'development'))
-  return listen(createServer((call, answer) => {
-    const passed = request({
-      hostname: there.hostname, port: there.port || 80, path: call.url, method: call.method,
-      headers: { ...call.headers, host: there.host, 'x-pavedroads-person': person }, ...(isLocal(there.hostname) ? { lookup } : {}),
-    }, back => { answer.writeHead(back.statusCode ?? 502, back.headers); back.pipe(answer) })
-    passed.on('error', () => { answer.writeHead(503, { 'content-type': 'application/json' }); answer.end(say(`${app} does not answer in development. Is the way to the platform open? pave doctor`)) })
-    call.pipe(passed)
-  }))
+function entries(folder: string, name: string): Entry[] {
+  const file = join(folder, place(name))
+  if (!existsSync(file)) return []
+  let list: unknown
+  try { list = JSON.parse(readFileSync(file, 'utf8')) } catch (error) { throw yours(`${place(name)} is not JSON: ${(error as Error).message}`) }
+  if (!Array.isArray(list) || !list.every(e => typeof e?.method === 'string' && typeof e?.path === 'string' && typeof e?.answer === 'object')) throw yours(`${place(name)} is a list of {"method", "path", "answer": {"status", "body"}}.`)
+  return list
 }
 
-/** No laptop reaches a partner: it has no real key, and nobody pays by mistake. */
-export const toNobody = (partner: string) => listen(createServer((_call, answer) => {
-  answer.writeHead(503, { 'content-type': 'application/json' })
-  answer.end(say(`${partner} is not called from a laptop. Play it yourself: put a small program into stand-ins/${partner}.ts`))
-}))
+/** /refunds/{id} fits /refunds/17. */
+export const fits = (pattern: string, path: string) => {
+  const [want, have] = [pattern.split('/'), path.split('/')]
+  return want.length === have.length && want.every((word, k) => word === have[k] || (/^\{.+\}$/.test(word) && have[k] !== ''))
+}
+
+/** Plays one app or partner. The first entry that fits wins. */
+export function play(folder: string, name: string): Promise<Way> {
+  const list = entries(folder, name)
+  const server = createServer((call, answer) => {
+    call.resume()
+    const path = call.url!.split('?')[0], found = list.find(entry => entry.method === call.method && fits(entry.path, path))
+    const { status = 200, body, headers = {} } = found?.answer ?? { status: 503, body: { message: `Nobody plays ${name} for ${call.method} ${path}. Write the answer into ${place(name)}` } }
+    answer.writeHead(status, { 'content-type': 'application/json', ...headers }).end(body === undefined ? '' : JSON.stringify(body))
+  })
+  return new Promise(done => server.listen(0, '127.0.0.1', () => done({
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, stop: () => { server.close(); server.closeAllConnections() }, played: list.length,
+  })))
+}
+
+/** The names under openTo that are apps. The others come without a pass: public, staff, agents, team/… and partner/… */
+export const callers = (openTo: string[] | Record<string, unknown> = {}) => (Array.isArray(openTo) ? openTo : Object.keys(openTo)).filter(name => /^[a-z][a-z0-9-]*$/.test(name) && !['public', 'staff', 'agents'].includes(name))
+
+/** Plays the cluster, which gives each app a pass for the apps it calls. The key is made for this run, so the next run refuses these passes. */
+export function cluster() {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'jwk' as 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } })
+  const kid = randomUUID(), key = createPrivateKey(privateKey), text = (part: object) => Buffer.from(JSON.stringify(part)).toString('base64url')
+  return {
+    keys: JSON.stringify({ keys: [{ ...publicKey as unknown as object, kid, alg: 'RS256', use: 'sig' }] }),
+    pass(caller: string, called: string): string {
+      const now = Math.floor(Date.now() / 1000)
+      const said = `${text({ alg: 'RS256', kid })}.${text({ aud: [called], iat: now, exp: now + 86_400, 'kubernetes.io': { namespace: `dp-pavedroads-${caller}-development-00000000` } })}`
+      return `${said}.${createSign('RSA-SHA256').update(said).sign(key, 'base64url')}`
+    },
+  }
+}

@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { App } from '../app-file.ts'
 import { yours } from '../ends.ts'
-import { consumer, reaches, stream } from './nats.ts'
+import { consumer, speaks, stream } from './nats.ts'
 
 export type Store = { name: string, type: string, container: string, url: string, fresh: boolean }
 
@@ -25,13 +25,19 @@ const starts: Record<string, { port: number, data: string, args: string[], url: 
 export PGDATA=/var/lib/postgresql/laptop
 if [ ! -s "$PGDATA/PG_VERSION" ]; then
   initdb --username=postgres --auth-local=reject --auth-host=scram-sha-256 --encoding=UTF8 --locale=C.UTF-8 --no-instructions > /dev/null
+  echo 'host app app all scram-sha-256' >> "$PGDATA/pg_hba.conf"
   printf "CREATE ROLE app LOGIN PASSWORD '%s';\\nCREATE DATABASE app OWNER app;\\n" "$WORD" | postgres --single -D "$PGDATA" postgres > /dev/null
 else
   printf "ALTER ROLE app PASSWORD '%s';\\n" "$WORD" | postgres --single -D "$PGDATA" postgres > /dev/null
 fi
 exec postgres -c listen_addresses='*' -c unix_socket_directories= -c shared_buffers=32MB`],
   },
-  topic: { port: 4222, data: '/data', url: (at, word) => `nats://app:${word}@${at}`, args: ['IMAGE', '--jetstream', '--store_dir', '/data', '--user', 'app', '--pass', 'WORD'] },
+  topic: {
+    port: 4222, data: '/data', url: (at, word) => `nats://app:${word}@${at}`,
+    args: ['--entrypoint', 'sh', 'IMAGE', '-c', `set -eu
+printf 'jetstream {store_dir: "/data"}\nauthorization {user: app, password: "%s"}\n' "$WORD" > /tmp/nats.conf
+exec nats-server --config /tmp/nats.conf`],
+  },
   files: {
     port: 8333, data: '/data', url: (at, word) => `http://app:${word}@${at}/files`,
     args: ['--entrypoint', 'sh', 'IMAGE', '-c', `set -eu
@@ -58,34 +64,42 @@ async function imageFor(type: string, say: (line: string) => void): Promise<stri
   throw yours(`We could not fetch the image for ${type}.`, 'Is this laptop online? Then type pave app run again.')
 }
 
-/** Starts one store, or takes the one that still runs. */
+/** Starts one store. What an earlier run left behind goes first, unless that run still lives. */
 export async function start(app: App, name: string, say: (line: string) => void): Promise<Store> {
   const { type } = app.resources![name], how = starts[type], container = containerOf(app.name, name), volume = container
   const word = randomBytes(18).toString('base64url')
   const image = await imageFor(type, say)
+  const pid = Number(docker('inspect', '--format', '{{index .Config.Labels "dev.pavedroads.pid"}}', container).stdout.trim())
+  if (pid && lives(pid)) throw yours(`${app.name} runs already in another terminal of this laptop.`, 'Stop it there with Ctrl+C.')
   docker('rm', '--force', container)
   const fresh = docker('volume', 'inspect', volume).status !== 0
   const ran = spawnSync('docker', [
-    'run', '--detach', '--rm', '--name', container, '--label', `dev.pavedroads.app=${app.name}`, '--memory', '512m', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
+    'run', '--detach', '--rm', '--name', container, '--label', `dev.pavedroads.app=${app.name}`, '--label', `dev.pavedroads.pid=${process.pid}`,
+    // SIGINT tells PostgreSQL not to wait for whoever is still connected.
+    '--stop-signal', 'SIGINT', '--memory', '512m', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
     '--publish', `127.0.0.1::${how.port}`, '--volume', `${volume}:${how.data}`, '--env', 'WORD',
-    ...how.args.flatMap(arg => arg === 'IMAGE' ? [image] : arg === 'WORD' ? [word] : [arg]),
+    ...how.args.map(arg => arg === 'IMAGE' ? image : arg),
   ], { encoding: 'utf8', env: { ...process.env, WORD: word } })
   if (ran.status !== 0) throw yours(`Docker could not start ${name}: ${ran.stderr.trim().split('\n').at(-1)}`)
   const at = docker('port', container, `${how.port}/tcp`).stdout.trim().split('\n')[0]
-  const store = { name, type, container, url: how.url(at, word), fresh }
+  const store = { name, type, container: ran.stdout.trim(), url: how.url(at, word), fresh }
   await ready(store, at)
   if (type === 'topic') await places(app, store)
   return store
 }
 
 async function ready(store: Store, at: string): Promise<void> {
-  const [host, port] = at.split(':')
+  const answers: Record<string, () => boolean | Promise<boolean>> = {
+    database: () => docker('exec', store.container, 'pg_isready', '--host', '127.0.0.1', '--quiet').status === 0,
+    topic: () => speaks(at),
+    files: () => fetch(`http://${at}/healthz`, { signal: AbortSignal.timeout(1000) }).then(answer => answer.ok, () => false),
+  }
   for (let tries = 0; tries < 120; tries++) {
     if (docker('inspect', '--format', '{{.State.Running}}', store.container).stdout.trim() !== 'true') throw yours(`${store.name} stopped right after its start.`, `Begin with new data: pave app run --fresh`)
-    if (store.type === 'database' ? docker('exec', store.container, 'pg_isready', '--host', '127.0.0.1', '--quiet').status === 0 : await reaches(host, Number(port))) return
+    if (await answers[store.type]()) return
     await new Promise(done => setTimeout(done, 250))
   }
-  throw yours(`${store.name} did not start within 30 seconds.`, `Look why: docker logs ${store.container}`)
+  throw yours(`${store.name} did not start within 30 seconds.`, 'Is this laptop very busy? Try again, or begin with new data: pave app run --fresh')
 }
 
 /** The same stream as in our clusters, and a place in it for each worker. Making them again changes nothing. */
@@ -94,16 +108,25 @@ async function places(app: App, topic: Store): Promise<void> {
   for (const [name, component] of Object.entries(app.components)) if (component.type === 'worker' && component.uses?.includes(topic.name)) await consumer(topic.url, topic.name, name)
 }
 
-/** The data for trying things out, put in once, after the app has made its tables. */
+/** The data for trying things out, put in once, after the app has made its tables. The database itself remembers that it has them. */
 export function testData(folder: string, store: Store): boolean {
   const file = join(folder, 'tables', 'test-data.sql')
-  if (!store.fresh || store.type !== 'database' || !existsSync(file)) return false
+  if (store.type !== 'database' || !existsSync(file)) return false
   const { username, password } = new URL(store.url)
-  const { status, stderr } = spawnSync('docker', ['exec', '--interactive', '--env', 'PGPASSWORD', store.container, 'psql', '--host', '127.0.0.1', '--username', username, '--dbname', 'app', '--quiet', '--set', 'ON_ERROR_STOP=1', '--single-transaction'], { input: readFileSync(file), encoding: 'utf8', env: { ...process.env, PGPASSWORD: password } })
+  const psql = (input: string) => spawnSync('docker', ['exec', '--interactive', '--env', 'PGPASSWORD', store.container, 'psql', '--host', '127.0.0.1', '--username', username, '--dbname', 'app', '--quiet', '--tuples-only', '--no-align', '--set', 'ON_ERROR_STOP=1', '--single-transaction'], { input, encoding: 'utf8', env: { ...process.env, PGPASSWORD: password } })
+  if (psql("SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = 'app'").stdout.trim() === 'has test data') return false
+  const { status, stderr } = psql(`${readFileSync(file, 'utf8')}\n;COMMENT ON DATABASE app IS 'has test data';`)
   if (status !== 0) throw yours(`tables/test-data.sql does not fit the tables: ${stderr.trim().split('\n')[0]}`, 'Mend it, then: pave app run --fresh')
   return true
 }
 
-export const stop = (containers: string[]) => { if (containers.length) docker('stop', '--timeout', '5', ...containers) }
+const lives = (pid: number) => { try { return process.kill(pid, 0) } catch { return false } }
+/** By their ids, so that a run that ends late never stops what a new one has started. */
+export const stop = (containers: string[]) => { if (containers.length) docker('stop', '-t', '5', ...containers) }
+export function stopAll(app: string): number {
+  const there = docker('ps', '--quiet', '--filter', `label=dev.pavedroads.app=${app}`).stdout.split('\n').filter(Boolean)
+  stop(there)
+  return there.length
+}
+/** For --fresh: the data of last time goes, of this app only. */
 export const forget = (app: App) => { for (const name of Object.keys(app.resources ?? {})) { docker('rm', '--force', containerOf(app.name, name)); docker('volume', 'rm', '--force', containerOf(app.name, name)) } }
-export const running = (app: string) => docker('ps', '--quiet', '--filter', `label=dev.pavedroads.app=${app}`).stdout.split('\n').filter(Boolean)

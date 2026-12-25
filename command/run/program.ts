@@ -41,18 +41,20 @@ export function build(folder: string, say: (line: string) => void): void {
   }
 }
 
-export type Running = { name: string, child: ChildProcess, ended: Promise<number> }
+export type Running = { name: string, child: ChildProcess, ended: Promise<number>, stop: () => Promise<unknown> }
 
 /** Starts one component. Each line it prints comes out with its name before it. */
 export function start(folder: string, name: string, command: string[], env: Record<string, string>, print: (line: string) => void): Running {
   const [program, ...args] = command
-  const child = spawn(program, args, { cwd: folder, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
-  for (const pipe of [child.stdout, child.stderr]) createInterface({ input: pipe! }).on('line', print)
+  const child = spawn(program, args, { cwd: folder, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', process.stderr.isTTY ? 'inherit' : 'pipe'], windowsHide: true })
+  for (const pipe of [child.stdout, child.stderr]) if (pipe) createInterface({ input: pipe }).on('line', print)
   const ended = new Promise<number>(done => {
     child.on('error', () => { print(`${program} is not on this laptop. pave doctor says where to get it.`); done(127) })
     child.on('close', (code, signal) => done(code ?? (signal ? 0 : 1)))
   })
-  return { name, child, ended }
+  // It gets ten seconds to finish what it began, as in our clusters.
+  const stop = () => { child.kill(); return Promise.race([ended, new Promise(done => setTimeout(done, 10_000).unref()).then(() => child.kill('SIGKILL'))]) }
+  return { name, child, ended, stop }
 }
 
 export const dockerfileOf = (folder: string): string => {

@@ -1,9 +1,10 @@
 // As much of NATS as a laptop needs: make a stream, and a place in it for each worker. Its protocol is plain lines of text.
 import { connect } from 'node:net'
 
-export const reaches = (host: string, port: number): Promise<boolean> => new Promise(done => {
-  const line = connect({ host, port, timeout: 1000 }, () => { line.destroy(); done(true) })
-  line.on('error', () => done(false)).on('timeout', () => { line.destroy(); done(false) })
+/** NATS speaks first. Before it does, Docker may open the line and close it again. */
+export const speaks = (at: string): Promise<boolean> => new Promise(done => {
+  const [host, port] = at.split(':'), line = connect({ host, port: Number(port), timeout: 1000 })
+  line.on('data', () => { done(true); line.destroy() }).on('timeout', () => line.destroy()).on('error', () => {}).on('close', () => done(false))
 })
 
 function ask(url: string, subject: string, body: object): Promise<void> {
@@ -22,7 +23,7 @@ function ask(url: string, subject: string, body: object): Promise<void> {
       const { error } = JSON.parse(answer)
       error ? failed(new Error(`${subject}: ${error.description}`)) : done()
     })
-    line.on('error', failed)
+    line.on('error', failed).on('close', () => failed(new Error('NATS closed the line')))
   })
 }
 

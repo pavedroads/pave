@@ -1,6 +1,6 @@
 // All commands on one page. Help, completion and the page in docs/ are made from this list, so a command that is not here does not exist.
 
-export type Flag = { name: string, value?: string, words?: readonly string[], what: string, also?: string[] }
+export type Flag = { name: string, value?: string, words?: readonly string[], what: string }
 export type Arg = { name: string, what: string, optional?: true, next?: 'apps' | 'agents' | 'records' }
 export type Input = {
   args: Record<string, string | undefined>
@@ -70,7 +70,7 @@ export const commands: Command[] = [
   {
     words: 'app run', says: 'the app on your laptop, with test data', who: 'everybody',
     flags: [{ name: 'component', value: 'NAME', what: 'start only this one' }, { name: 'fresh', what: 'forget the data of last time' }, { name: 'stop', what: 'stop the database that still runs, and end' }],
-    more: 'It starts a small database of its own in Docker and keeps the data for the next time. Calls to other apps go to development. Each secret gets a made-up value, so no key of ours is on your laptop.',
+    more: 'It starts a small database of its own in Docker and keeps the data for the next time. Nothing leaves your laptop: tests/stand-ins/<name>.json plays each app and partner that it calls, and each secret gets a made-up value. For each app that may call yours it prints a ready call.',
     example: 'pave app run', run: async () => (await import('./do/run.ts')).run,
   },
   {
@@ -183,6 +183,6 @@ export const commands: Command[] = [
 /** The words that need a second word: app, release, partner and so on. */
 export const nouns = [...new Set(commands.filter(c => c.words.includes(' ')).map(c => c.words.split(' ')[0]))]
 
-const always: Flag[] = [{ name: 'output', value: 'FORMAT', what: '' }, { name: 'reason', value: 'TEXT', what: '', also: ['because'] }]
+const always: Flag[] = [{ name: 'output', value: 'FORMAT', what: '' }, { name: 'reason', value: 'TEXT', what: '' }]
 /** Does any command know this flag, and does it take a value? */
-export const everyFlag = (name: string) => [...always, ...commands.flatMap(c => c.flags ?? [])].find(f => f.name === name || f.also?.includes(name))
+export const everyFlag = (name: string) => [...always, ...commands.flatMap(c => c.flags ?? [])].find(f => f.name === name)
