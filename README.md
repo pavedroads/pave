@@ -24,6 +24,14 @@ Paved Roads is an invented payments firm on a real platform. Everything here is 
 
 `api`, `cells`, `releases` and `tables` share one image. `main.ts` starts the one that its only argument names. Each of them begins in its own `main.ts`.
 
+`npm run build` puts what the image holds into `build/`, and the command for Linux and Windows into `release/`. The Dockerfile only copies, because the [shared build](https://github.com/pavedroads/workflows/blob/main/docs/lock.md) signs no other. `node build.ts images` leaves the command out and takes a second:
+
+```
+node build.ts images && docker build -t pave . && docker run --rm pave cells
+```
+
+Outside a cluster it says what it misses. Ctrl C stops it.
+
 ## Try it in five minutes
 
 You need Node 26, and Docker for one small database that the tests of `api/` start and stop.
