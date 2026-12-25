@@ -41,7 +41,7 @@ export function runsNow({ environment, state, wish, says }: Stand, copies?: Map<
   if (paused.includes('*')) return [line(moved ? next : main, 0, false, { waitsFor: 'somebody to let it go on' })]
   // Somebody goes back after a release had ended: the good version runs in the second line, and the first one is what they leave.
   const again = !returns(state) ? {} : next.version === main.version ? said : { says: `every call goes to ${next.version} again, and ${main.version} was taken back` }
-  const quiet = mute ? { says: 'nobody can say how it is, because OpenRiti hears nothing from its cluster. The calls stay where they are' } : undefined
+  const quiet = mute ? { says: `nobody can say how it is, because OpenRiti hears nothing from its cluster${environment === 'production' ? '. The calls stay where they are' : ''}` } : undefined
   const lines = ((): Runs[] => {
     switch (step) {
       case 'closed': {
@@ -61,7 +61,7 @@ export function runsNow({ environment, state, wish, says }: Stand, copies?: Map<
       case 'settling': case 'moving': case 'returned': return [line(next, 100, mute ? undefined : !state.ill || state.falls === 0, quiet ?? again)]
       case 'back': return [line(main, 100, age(state.since) < 5 * MINUTE && old, said)]
       // Development and staging. A version that was healthy there and is not any more is ill. While its jobs run their trial it is neither.
-      case 'healthy': return [line(main, undefined, true)]
+      case 'healthy': return [mute && age(state.ill) >= MINUTE ? line(main, undefined, undefined, quiet) : line(main, undefined, true)]
       case 'unhealthy': return [line(main, undefined, false, said)]
       case 'checking': return [line(main, undefined, paused.length || Object.values(state.runs).some(run => run.once) ? undefined : state.healthy[0]?.id === main.id ? false : watched(state, true), said)]
       default: return [line(main, undefined, undefined, said)]
