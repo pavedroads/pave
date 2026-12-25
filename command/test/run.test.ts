@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { compared } from '../do/check.ts'
 import { readable } from '../do/run.ts'
 import { front } from '../run/front.ts'
 import { callers, fits } from '../run/ways.ts'
@@ -21,7 +22,7 @@ const { PORT, PAYMENTS_URL, CARD_PROCESSOR_URL, ...env } = process.env
 const ask = async (url, more) => { const a = await fetch(url, more); return { status: a.status, body: await a.json() } }
 createServer(async (q, a) => {
   if (q.url === '/health') return a.end()
-  a.end(JSON.stringify({ part: process.argv[2], key: env.CARD_PROCESSOR_KEY, days: env.REFUND_WINDOW_DAYS, keys: env.CALLER_KEYS, hold: await ask(PAYMENTS_URL + '/holds/17?x=1'), card: await ask(CARD_PROCESSOR_URL + '/charges', { method: 'POST' }), pass: q.headers.authorization }))
+  a.end(JSON.stringify({ part: process.argv[2], key: env.CARD_PROCESSOR_KEY, on: env.LISTEN_ON, days: env.REFUND_WINDOW_DAYS, keys: env.CALLER_KEYS, hold: await ask(PAYMENTS_URL + '/holds/17?x=1'), card: await ask(CARD_PROCESSOR_URL + '/charges', { method: 'POST' }), pass: q.headers.authorization }))
 }).listen(PORT)`
 const quiet = (...args: string[]) => spawnSync('docker', args, { stdio: 'ignore' }).status === 0
 /** Docker takes a moment to let go of what a container had. */
@@ -46,6 +47,7 @@ test('Every call goes to a stand-in, every secret is made up, and whoever may ca
   assert.equal(got.part, 'api')
   assert.equal(got.days, '120', 'the setting of development counts')
   assert.match(got.key, /^made-up-/)
+  assert.equal(got.on, '127.0.0.1', 'nobody else in this network reaches it')
   assert.deepEqual(got.hold, { status: 200, body: { state: 'held' } })
   assert.equal(got.card.status, 503)
   assert.match(got.card.body.message, /^Nobody plays card-processor for POST \/charges\. Write the answer into tests\/stand-ins\/card-processor\.json$/)
@@ -124,6 +126,26 @@ test('A worker of our starter code finds its place in the topic', { skip: !docke
   t.after(() => forget(name, 'db', 'asked'))
   const run = await until('app run', /Stop it with/)
   assert.match(run.said(), /running worker\n/)
+  assert.equal(await run.stop(), 0)
+})
+
+test('An app gets a job, a worker and a page, and all of it runs', { skip: !docker && 'needs Docker', timeout: 90_000 }, async t => {
+  const make = await starter()
+  if (!make) return t.skip('golden-paths does not answer')
+  const { until, write, pave, folder } = await platform(t), name = `pave-try-m${process.pid}`
+  for (const [path, text] of make({ name, owner: 'checkout', purpose: 'Counts meals', tier: 'low', data: 'internal', type: 'api', language: 'node' })) write(path, text)
+  t.after(() => forget(name, 'db', 'meal-asked'))
+  for (const typed of ['cook --type job --schedule "by hand"', 'meal-asked --type topic', 'waiter --type worker', 'menu --type web']) {
+    const ran = await pave(`app add ${typed}`)
+    assert.equal(ran.exit, 0, ran.err)
+  }
+  const checked = compared({ folder, text: readFileSync(join(folder, 'app.yaml'), 'utf8') }, undefined)
+  assert.equal(checked.exit, 0, checked.lines.join('\n'))
+  const run = await until('app run', /Stop it with/)
+  assert.match(run.said(), /running waiter\n/)
+  assert.match(await (await fetch(/running menu (\S+)/.exec(run.said())![1])).text(), /<h1>pave-try-m\d+<\/h1>/)
+  const tests = spawnSync('npm', ['test'], { cwd: folder, encoding: 'utf8' })
+  assert.equal(tests.status, 0, tests.stdout + tests.stderr)
   assert.equal(await run.stop(), 0)
 })
 

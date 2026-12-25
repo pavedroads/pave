@@ -35,7 +35,7 @@ export async function run({ flags, say }: Input): Promise<Output> {
     for (const [name, component] of chosen) {
       const { port, behind } = fronts[fronts.push(await front(8080 + running.length)) - 1]
       const it = start(folder, name, [...command, name], {
-        PORT: String(behind), ...addresses(app.name, name, component, kept, ways), ...component.settings, ...component.environments?.development?.settings, ...madeUp(component),
+        PORT: String(behind), LISTEN_ON: '127.0.0.1', ...addresses(app.name, name, component, kept, ways), ...component.settings, ...component.environments?.development?.settings, ...madeUp(component),
         ...(callers(component.openTo).length ? { CALLER_KEYS: keys } : {}),
       }, line => say(`${dim(name)} ${readable(line)}`))
       running.push(it)
@@ -43,8 +43,10 @@ export async function run({ flags, say }: Input): Promise<Output> {
       if (!await well(behind, it, () => over)) break
       say(`${green('running')} ${name} ${answers(component) ? bold(`http://localhost:${port}`) : ''}`.trim())
       readyCalls(app, component, port, pass, say, ends)
-      for (const store of waiting) if (stores.testData(folder, store)) say(dim(`test data from tables/test-data.sql is in ${store.name}`))
-      waiting = []
+      // Whoever uses a database has made its tables by now.
+      const theirs = waiting.filter(store => component.uses?.includes(store.name))
+      for (const store of theirs) if (stores.testData(folder, store)) say(dim(`test data from tables/test-data.sql is in ${store.name}`))
+      waiting = waiting.filter(store => !theirs.includes(store))
     }
     // Everything ends when one component does, or when somebody stops it. Jobs end by themselves.
     const ended = onlyJobs ? Promise.all(running.map(it => it.ended)).then(codes => Math.max(...codes)) : Promise.race(running.map(it => it.ended.then(code => code || 1)))

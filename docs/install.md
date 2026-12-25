@@ -19,6 +19,12 @@ chmod +x ~/.local/bin/pave
 pave --version
 ```
 
+A Mac needs one more line, because it starts only what is signed, and a signature of your own is enough:
+
+```sh
+codesign --force --sign - ~/.local/bin/pave
+```
+
 "Command not found" means that your shell does not look in `~/.local/bin`. Add this line to `~/.bashrc` or `~/.zshrc`, and open a new terminal:
 
 ```sh

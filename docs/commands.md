@@ -43,7 +43,7 @@ pave app create refunds --type api --plan
 
 ### pave app add
 
-A component, a database, a topic or files.
+A component, a database, a topic or files. It writes one block into app.yaml. A component also gets starter code, with a test beside it. What is there already stays as it is.
 
 ```sh
 pave app add db --type database --purpose "Remembers every refund" --keep "5 years"
