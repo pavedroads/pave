@@ -1,6 +1,6 @@
 // The last lines of an app: who may read them, where they come from, and what is taken out.
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomInt } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -32,12 +32,12 @@ async function observer(t: TestContext) {
   t.after(() => new Promise<void>(done => { server.closeAllConnections(); server.close(() => done()) }))
   return it
 }
-async function scene(t: TestContext) {
-  const store = await observer(t), w = await world(t), file = appFile('refunds', 'checkout', '    settings: {REFUND_WINDOW_DAYS: 90}\n  sender:\n    type: worker\n'), token = join(tmpdir(), `pave-token-${randomBytes(4).toString('hex')}`)
+async function scene(t: TestContext, more = '') {
+  const store = await observer(t), w = await world(t), file = appFile('refunds', 'checkout', '    settings: {REFUND_WINDOW_DAYS: 90}\n  sender:\n    type: worker\n' + more), token = join(tmpdir(), `pave-token-${randomBytes(4).toString('hex')}`)
   writeFileSync(token, 'token-of-the-pod\n'); t.after(async () => (await import('node:fs/promises')).rm(token))
   w.parts.lines = { url: store.url, pass: passFrom(`${store.url}/realms/pavedroads`, token) }
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` }); w.github.addRepo('refunds', { 'app.yaml': file })
-  w.github.commit('deployments', { 'apps/refunds/staging.yaml': cellText(cellOf({ app: readApp(file), environment: 'staging', version: 'v1.0.0', image: `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, record: 'R-1', versions: { api: '3.1.0', worker: '2.0.4' } })) })
+  w.github.commit('deployments', { 'apps/refunds/staging.yaml': cellText(cellOf({ app: readApp(file), environment: 'staging', version: 'v1.0.0', image: `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, record: 'R-1', versions: { api: '3.1.0', worker: '2.0.4', database: '1.0.0' } })) })
   const program = await w.start(), read = (path: string, who = 'leila-haddad') => w.call(program, who, 'GET', `/v1/apps/refunds/logs${path}`)
   store.lines = [
     { minutes: 3, component: 'refunds-api', pod: 'refunds-api-57d794c56-9r8cn', log: '{"level":"info","event":"calls ledger"}' }, { minutes: 1, component: 'refunds-sender', pod: 'refunds-sender-6b54b9f98f-pbq2m', log: 'refund re_71 sent, 1 try' },
@@ -100,6 +100,21 @@ test('A secret, an account or a person in a line: nobody sees them, and asking f
   assert.deepEqual((await read('?environment=staging&text=Jane')).body.lines, [])
 })
 
+test('A trace, a number of ours and the day of a file stay, whatever digits they are made of', () => {
+  const sign = 'abcdefghijklmnopqrstuvwxyz0123456789', some = (length: number) => Array.from({ length }, () => sign[randomInt(sign.length)]).join('')
+  // Every ninth trace lost its middle: sixteen digits in a row, a letter e among them, looked like a card or a phone.
+  for (let i = 0; i < 4000; i++) {
+    const line = JSON.stringify({ event: 'call', caller: 'merchant-app', trace: randomBytes(16).toString('hex'), span: randomBytes(8).toString('hex'), refund: `ref_${some(16)}`, key: `pay_${some(16)}:refund` })
+    assert.equal(shown(line), line)
+  }
+  for (const line of ['{"event":"message done","topic":"refund-asked","key":"ref_coldcoffee000001"}', '{"event":"the bank and the ledger know this file","key":"2026-12-25.json"}']) assert.equal(shown(line), line)
+  // The name alone opens nothing, and neither does the form where a secret may stand.
+  for (const [line, seen] of [
+    ['{"key":"sk_9fA2"}', '{"key":"(hidden)"}'], ['{"key":"Jane Doe"}', '{"key":"(hidden)"}'], ['{"trace":"jane.doe@example.com"}', '{"trace":"(hidden)"}'], ['{"trace":"4242424242424242"}', '{"trace":"(hidden)"}'],
+    ['{"token":"ref_coldcoffee000001"}', '{"token":"(hidden)"}'], ['{"password":"pay_coldcoffee000001"}', '{"password":"(hidden)"}'], ['{"account":"12345678"}', '{"account":"(hidden)"}'],
+  ] as const) assert.equal(shown(line), seen)
+})
+
 test('A database repeats the row that it refused: the columns stay, and what stood in them goes', () => {
   const record = (more: object) => shown(JSON.stringify({ level: 'info', logger: 'postgres', msg: 'record', record: { error_severity: 'ERROR', ...more } }))
   const lines = [
@@ -113,10 +128,11 @@ test('A database repeats the row that it refused: the columns stay, and what sto
   assert.equal(shown('refund 7 sent, 1 try, order 1234567'), 'refund 7 sent, 1 try, order 1234567', 'a line without a row stays as it is')
 })
 
-test('The lines of the database say db, not the name of the app', async t => {
-  const { store, read } = await scene(t)
-  store.lines = [{ minutes: 1, component: undefined as any, pod: 'refunds-db-1', log: 'database system is ready' }]
-  assert.deepEqual((await read('?environment=staging')).body.lines.map((one: any) => [one.component, one.copy, one.text]), [['db', '1', 'database system is ready']])
+test('The lines of the database say db, not the name of the app, and come only to whoever asks for them', async t => {
+  const { store, read } = await scene(t, 'resources:\n  db: {type: database, purpose: Refunds and their state}\n'), lines = async (more = '') => (await read(`?environment=staging${more}`)).body.lines.map((one: any) => [one.component, one.copy, one.text])
+  store.lines = [{ minutes: 2, component: 'refunds-api', pod: 'refunds-api-57d794c56-9r8cn', log: 'ready' }, { minutes: 1, component: undefined as any, pod: 'refunds-db-1', log: 'checkpoint starting: time' }]
+  assert.deepEqual(await lines(), [['api', '9r8cn', 'ready']])
+  assert.deepEqual(await lines('&component=db'), [['db', '1', 'checkpoint starting: time']])
 })
 
 test('What an app writes is text, never an order to a terminal', () => {

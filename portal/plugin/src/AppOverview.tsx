@@ -93,7 +93,7 @@ function Overview({ answer, early }: { answer: App; early: boolean }) {
               head={['Partner', '>Calls', '>Failed', '>Cost a month']}
               rows={answer.partners.map(p => [
                 title(plain(p.name)),
-                p.calls === undefined ? <Quiet>no figures yet</Quiet> : count(p.calls),
+                p.calls === undefined ? <Quiet>not counted yet</Quiet> : count(p.calls),
                 p.failed !== undefined && count(p.failed),
                 p.cost !== undefined && pounds(p.cost),
               ])}

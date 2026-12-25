@@ -79,7 +79,7 @@ export const commands: Command[] = [
   },
   {
     words: 'app check', says: 'will it pass, and what will change?', who: 'everybody',
-    flags: [], more: 'The same check that the pull request runs. It reads app.yaml in this folder and changes nothing.',
+    flags: [], more: 'It reads app.yaml in this folder by the same rules as the pull request, and changes nothing. The pull request also reads the other files: stand-ins, tests, links, and whether something private is in them.',
     example: 'pave app check', run: async () => (await import('./do/check.ts')).check,
   },
   { words: 'app list', says: 'every app, and who owns it', who: 'everybody', flags: [team('only the apps of this team')], example: 'pave app list\npave app list --team checkout', run: async () => (await apps()).list },
@@ -88,7 +88,7 @@ export const commands: Command[] = [
     example: 'pave app status refunds\npave app status refunds --wait', run: async () => (await apps()).status,
   },
   {
-    words: 'app logs', says: 'lines of one app, with names hidden', who: 'whoever is on call too', args: [app],
+    words: 'app logs', says: 'lines of one app, with names hidden', who: 'whoever is on call too', args: [{ name: 'app', what: 'the app, or one part of it: payouts/payout-file', next: 'apps' }],
     flags: [env('which place. Without it: production, or the last place where it runs'), { name: 'component', value: 'NAME', what: 'only this one' }, { name: 'since', value: 'TIME', what: 'such as 15m, 2h or 1d. Without it: the last hour' }, { name: 'text', value: 'WORD', what: 'only lines with this word' }],
     example: 'pave app logs payouts\npave app logs refunds --env staging --since 15m --text error', run: async () => (await apps()).logs,
   },

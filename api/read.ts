@@ -106,7 +106,7 @@ async function begun(pave: Pave, org: Org, app: string): Promise<{ team: string;
 
 async function app(call: Call): Promise<Answer> {
   const { pave, org, params } = call, app = params[0]!, first = await begun(pave, org, app), team = first?.team ?? teamOf(org, app), [file, stands, cell] = await Promise.all([pave.appFile(app, 'main').catch(() => undefined), unlessSilent(standsOf(pave, app)), cellOf(pave, app)])
-  const [last] = await pave.records.sql<Row[]>`select * from records where app = ${app} and ask in ('release', 'rollback', 'create') and state in ('done', 'gone-back') order by asked_at desc limit 1`, bill = cell && costOf(cell), does = cell && await doesOf(pave, app, cell.environment)
+  const last = await lastOf(pave, app, cell?.environment === 'production'), bill = cell && costOf(cell), does = cell && await doesOf(pave, app, cell.environment)
   return { body: {
     asOf: now(), name: app, team, tier: file?.tier ?? cell?.tier ?? first?.tier ?? 'standard', purpose: file?.purpose ?? first?.purpose ?? '', runs: stands ? { places: placesOf(stands, ...liveOnly(cell, does)) } : { waitsFor: NOBODY_KNOWS },
     promise: await promiseOf(pave, cell, does), calls: await callsOf(pave, cell, does), parts: partsOf(cell, file, bill, does),
@@ -140,10 +140,18 @@ const yesOf = (row: Row, entries: Entry[]): { asked: string; agreed?: string; no
 }
 /** Taken back: when, by whom, and with which record. By itself: by Pave. */
 const backOf = (at: string, row: Row, record = row.record): object => ({ at, by: row.ask === 'rollback' ? called(row.person) : 'Pave', record, ...(/INC-\d+/.test(row.reason ?? '') ? { incident: /INC-\d+/.exec(row.reason!)![0] } : {}) })
-async function changeOf(pave: Pave, row: Row): Promise<object> {
+/** What changed last in the place where people meet it. A release counts from the minute in which its version goes there, not from its end an hour later. Before production it is the newest version in staging or development. */
+async function lastOf(pave: Pave, app: string, live: boolean): Promise<Row & { happened?: Date; brought?: string } | undefined> {
+  const [last] = await pave.records.sql<(Row & { happened?: Date; brought?: string })[]>`select r.*, e.at as happened, e.data->>'version' as brought from records r
+    left join lateral (select at, data from entries where record = r.record and what in ('published', 'healthy') order by n desc limit 1) e on true
+    where r.app = ${app} and ((r.ask in ('release', 'rollback', 'create') and r.state in ('done', 'gone-back')) or (r.ask = 'release' and r.state = 'open' and e.at is not null) or (r.ask = 'image' and not ${live} and e.at is not null))
+    order by coalesce(r.ended_at, e.at) desc limit 1`
+  return last
+}
+async function changeOf(pave: Pave, row: Row & { happened?: Date; brought?: string }): Promise<object> {
   const entries = await pave.records.entries(row.record), first = entries[0]!.data, back = entries.find(entry => ['gone-back', 'calls-went-back'].includes(entry.what))
   return {
-    ...(first.version ?? first.from ? { version: first.version ?? first.from } : {}), at: (row.ended_at ?? row.asked_at).toISOString(), record: row.record, ...yesOf(row, entries),
+    ...(first.version ?? first.from ?? row.brought ? { version: first.version ?? first.from ?? row.brought } : {}), at: ((row.ask === 'image' ? row.happened : row.ended_at ?? row.happened) ?? row.asked_at).toISOString(), record: row.record, ...yesOf(row, entries),
     ...(back ? { back: backOf(back.at, row, back.data.record) } : {}),
   }
 }
