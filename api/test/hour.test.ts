@@ -9,17 +9,18 @@ const quiet = (seconds: number) => new Promise(done => setTimeout(done, seconds 
 
 test('Two hundred looks at a world in which nothing happens cost nothing', async t => {
   const w = await world(t), program = await w.start(), read = { contents: 'read', pull_requests: 'read' } as const
-  await quiet(3)
+  const counted = () => w.github.asked.filter(one => one.status !== 304 && !one.path.startsWith('/app'))
+  for (let before = -1, i = 0; before !== counted().length && i < 30; i++) { before = counted().length; await quiet(1) }          // until each loop has seen everything once
   const { github } = program.pave, one = github.with('org', read), other = github.with('org', { contents: 'read' }), looks = async () => {
     await one.get('/git/ref/heads/main'); await other.get('/git/ref/heads/main')          // two askers with other rights have two tokens, and each token has marks of its own
     await one.all('/pulls?state=all&per_page=100'); await one.file('repositories.yaml'); await one.news('/pulls?state=open&per_page=100')
   }
   await looks()
-  const left = w.github.left, asked = w.github.asked.length
+  const left = w.github.left, asked = w.github.asked.length, had = counted().length
   for (let i = 0; i < 40; i++) await looks()
   await quiet(2)
   assert.ok(w.github.asked.length - asked >= 200, `${w.github.asked.length - asked} questions`)
-  assert.equal(left - w.github.left, 0, w.github.asked.slice(asked).filter(one => one.status !== 304 && !one.path.startsWith('/app')).map(one => `${one.status} ${one.method} ${one.path}`).join('\n'))
+  assert.equal(left - w.github.left, 0, counted().slice(had).map(one => `${one.status} ${one.method} ${one.path}`).join('\n'))
   // Somebody changes a file: the next look sees it, and only that one is counted.
   w.github.commit('org', { 'note.md': 'new' }, 'A note')
   assert.equal((await other.get('/git/ref/heads/main')).object.sha, w.github.main('org').sha)
