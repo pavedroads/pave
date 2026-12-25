@@ -1,0 +1,17 @@
+# Everything that happens to a change of Pave stands in the shared build: github.com/pavedroads/workflows/blob/main/docs/tool.md
+name: ci
+on:
+  pull_request:
+  push: {branches: [main]}
+  repository_dispatch: {types: [release]}      # Pave starts the build of a version after the yes
+  workflow_dispatch:                           # by hand, for a day without Pave
+permissions: {}
+jobs:
+  tool:
+    uses: pavedroads/workflows/.github/workflows/tool.yml@v1.0.0
+    permissions:
+      contents: write        # the draft release
+      packages: write        # the image
+      id-token: write        # the signature
+      attestations: write    # the proof
+      artifact-metadata: write
