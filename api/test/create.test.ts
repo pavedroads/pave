@@ -107,6 +107,15 @@ test('--plan says what would happen and writes nothing', async t => {
   assert.deepEqual([...await program.pave.records.sql`select * from records`], [])
 })
 
+test('The plan of a job names the database that its starter code brings, with its price, and the budget counts it too', async t => {
+  const w = await world(t)
+  w.github.commit('org', { 'teams/settlement.yaml': w.github.file('org', 'teams/settlement.yaml')!.replace('£400', '£20') })
+  const program = await w.start(), job = (name: string, more = '') => w.call(program, 'ravi-shah', 'POST', `/v1/apps${more}`, { ...refunds, name, team: 'settlement', type: 'job' }), would = (await job('nightly', '?plan=yes')).body.would
+  assert.deepEqual([would[2], would.at(-1)], ['starter code in Node, with one component job and a database', 'cost about £12 a month'])
+  assert.equal((await job('nightly')).status, 202)
+  assert.equal((await job('weekly')).body.message, 'Settlement has £8 left, after £12 for what is on its way, and weekly costs about £12 a month. Ask for more in org/teams/settlement.yaml.')
+})
+
 test('Ravi starts an app while GitHub does not answer, and there is one repository when it is back', async t => {
   const w = await world(t), program = await w.start()
   await w.call(program, 'ravi-shah', 'GET', '/v1/me')

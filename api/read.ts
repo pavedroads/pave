@@ -209,9 +209,10 @@ async function releases({ pave, org, params }: Call): Promise<Answer> {
   } } : {}) } }
 }
 
+/** Each place runs programs and databases of its own, so each has its price. The furthest one comes first: that is the one which the bill and the budget count. */
 async function cost({ pave, org, params }: Call): Promise<Answer> {
-  const app = params[0]!, team = teamOf(org, app), cell = await cellOf(pave, app), bill = cell && costOf(cell), used = await teamCost(pave, org, team)
-  return { body: { asOf: now(), bill: bill ? { total: bill.total, estimated: true, lines: bill.lines } : { waitsFor: 'the first version' }, places: bill ? [{ environment: cell.environment, pounds: bill.total }] : [], parts: bill?.parts ?? [], months: [], partners: [], budget: { team, used: used.total, limit: org.teams.get(team)?.budget ?? 0 } } }
+  const app = params[0]!, team = teamOf(org, app), cells = (await Promise.all([...PLACES].reverse().map(place => pave.cell(app, place)))).filter(cell => cell !== undefined), bill = cells[0] && costOf(cells[0]), used = await teamCost(pave, org, team)
+  return { body: { asOf: now(), bill: bill ? { total: bill.total, estimated: true, lines: bill.lines } : { waitsFor: 'the first version' }, places: cells.map(cell => ({ environment: cell.environment, pounds: costOf(cell).total })), parts: bill?.parts ?? [], months: [], partners: [], budget: { team, used: used.total, limit: org.teams.get(team)?.budget ?? 0 } } }
 }
 async function objectives({ pave, org, params }: Call): Promise<Answer> {
   const app = params[0]!, team = teamOf(org, app), cell = await cellOf(pave, app), live = cell?.environment === 'production', does = live ? await doesOf(pave, app, 'production') : undefined, note = await old(pave, does)

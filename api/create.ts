@@ -1,6 +1,8 @@
 // A new app: one line in `org`, a repository, one commit with starter code, and the first version runs.
 import { takenEndings, takenWords, longestName } from '@pavedroads/specs/words'
+import { parse } from 'yaml'
 import { KEY } from '../cells/cells.ts'
+import type { AppFile } from './cell.ts'
 import { alarm, fineAgain } from './clock.ts'
 import { costOfNew, teamCost } from './costs.ts'
 import { dependabotSteps, withCopy } from './dependabot.ts'
@@ -9,7 +11,7 @@ import { request } from './halt.ts'
 import { late } from './image.ts'
 import { limit, No, wrong } from './no.ts'
 import type { Pave } from './pave.ts'
-import { called, type Org } from './rights.ts'
+import { called, list, type Org } from './rights.ts'
 import { sentence } from './forms.ts'
 import { End, type Handler } from './steps.ts'
 import { reservedIn } from './words.ts'
@@ -35,20 +37,27 @@ export function checkName(name: unknown): asserts name is string {
   if (takenWords.includes(name) || name === KEY || takenEndings.some(end => name.endsWith(end)) || /-(development|staging|production|preview|pr-\d+)$/.test(name) || name.startsWith('team-')) throw wrong(`${name} would clash with a word we use ourselves. Take another name`, '/no/name-does-not-fit/')
 }
 
+type Keeps = NonNullable<AppFile['resources']>
+/** What the starter code keeps besides its one component: a job and a worker bring a database. While GitHub is silent nobody knows it, and the step `line` counts once more. */
+async function comesWith(pave: Pave): Promise<(app: NewApp) => Keeps> {
+  const start = await pave.ours.main('golden-paths').catch(() => undefined)
+  return app => (start && parse(starter(start.files, app).get('app.yaml')!).resources) ?? {}
+}
+
 /** Does it fit into the budget? What was asked for before and stands in no cell file yet counts too, so two asks can't both take the last pounds. `record`: only the asks before this one. */
-async function fits(pave: Pave, org: Org, app: NewApp, record?: string): Promise<number> {
-  const pounds = costOfNew(app.type, app.tier), { budget } = org.teams.get(app.team)!, { total, apps } = await teamCost(pave, org, app.team), number = (one: string) => Number(one.slice(2))
+async function fits(pave: Pave, org: Org, app: NewApp, record?: string): Promise<{ pounds: number; keeps: Keeps }> {
+  const keeps = await comesWith(pave), costs = (one: NewApp) => costOfNew(one.type, one.tier, keeps(one)), pounds = costs(app), { budget } = org.teams.get(app.team)!, { total, apps } = await teamCost(pave, org, app.team), number = (one: string) => Number(one.slice(2))
   const asked = await pave.records.sql<{ record: string; data: NewApp }[]>`select r.record, e.data from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'create' and r.state = 'open' and r.team = ${app.team}`
-  const coming = asked.filter(one => one.data.name !== app.name && !apps.has(one.data.name) && (!record || number(one.record) < number(record))).reduce((all, { data }) => all + costOfNew(data.type, data.tier), 0)
+  const coming = asked.filter(one => one.data.name !== app.name && !apps.has(one.data.name) && (!record || number(one.record) < number(record))).reduce((all, { data }) => all + costs(data), 0)
   if (total + coming + pounds > budget) {
     const left = Math.max(0, budget - total - coming)
     throw limit(`${called(app.team)} has £${left} left${coming ? `, after £${coming} for what is on its way` : ''}, and ${app.name} costs about £${pounds} a month. Ask for more in org/teams/${app.team}.yaml`, '/no/over-the-budget/', { limit: `£${budget} a month`, fix: `org/teams/${app.team}.yaml`, owner: app.team })
   }
-  return pounds
+  return { pounds, keeps: keeps(app) }
 }
 
 /** Limits come first: when one says no, nothing is made. */
-export async function mayCreate(pave: Pave, org: Org, app: NewApp): Promise<{ pounds: number }> {
+export async function mayCreate(pave: Pave, org: Org, app: NewApp): Promise<{ pounds: number; keeps: Keeps }> {
   const had = org.repositories.get(app.name)
   if (had) throw new No(409, `${app.name} belongs to ${called(had.team)}. A name is never given twice`, '/no/name-is-taken/', { owner: had.team })
   const clash = reservedIn(app.name, [...org.repositories.keys()])
@@ -62,9 +71,11 @@ export async function mayCreate(pave: Pave, org: Org, app: NewApp): Promise<{ po
     const top = (await code.get('/git/ref/heads/main')).object.sha
     if ((await code.get(`/git/commits/${top}`)).parents.length > 0) throw new No(409, `There is code in pavedroads/${app.name} already, and Pave writes only into an empty repository. Take another name`, '/no/name-is-taken/')
   } catch (error) { if (error instanceof No) throw error }                              // there is no such repository, as it should be. While GitHub is silent the ask is written down, and the step `repository` looks
-  return { pounds: await fits(pave, org, app) }
+  return fits(pave, org, app)
 }
 
+/** "one component job and a database" */
+export const startsWith = (type: string, keeps: Keeps): string => list([`one component ${type}`, ...Object.values(keeps).map(one => (one.type === 'files' ? 'files' : `a ${one.type}`))])
 export const costLine = (pounds: number): string => `cost about £${pounds} a month`
 
 export function createSteps(pave: Pave): Record<string, Handler> {
