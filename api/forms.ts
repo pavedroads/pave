@@ -37,7 +37,7 @@ const endsBy = (value: unknown, most: number, what: string): string => {
   return ends
 }
 
-export type Partner = { partner: string; app: string; sends: string[]; ends: string; purpose?: string; addresses?: Record<string, string[]> }
+export type Partner = { partner: string; app: string; sends: string[]; answers?: true; ends: string; purpose?: string; addresses?: Record<string, string[]> }
 export function readPartner(body: any): Partner {
   const partner = named(body?.partner, 'The partner'), app = named(body?.app, 'The app'), sends = [body?.sends ?? []].flat()
   if (sends.length === 0 || !sends.every((one: unknown) => typeof one === 'string' && NAME.test(one))) throw wrong('Say which data leaves us, such as: amount, token')
@@ -46,7 +46,8 @@ export function readPartner(body: any): Partner {
     if (![hosts].flat().every((host: unknown) => typeof host === 'string' && HOST.test(host))) throw wrong(`An address is the name of a host, such as api.${partner}.example`)
     return [place, [hosts].flat()]
   }))
-  return { partner, app, sends, ends: endsBy(body.ends, 364, 'A partner line'), ...(body.purpose === undefined ? {} : { purpose: sentence(body.purpose, 'what the partner does for us') }), ...(addresses ? { addresses } : {}) }
+  if (![undefined, true, false].includes(body.answers)) throw wrong('answers is true when the partner may call this app back')
+  return { partner, app, sends, ...(body.answers ? { answers: true } : {}), ends: endsBy(body.ends, 364, 'A partner line'), ...(body.purpose === undefined ? {} : { purpose: sentence(body.purpose, 'what the partner does for us') }), ...(addresses ? { addresses } : {}) }
 }
 export type Exception = { rule: string; app: string; reason: string; protects: string; ends: string; image?: string }
 export function readException(body: any): Exception {
@@ -113,18 +114,21 @@ export function formSteps(pave: Pave): Record<string, Handler> {
     const ask = job.input as Partner, path = `partners/${ask.partner}.yaml`
     return {
       repository: 'guardrails', title: `Let ${ask.app} call ${ask.partner}`, waits: job.input.waits,
-      text: [`${called(job.row.person)} asks that ${ask.app} may call ${ask.partner} until ${ask.ends}.`, `What leaves us: ${list(ask.sends)}.`],
+      text: [`${called(job.row.person)} asks that ${ask.app} may call ${ask.partner} until ${ask.ends}.`, `What leaves us: ${list(ask.sends)}.`, ...(ask.answers ? [`${called(ask.partner)} may call ${ask.app} back, each time with a signed call.`] : [])],
       files: async main => {
         const had = await main(path), line = { sends: ask.sends, ends: ask.ends, record: job.record }
         if (had === undefined) {
-          const made = new Document({ apiVersion: 'pavedroads.dev/v1', kind: 'Partner', name: ask.partner, owner: 'security', purpose: ask.purpose, addresses: ask.addresses, openTo: { [ask.app]: line } })
+          const made = new Document({ apiVersion: 'pavedroads.dev/v1', kind: 'Partner', name: ask.partner, owner: 'security', purpose: ask.purpose, addresses: ask.addresses, openTo: { [ask.app]: line }, ...(ask.answers ? { calls: [ask.app] } : {}) })
           for (const [place, hosts] of Object.entries(ask.addresses ?? {})) made.setIn(['addresses', place], flow(made, hosts))
           made.setIn(['openTo', ask.app, 'sends'], flow(made, ask.sends))
+          if (ask.answers) made.set('calls', flow(made, [ask.app]))
           return { [path]: write(made) }
         }
         const doc = parseDocument(had)
         doc.setIn(['openTo', ask.app], doc.createNode(line)); doc.setIn(['openTo', ask.app, 'sends'], flow(doc, ask.sends))
         for (const [place, hosts] of Object.entries(ask.addresses ?? {})) doc.setIn(['addresses', place], flow(doc, hosts))
+        const calls: string[] = doc.toJS().calls ?? []
+        if (ask.answers && !calls.includes(ask.app)) doc.set('calls', flow(doc, [...calls, ask.app].sort()))
         return { [path]: write(doc) }
       },
     }

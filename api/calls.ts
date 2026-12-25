@@ -175,8 +175,8 @@ async function partner(call: Call): Promise<Answer> {
   mine(call, team, ask.app)
   const there = (await pave.guardrails()).files.has(`partners/${ask.partner}.yaml`)
   if (!there && (!ask.purpose || !ask.addresses)) throw wrong(`${ask.partner} is new. Say what it does for us, and its address in each environment`, '/paths/connect-a-partner/')
-  const waits = `a yes from Security and from ${whoSaysYes(org, team, call.who.name).replace('a yes from ', '')}`
-  return begin(call, { prefix: 'P', ask: 'partner', app: ask.app, team, reason: why(call.body), what: ask, steps: steps('partner')({ ...ask, waits }), usually: '1 working day', yes: true, would: [`${ask.app} may call ${ask.partner} until ${ask.ends}`, `${list(ask.sends)} leaves us`, `needs ${waits}`] })
+  const waits = 'a yes from Security'
+  return begin(call, { prefix: 'P', ask: 'partner', app: ask.app, team, reason: why(call.body), what: ask, steps: steps('partner')({ ...ask, waits }), usually: '1 working day', yes: true, would: [`${ask.app} may call ${ask.partner} until ${ask.ends}`, `${list(ask.sends)} ${ask.sends.length > 1 ? 'leave' : 'leaves'} us`, ...(ask.answers ? [`${ask.partner} may call ${ask.app} back, each time with a signed call`] : []), `needs ${waits}`] })
 }
 async function exception(call: Call): Promise<Answer> {
   const { org } = call, ask = readException(call.body), team = teamOf(org, ask.app), waits = 'a yes from Security'

@@ -124,7 +124,7 @@ export const commands: Command[] = [
   // ---- a person decides
   {
     words: 'partner request', says: 'may our app call them?', changes: 'pave', who: 'engineers and approvers', args: [{ name: 'partner', what: 'the company, such as identity-check' }],
-    flags: [{ name: 'app', value: 'APP', what: 'which app will call them. Leave it out in its own folder' }, { name: 'sends', value: 'DATA', what: 'what data leaves us, with commas between' },
+    flags: [{ name: 'app', value: 'APP', what: 'which app will call them. Leave it out in its own folder' }, { name: 'sends', value: 'DATA', what: 'what data leaves us, with commas between' }, { name: 'answers', what: 'they may call our app back, such as to say how a payment ended' },
       { name: 'purpose', value: 'TEXT', what: 'only for a new partner: what they do for us' }, { name: 'address', value: 'PLACE=NAME', many: true, what: 'only for a new partner: where we reach them, once for each place' }],
     more: 'Security agrees first. A partner that nobody of ours calls yet needs two things more: what they do for us, and their addresses.',
     example: 'pave partner request identity-check --app merchant-app --reason "Check a business is real" --sends "name, address, company number"\npave partner request new-bank --app payouts --reason "A second bank for the day when one is down" --sends "business name, account, amount" --purpose "Pays businesses out" --address staging=test.bank.example --address production=api.bank.example', run: async () => (await people()).partner,
