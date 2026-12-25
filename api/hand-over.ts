@@ -81,9 +81,15 @@ async function commitOf(repo: Repository, task: Task, message: string, files: Ch
 export async function checksOf(pave: Pave, task: Task): Promise<{ state: 'running' | 'green' | 'red'; says?: string }> {
   const { repository } = task.work, repo = pave.github.with(repository, { checks: 'read' })
   const all = (((await repo.news(`/commits/${task.head}/check-runs?filter=latest&per_page=100`)).data?.check_runs ?? []) as any[]).filter(one => one.app?.id !== APPROVAL.app)
-  if (!all.length || all.some(one => one.status !== 'completed')) return { state: 'running' }
+  if (!all.length) { const says = await collision(pave, task); return says ? { state: 'red', says } : { state: 'running' } }
+  if (all.some(one => one.status !== 'completed')) return { state: 'running' }
   const red = all.find(one => !GOOD.includes(one.conclusion))
   return red ? { state: 'red', says: `${red.name}: ${red.output?.summary || red.output?.title || await printed(pave, repository, red.id) || red.conclusion}`.slice(0, 2000) } : { state: 'green' }
+}
+/** GitHub starts no check while a pull request does not fit onto main. So nobody waits for one until the time is over. */
+async function collision(pave: Pave, { tries, work }: Task): Promise<string | undefined> {
+  const number = tries.at(-1)?.pullRequest, pull = number && await pave.github.with(work.repository, { pull_requests: 'read' }).get(`/pulls/${number}`)
+  return pull?.mergeable_state === 'dirty' ? `No check starts: pull request ${number} no longer fits onto main. Somebody changed the same lines there since this task began, so a person has to bring the two together.` : undefined
 }
 /** The last lines before the mistake in the log of a run. */
 async function printed(pave: Pave, repository: string, job: number): Promise<string> {

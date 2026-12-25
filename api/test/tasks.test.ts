@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { broken } from '../records.ts'
 import { wakeAgents } from '../wakes.ts'
 import { card } from './our-agents.ts'
-import { APP, DEPENDABOT, END, FILES, MENDED, scene } from './task-scene.ts'
+import { APP, CODE, DEPENDABOT, END, FILES, MENDED, scene } from './task-scene.ts'
 
 test('Who made this pull request? Its first line says an agent did, which one, and who answers for it', async t => {
   const { w, dependabot, checks, repo, step, woken, told, send, door } = await scene(t), program = await w.start(), { records } = program.pave, theirs = dependabot()
@@ -153,6 +153,18 @@ test('The checks fail three times: there is no fourth try, and Checkout takes ov
   assert.deepEqual([last.status, last.body.message, all.length, repo().commits.get(repo().refs.get(`heads/${mine!.head}`)!)!.parents], [422, 'All 3 tries are used up.', 1, [w.github.main(APP).sha]], 'one pull request with one commit, however many tries')
   await step(program, task, 'POST', 'end', { ...END, how: 'stopped', because: 'tries', says: 'All 3 tries are used up, and a check is still red.' })
   await w.until('pave todo', async () => (await w.call(program, 'sofia-marques', 'GET', '/v1/waiting')).body.waits.some((one: any) => one.what === `upkeep in ${APP}: upkeep did not manage it: All 3 tries are used up, and a check is still red. What it tried stands in pull request ${mine!.number}. Checkout takes over.`))
+})
+
+test('Somebody changes the same file on main while it works: no check starts there, and it hears why at once', async t => {
+  const { w, dependabot, step, woken, repo } = await scene(t), program = await w.start()
+  dependabot()
+  const task = await woken(program)
+  await step(program, task, 'POST', 'begin', {})
+  w.github.commit(APP, { 'src/pay.ts': `// Sofia was faster\n${CODE}` })
+  await step(program, task, 'POST', 'change', MENDED)
+  const mine = repo().pulls.at(-1)!, said = await step(program, task, 'GET', 'checks')
+  assert.deepEqual([said.body.state, said.body.says], ['red', `No check starts: pull request ${mine.number} no longer fits onto main. Somebody changed the same lines there since this task began, so a person has to bring the two together.`])
+  assert.equal((await program.pave.records.entries(task.toUpperCase())).findLast(one => one.what === 'checks')!.data.state, 'red', 'the record keeps it')
 })
 
 test('Two pounds are gone: the next step gets no, and Pave ends the task when its program does not', async t => {
