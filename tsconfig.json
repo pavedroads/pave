@@ -12,5 +12,5 @@
     "verbatimModuleSyntax": true,
     "resolveJsonModule": true
   },
-  "include": ["*.ts", "api/**/*.ts", "cells/**/*.ts", "command/**/*.ts", "releases/**/*.ts", "test/**/*.ts"]
+  "include": ["*.ts", "api/**/*.ts", "cells/**/*.ts", "command/**/*.ts", "releases/**/*.ts", "tables/**/*.ts", "test/**/*.ts"]
 }

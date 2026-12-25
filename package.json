@@ -8,7 +8,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "test": "node --test \"{api,cells,command,releases,test}/**/*.test.ts\"",
+    "test": "node --test \"{api,cells,command,releases,tables,test}/**/*.test.ts\"",
     "types": "tsc --noEmit",
     "check": "npm run types && npm test"
   },
