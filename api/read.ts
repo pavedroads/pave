@@ -20,6 +20,7 @@ import { called, type Org, type Somebody } from './rights.ts'
 import { secretsOf } from './secrets.ts'
 import { path, type Answer, type Call, type Route } from './server.ts'
 import { agentSays, agentsWait } from './agents.ts'
+import { tasksWait } from './tasks.ts'
 
 const now = () => new Date(Date.now()).toISOString()
 const name = (who: string | undefined) => (who === undefined ? undefined : called(who))
@@ -34,7 +35,7 @@ async function waiting({ pave, org, who }: Call): Promise<Answer> {
     select r.*, s.name as step, s.input from records r join lateral (select name, input from steps where record = r.record and state in ('waiting', 'running') order by n limit 1) s on true
     where r.state = 'open' and s.input ? 'waits' and r.person <> ${who.name} order by r.asked_at`
   const mine = rows.filter(row => /a yes/.test(row.input.waits) && ((row.input.waits !== 'a yes from Security' && who.teams.some(t => t.team === row.team && ['approver', t.team, ...(['secret', 'run'].includes(row.input.kind) ? ['engineer'] : [])].includes(t.role))) || (/Security/.test(row.input.waits) && who.security) || (row.input.to && who.teams.some(t => t.team === row.input.to && t.role === 'approver'))))
-  return { body: { waits: [...mine.map(row => ({ record: row.record, what: sentenceOf(row), app: row.app ?? undefined, since: row.asked_at.toISOString(), page: pave.yesPage(row.record) })), ...await agentsWait({ pave, org, who })] } }
+  return { body: { waits: [...mine.map(row => ({ record: row.record, what: sentenceOf(row), app: row.app ?? undefined, since: row.asked_at.toISOString(), page: pave.yesPage(row.record) })), ...await agentsWait({ pave, org, who }), ...await tasksWait(pave, who)] } }
 }
 export function sentenceOf(row: Row & { input?: any }): string {
   const who = called(row.person), app = row.app ?? '', input = row.input ?? {}
@@ -63,7 +64,7 @@ async function apps({ pave, org }: Call): Promise<Answer> {
   } }
 }
 const OURS = ['.github', 'agents', 'clusters', 'deployments', 'golden-paths', 'guardrails', 'handbook', 'images', 'org', 'pave', 'porthos', 'porthos-results', 'specs', 'workflows']
-const isApp = (repository: string): boolean => !OURS.includes(repository) && !repository.startsWith('team-')
+export const isApp = (repository: string): boolean => !OURS.includes(repository) && !repository.startsWith('team-')
 
 const parts = (stand: Stand | undefined, environment: string): object[] => {
   if (!stand) return [{ environment, waitsFor: environment === 'production' ? 'the first release' : 'the first version' }]
