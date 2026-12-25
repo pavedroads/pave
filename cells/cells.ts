@@ -66,7 +66,8 @@ export type State = {
   mainHasNext: boolean                 // the main line runs the new version already, before `main` says so
   workers: 'old' | 'one' | 'new'
   was: Record<string, number>          // of 100 calls, how many the old version failed before it lost them
-  healthy: Release[]                   // the last two that ran healthy, newest first
+  wasSlow: Record<string, number>      // the seconds in which it answered 95 of 100 of them
+  healthy: Release[]                   // what ran healthy, newest first: see `remember`
   refused: string[]                    // releases that did worse. They stay away until Git named what runs
   held: boolean                        // somebody went back, and Git still names the other version
   goOn: boolean                        // an approver said yes to going on with few calls
@@ -80,7 +81,7 @@ export type State = {
 export function firstState(now: string): State {
   return {
     main: null, next: null, step: 'new', since: now, ill: '', mute: false, falls: 0, share: 0, open: false, mainHasNext: false, workers: 'old',
-    was: {}, healthy: [], refused: [], held: false, goOn: false, paused: [], lines: [], runs: {}, asked: ''
+    was: {}, wasSlow: {}, healthy: [], refused: [], held: false, goOn: false, paused: [], lines: [], runs: {}, asked: ''
   }
 }
 
@@ -91,6 +92,8 @@ const STEM: Record<string, string> = { api: 'answers', web: 'answers', worker: '
 const WORKLOAD: Record<string, string> = { answers: 'deployment', worker: 'deployment', custom: 'deployment', job: 'cronjob' }
 const PORT: Record<string, number> = { database: 5432, topic: 4222, files: 8333 }
 const NEVER = '0 0 1 1 *'
+// The emergency key answers at by-hand.production., and `pave-releases` takes over what it says there. So nobody else may answer at that address.
+const KEY = 'by-hand'
 // The second line and the services of a database have names of their own. Inside a cell the last one to write a name wins, so nobody else may take them.
 const TAKEN = /-(next|rw|ro|r)$/
 
@@ -141,6 +144,7 @@ export function check(cell: Cell, shared: Shared): void {
     if (!shared.types[store.type]) no(`${name}: there is no type "${store.type}"`)
     if (`${cell.app}-pr-99999-${name}`.length > 50 || TAKEN.test(name)) no(`${name}: take a shorter name that does not end in -next, -rw, -ro or -r`)
   }
+  if (hostsOf(cell, placeOf(cell)).includes(KEY)) no(`no app can answer at "${KEY}". That is the address of the emergency key`)
   const names = Object.entries(cell.components).flatMap(([name, part]) => doorsOf(name, part, placeOf(cell)).map(door => door.name))
   const twice = names.find((name, i) => names.indexOf(name) !== i)
   if (twice) no(`two doors would be called ${twice}. One component needs another name`)
@@ -296,6 +300,12 @@ function doorsOf(name: string, part: Part, place: Place): Door[] {
 export const hostsOf = (cell: Cell, place: Place): string[] =>
   [...new Set(Object.entries(cell.components).flatMap(([name, part]) => doorsOf(name, part, place)).flatMap(door => door.rest.parameters?.host ?? []))]
 
+/** The same cell with only these components and resources, or without them. */
+export const only = (cell: Cell, keep: (name: string) => boolean): Cell => {
+  const some = <T>(all: Record<string, T> = {}) => Object.fromEntries(Object.entries(all).filter(([name]) => keep(name)))
+  return { ...cell, components: some(cell.components), resources: some(cell.resources) }
+}
+
 /** Which frozen release each line of one component runs now. Both programs ask this, so they can't disagree. */
 export function linesOf(state: State, name: string): { kind: string; main?: string; next?: string; changes: boolean } {
   const old = state.main?.parts[name], fresh = state.next?.parts[name]
@@ -307,8 +317,20 @@ export function linesOf(state: State, name: string): { kind: string; main?: stri
   return { kind, main: main?.main, next: beside ? fresh!.next : undefined, changes }
 }
 
-/** The healthy version before the one of today. */
-export const former = (state: State): Release | undefined => state.healthy.find(r => r.id !== state.main?.id && r.id !== state.next?.id)
+/** One version can have several releases: when the platform changes a type, the store of images or the address of a partner, the same version gets new content. */
+export const sameVersion = (a: Release, b: Release): boolean => a.version === b.version && a.image === b.image
+
+/** The last two versions that ran healthy, newest first. After them the newest one as it ran before the platform changed something, if it did. */
+export function remember(healthy: Release[], fresh: Release): Release[] {
+  const others = healthy.filter(r => r.id !== fresh.id)
+  return [fresh, others.find(r => !sameVersion(r, fresh)), others.find(r => sameVersion(r, fresh))].filter(r => !!r)
+}
+
+/** Where somebody goes back to: another version, or else the same one with its content of before. */
+export function former(state: State): Release | undefined {
+  const here = [state.main, state.next].filter(r => !!r), others = state.healthy.filter(r => !here.some(h => h.id === r.id))
+  return others.find(r => !here.some(h => sameVersion(h, r))) ?? others[0]
+}
 
 /** What the second line holds without a copy, so that a person can go back in the cell itself while nobody else answers. */
 function spareOf(state: State, name: string): string | undefined {
@@ -418,8 +440,8 @@ export function shareOf(state: State, name: string): number {
   return linesOf(state, name).changes ? state.share : 0
 }
 
-/** What the maker tells the release controller about one place. `goals` in seconds, `promises` as the file says them, `doors` with the component behind each, `paused` as the file says. */
-export type Wish = { app: string; project: string; environment: string; release: Release; goals: Record<string, number>; promises?: Record<string, NonNullable<Part['objectives']>>; doors: Record<string, string>; paused: string[] }
+/** What the maker tells the release controller about one place. `goals` in seconds, `promises` as the file says them, `doors` with the component behind each, `hosts` with the addresses that are this app's from now on, `paused` as the file says. */
+export type Wish = { app: string; project: string; environment: string; release: Release; goals: Record<string, number>; promises?: Record<string, NonNullable<Part['objectives']>>; doors: Record<string, string>; hosts?: string[]; paused: string[] }
 export function wishOf(cell: Cell, release: Release, place: Place): Wish {
   const parts = Object.entries(cell.components)
   return {
@@ -427,6 +449,7 @@ export function wishOf(cell: Cell, release: Release, place: Place): Wish {
     goals: Object.fromEntries(parts.map(([name, part]) => [name, seconds(part.objectives?.within ?? '1 hour')])),
     promises: Object.fromEntries(parts.flatMap(([name, { objectives }]) => (objectives ? [[name, objectives]] : []))),
     doors: Object.fromEntries(parts.flatMap(([name, part]) => doorsOf(name, part, place).map(door => [door.name, name]))),
+    hosts: hostsOf(cell, place),
     paused: pausedIn(cell)
   }
 }

@@ -3,7 +3,7 @@ import { linesOf, namesIn, shareOf } from '../cells/cells.ts'
 import type { State, Thing, Wish } from '../cells/cells.ts'
 import { cellNamespace } from '../cells/names.ts'
 import { changing } from './releases.ts'
-import type { Count, Facts } from './releases.ts'
+import type { Calls, Count, Facts } from './releases.ts'
 
 /** What the platform cluster holds: bindings and doors by their names, and what OpenRiti made of a binding by the binding's uid. */
 export type Seen = { bindings: Map<string, Thing>; doors: Map<string, Thing>; rendered: Map<string, Thing> }
@@ -56,6 +56,9 @@ export function runOf(now: Date, asked: string, within: number, cron?: any): 'go
   return late || (!cron.active?.length && now.getTime() - start > 90_000) ? 'bad' : 'going'
 }
 
+/** Besides the whole step, the last five minutes are looked at by themselves. */
+const LATELY = 300
+
 /** The name of a pod without its last two pieces is the name of the line: refunds-api or refunds-api-next. */
 const POD = '[a-z0-9]+-[a-z0-9]{5}'
 
@@ -67,34 +70,39 @@ const grown = (metric: string, over: number) =>
   `label_replace(clamp_min(${metric} - (${metric} offset ${over}s or ${metric} * 0), 0), "line", "$1", "destination_pod", "(.+)-${POD}")`
 
 /**
- * The calls to each line since the step began, and how they ended.
+ * The calls to each line since the step began, and in the last five minutes, and how they ended.
  * The called end counts every call that got an answer once, whoever sent it. A call between apps that never got one, because the program hangs, stands only at the caller's end, with 5xx.
  * So the caller's end is asked for failures alone, and only what it has beyond the called end is added. A call through the gateway has no caller's end.
  */
-export async function callsOf(state: State, wish: Wish, now: Date, ask: Figures): Promise<Facts['calls']> {
+export async function callsOf(state: State, wish: Wish, now: Date, ask: Figures): Promise<Calls> {
   const names = changing(state)
   if (names.length === 0) return {}
   // While the new one starts there is only the old one to look at, so the last five minutes say how it does.
-  const over = state.step === 'starting' ? 300 : Math.max(30, Math.round((now.getTime() - Date.parse(state.since)) / 1000))
-  const lines = names.flatMap(name => [`${wish.project}-${name}`, `${wish.project}-${name}-next`]).join('|')
-  const which = `destination_namespace="${cellNamespace(wish.project, wish.environment)}",destination_pod=~"(${lines})-${POD}"`
-  const calls = (more: string) => ask(`sum by (line) (${grown(`hubble_http_requests_total{${which},${more}}`, over)})`)
-  const [all, bad, badBetweenApps, badAtCaller, slow] = await Promise.all([
-    calls('reporter="server"'),
-    calls('reporter="server",status=~"5.."'),
-    calls('reporter="server",status=~"5..",source_namespace!="openriti-data-plane"'),
-    calls('reporter="client",status=~"5.."'),
-    ask(`histogram_quantile(0.95, sum by (line, le) (${grown(`hubble_http_request_duration_seconds_bucket{${which},reporter="server"}`, over)}))`)
-  ])
-  const value = (answer: Awaited<ReturnType<Figures>>, line: string) => {
-    const found = answer.find(one => one.labels.line === line)?.value ?? 0
-    return Number.isFinite(found) ? found : 0
+  const over = state.step === 'starting' ? LATELY : Math.max(30, Math.round((now.getTime() - Date.parse(state.since)) / 1000))
+  const [whole, lately] = await Promise.all([within(over), over > LATELY + 30 ? within(LATELY) : undefined])
+  return Object.fromEntries(names.map(name => [name, { ...whole(name), goal: wish.goals[name] ?? 1, ...(lately ? { lately: lately(name) } : {}) }]))
+
+  async function within(seconds: number): Promise<(name: string) => { old: Count; fresh: Count }> {
+    const lines = names.flatMap(name => [`${wish.project}-${name}`, `${wish.project}-${name}-next`]).join('|')
+    const which = `destination_namespace="${cellNamespace(wish.project, wish.environment)}",destination_pod=~"(${lines})-${POD}"`
+    const calls = (more: string) => ask(`sum by (line) (${grown(`hubble_http_requests_total{${which},${more}}`, seconds)})`)
+    const [all, bad, badBetweenApps, badAtCaller, slow] = await Promise.all([
+      calls('reporter="server"'),
+      calls('reporter="server",status=~"5.."'),
+      calls('reporter="server",status=~"5..",source_namespace!="openriti-data-plane"'),
+      calls('reporter="client",status=~"5.."'),
+      ask(`histogram_quantile(0.95, sum by (line, le) (${grown(`hubble_http_request_duration_seconds_bucket{${which},reporter="server"}`, seconds)}))`)
+    ])
+    const value = (answer: Awaited<ReturnType<Figures>>, line: string) => {
+      const found = answer.find(one => one.labels.line === line)?.value ?? 0
+      return Number.isFinite(found) ? found : 0
+    }
+    const count = (line: string): Count => {
+      const unanswered = Math.max(0, value(badAtCaller, line) - value(badBetweenApps, line))
+      return { all: value(all, line) + unanswered, bad: value(bad, line) + unanswered, slow: value(slow, line) }
+    }
+    return name => ({ old: count(`${wish.project}-${name}`), fresh: count(`${wish.project}-${name}-next`) })
   }
-  const count = (line: string): Count => {
-    const unanswered = Math.max(0, value(badAtCaller, line) - value(badBetweenApps, line))
-    return { all: value(all, line) + unanswered, bad: value(bad, line) + unanswered, slow: value(slow, line) }
-  }
-  return Object.fromEntries(names.map(name => [name, { old: count(`${wish.project}-${name}`), fresh: count(`${wish.project}-${name}-next`), goal: wish.goals[name] ?? 1 }]))
 }
 
 /** Did the figures of the app's cluster arrive in the last five minutes, from every node? */

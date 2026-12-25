@@ -1,9 +1,10 @@
-import { deepEqual, equal, match } from 'node:assert/strict'
+import { deepEqual, equal, match, ok } from 'node:assert/strict'
 import { test } from 'node:test'
 import { placeOf, wishOf } from '../../cells/cells.ts'
 import type { State, Thing } from '../../cells/cells.ts'
 import { callsOf, figuresCome, runOf, standingOf } from '../facts.ts'
 import type { Seen } from '../facts.ts'
+import { worse } from '../releases.ts'
 import { cellNamespace } from '../../cells/names.ts'
 import { Counters, answer } from './promql.ts'
 import { frozen, refunds, running } from '../../cells/test/world.ts'
@@ -134,4 +135,14 @@ test('A job is healthy when it ended well in its time, not when it started', () 
   equal(run({ lastScheduleTime: start, lastSuccessfulTime: '2026-12-25T03:18:00Z' }), 'bad')                        // well, but too late
   equal(run({ lastScheduleTime: start }, new Date('2026-12-25T02:35:00Z')), 'bad')                                  // it ended, and not well
   equal(run({ lastScheduleTime: '2026-12-24T02:30:00Z', lastSuccessfulTime: '2026-12-24T02:31:00Z' }, new Date('2026-12-25T02:29:00Z')), 'going')      // that was the run before
+})
+
+test('After five minutes of a step, the last five minutes are counted by themselves too', async () => {
+  const start = Date.parse(state.since) / 1000, counters = new Counters(cellNamespace('refunds', 'production')), end = start + 26 * 60 + 10
+  for (let minute = 1; minute <= 26; minute++) { counters.calls(NEW, minute > 24 ? 480 : 500); if (minute > 24) counters.calls(NEW, 20, { status: '500' }); counters.read(start + minute * 60) }
+  const asked: string[] = [], { api } = await callsOf({ ...state, step: 'all', share: 100 }, wish, new Date(end * 1000), async query => { asked.push(query); return answer(query, [...counters.series.values()], end) })
+  deepEqual([api.fresh.all, api.fresh.bad, api.lately!.fresh.bad], [13000, 40, 40])
+  ok(api.lately!.fresh.all <= 2500 && api.lately!.fresh.all >= 2000)
+  equal(asked.length, 10)
+  match(worse({ api }, { was: { api: 0.2 }, wasSlow: {} })!, /failed 40 of 2/)                                        // 40 of 13,000 alone would not be worse than 2 of 1,000
 })
