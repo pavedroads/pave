@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { alarm } from './clock.ts'
 import { costLine, mayCreate, newApp } from './create.ts'
-import { readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
+import { numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
 import { whoSaysYes } from './halt.ts'
 import { mayStart, missed, target, whereBack } from './orders.ts'
 import { limit, No, notThere, notYou, wrong } from './no.ts'
@@ -135,7 +135,7 @@ async function promote(call: Call): Promise<Answer> {
   const one = await candidate(pave, org, app), waits = isPractice(app) ? 'the check of pave-approval' : whoSaysYes(org, team, who.name), plan = planOf(org, app, team, who.name, one)
   return begin(call, {
     ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: '53 minutes after the yes', would: plan,
-    steps: steps('freeze', 'production', 'publish', 'calls', 'latest')({ image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
+    steps: steps('look-once-more', 'freeze', 'production', 'publish', 'calls', 'latest')({ again: one.again, image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
     more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : [])], asked: approversOf(org, team).filter(name => name !== who.name).map(firstName) },
   })
 }
@@ -184,12 +184,14 @@ async function team(call: Call): Promise<Answer> {
   return begin(call, { ask: 'team', team: ask.name, reason: why(call.body), what: ask, steps: steps('team')({ ...ask, waits, invented }), usually: '1 working day', yes: true, would: [`the team ${ask.name}, with ${list(Object.keys(ask.members).map(called))}`, `a wiki at team-${ask.name}`, `a budget of ${ask.budget}`, `needs ${waits}`] })
 }
 async function people(call: Call): Promise<Answer> {
-  const { org, who } = call, team = nameOfTeam(org, call.params[0]), ask = readMember(org, team, call.body), self = ask.person === who.name
+  const { pave, org, who } = call, team = nameOfTeam(org, call.params[0]), ask = readMember(org, team, call.body), self = ask.person === who.name
   if (!(self && ask.away !== undefined && ask.role === undefined)) mine(call, team, called(team))
+  const number = ask.role && !ask.to ? await numberFor(pave, org, ask.person, who.name) : undefined
+  if (number) ask.number = number
   // As `teamFile` in guardrails/approval/table.ts has it: a new account and another role are for Security alone, everything else for the team.
   const waits = self && ask.away !== undefined ? 'the check of pave-approval' : ask.to ? `a yes from an approver of ${called(team)} and one of ${called(ask.to)}` : ask.role ? 'a yes from Security' : whoSaysYes(org, team, who.name)
   const what = ask.leaves ? 'leaves us, and' : ask.to ? `goes to ${called(ask.to)} from` : ask.away ? `is away until ${ask.away} in` : ask.role ? `becomes ${ask.role} in` : 'is back in'
-  return begin(call, { ask: 'person', team, reason: why(call.body), what: ask, steps: steps('person')({ ...ask, waits }), usually: 'as long as the yes takes', yes: true, would: [`${called(ask.person)} ${what} ${called(team)}`, `needs ${waits}`] })
+  return begin(call, { ask: 'person', team, reason: why(call.body), what: ask, steps: steps('person')({ ...ask, waits }), usually: 'as long as the yes takes', yes: true, would: [`${called(ask.person)} ${what} ${called(team)}`, ...(number ? [`the account ${ask.person} has the number ${number} at GitHub, and only this one can sign in`] : []), `needs ${waits}`] })
 }
 
 async function secret(call: Call): Promise<Answer> {

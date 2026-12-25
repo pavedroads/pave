@@ -52,7 +52,7 @@ export function readException(body: any): Exception {
   if (rule === 'SEC-10' && !/^sha256:[0-9a-f]{64}$/.test(body.image ?? '')) throw wrong('An exception to SEC-10 is for one image. Name its digest')
   return { rule, app: named(body.app, 'The app'), reason: sentence(body.reason, 'why the rule waits'), protects: sentence(body.protects, 'what keeps us safe until then'), ends: endsBy(body.ends, 30, 'An exception'), ...(rule === 'SEC-10' ? { image: body.image } : {}) }
 }
-export type Member = { team: string; person: string; role?: string; away?: string | false; leaves?: true; to?: string; teams?: string[] }
+export type Member = { team: string; person: string; role?: string; away?: string | false; leaves?: true; to?: string; teams?: string[]; number?: number }
 const ROLES = ['engineer', 'approver', 'product', 'platform', 'security'], OWN = ['platform', 'security']
 /** What a new team gets a month when nobody says how much. Security reads it before it says yes. */
 const BUDGET = 400
@@ -74,6 +74,13 @@ export function readMember(org: Org, team: string, body: any): Member {
   if (!had && !body.role) throw wrong(`Say which role ${called(person)} has`)
   if (body.away !== undefined && body.away !== false && !DAY.test(String(body.away))) throw wrong('Say the first day back, such as 2027-01-04')
   return { team, person, ...(body.role ? { role: body.role } : {}), ...(body.away === undefined ? {} : { away: body.away }) }
+}
+/** The sign-in knows a real person by the number of their account, because a name can be given up and taken by a stranger. Stand-ins have none. */
+export async function numberFor(pave: Pave, org: Org, person: string, asker: string): Promise<number | undefined> {
+  if (org.accounts.has(person) || org.people.has(person) || !org.accounts.has(asker)) return undefined
+  const { github } = pave, found = await github.with('org', { contents: 'read' }).get(`${github.settings.url}/users/${person}`)
+  if (!found?.id) throw notThere(`GitHub has no account called ${person}`)
+  return found.id
 }
 export type NewTeam = { name: string; purpose: string; lead: string; buddy: string; budget: string; members: Record<string, string> }
 export function readTeam(org: Org, body: any, person: string): NewTeam {
@@ -155,7 +162,10 @@ export function formSteps(pave: Pave): Record<string, Handler> {
         }
         const { away: _, ...kept } = old, next = { ...kept, ...(ask.role ? { role: ask.role } : {}), ...(ask.away ? { away: ask.away } : ask.away === undefined && old.away ? { away: old.away } : {}) }
         doc.setIn(['members', ask.person], Object.keys(next).length === 1 ? next.role : flow(doc, next))
-        return { [path]: write(doc) }
+        if (!ask.number) return { [path]: write(doc) }
+        const accounts = parseDocument(await main('accounts.yaml') ?? '')
+        if (!accounts.has(ask.person)) accounts.set(ask.person, ask.number)
+        return { [path]: write(doc), 'accounts.yaml': write(accounts) }
       },
     }
   })

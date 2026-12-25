@@ -6,7 +6,7 @@ import { cellOf, cellText, differences } from './cell.ts'
 import { costOf } from './costs.ts'
 import { Refused } from './github.ts'
 import { agreed, request, whoSaysYes } from './halt.ts'
-import { late, readyOf, versions, type Draft } from './image.ts'
+import { askPorthos, lastReady, lasts, late, readyOf, versions, type Draft } from './image.ts'
 import { healthyFor } from './maps.ts'
 import { PAGE, findingsOf, inWords, ruleOf, saidOf } from './porthos.ts'
 import { limit, No } from './no.ts'
@@ -14,7 +14,10 @@ import { cellPath, isPractice, type Pave } from './pave.ts'
 import { called, list, short, type Org } from './rights.ts'
 import { End, type Handler, type Job } from './steps.ts'
 
-export type Candidate = { image: string; version: string; commit: string; build: string; draft: Draft; next: Cell; live?: Cell; changes: string[]; money: string; ready?: string; people: string[] }
+export type Candidate = { image: string; version: string; commit: string; build: string; draft: Draft; next: Cell; live?: Cell; changes: string[]; money: string; ready?: string; again: boolean; people: string[] }
+
+/** Somebody has to read and agree, so the yes of Porthos has to last a while longer. */
+const HOURS = 4
 
 /** Can what runs in staging go to production now? Says what is missing, before anything is asked. */
 export async function candidate(pave: Pave, org: Org, app: string): Promise<Candidate> {
@@ -29,13 +32,13 @@ export async function candidate(pave: Pave, org: Org, app: string): Promise<Cand
   const [made] = await pave.records.sql<{ record: string; input: any; looked: Date | null }[]>`
     select r.record, s.input, (select max(e.at) from entries e where e.record = r.record and e.what = 'asked-porthos') as looked from records r join steps s using (record) where r.ask = 'image' and r.app = ${app} and s.name = 'proofs' and s.input->>'image' = ${image} order by r.asked_at desc limit 1`
   if (!made) throw no(`Pave did not bring ${staging.version} to staging, so it does not know its build. Run the build again`)
-  const ready = await readyOf(pave, app, image), said = ready ? undefined : await saidOf(pave, app, image), silent = said?.answer === 'not-looked' || (made.looked !== null && Date.now() - made.looked.getTime() > 30 * 60_000)
+  const last = await lastReady(pave, app, image), ready = last && lasts(last.until) ? last : undefined, said = ready ? undefined : await saidOf(pave, app, image), silent = said?.answer === 'not-looked' || (made.looked !== null && Date.now() - made.looked.getTime() > 30 * 60_000)
   if (said?.answer === 'holds') {
     const all = (await findingsOf(pave, app)).filter(one => one.holds.includes(image)), [first] = all
     if (!first) throw no(`Porthos holds ${staging.version} up. Security can read why`, '/no/nobody-looked-at-it/', { ask: 'security' })
     throw no(`${ruleOf(first.kind)}: ${inWords(first)}${all.length > 1 ? `, and ${all.length - 1} more` : ''}. Porthos holds ${staging.version} up`, PAGE[first.kind], { rule: ruleOf(first.kind), ...(first.lastDay ? { limit: `Its last day was ${first.lastDay}` } : {}), ...(first.fix ? { fix: `Take ${first.package} ${first.fix}, then merge` } : {}), ask: 'security' })
   }
-  if (!ready && !silent) throw no(`Porthos has not said ready for ${staging.version}`, '/no/nobody-looked-at-it/', { fix: 'Wait for its look, about 5 minutes', ask: 'security' })
+  if (!last && !silent) throw no(`Porthos has not said ready for ${staging.version}`, '/no/nobody-looked-at-it/', { fix: 'Wait for its look, about 5 minutes', ask: 'security' })
 
   await doors(pave, app, staging, no)
   const draft = (await versions(pave, app)).find(one => one.draft && one.image === image)
@@ -44,7 +47,7 @@ export async function candidate(pave: Pave, org: Org, app: string): Promise<Cand
   if (!file) throw no('There is no app.yaml at this commit')
   const next = cellOf({ app: file, environment: 'production', version: draft.version, image, record: 'R-0', versions: await pave.types(build), before: live }), change = costOf(next).total - (live ? costOf(live).total : 0)
   return {
-    image, version: draft.version, commit, build, draft, next, live, changes: differences(live, next).filter(line => !/^(version|image|components|resources)\b/.test(line)), ready: ready?.until,
+    image, version: draft.version, commit, build, draft, next, live, changes: differences(live, next).filter(line => !/^(version|image|components|resources)\b/.test(line)), ready: ready?.until, again: !!last && !lasts(last.until, HOURS),
     money: change === 0 ? 'It costs as much as before' : `It costs about £${Math.abs(change)} a month ${change > 0 ? 'more' : 'less'}`, people: await wrote(pave, org, app, live, commit),
   }
 }
@@ -90,6 +93,17 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     if (draft.record !== job.record) await write(job, draft, `${bare(draft.body)}\nRun record: ${job.record}`)
     return true
   }
+  /** A yes of Porthos counts for 48 hours. When it ends before somebody can agree, Porthos looks once more, and the release goes on by itself. */
+  const lookOnceMore: Handler = async job => {
+    const app = job.row.app!, { image, again, ready } = job.input, { asked, sent } = job.kept ?? {}, wait = { wait: 15, for: 'Porthos, which looks once more. Its last yes is too old' }
+    if (!again) return { done: { until: ready } }
+    const yes = await readyOf(pave, app, image), said = asked && await saidOf(pave, app, image, asked - 60_000)
+    if (yes && lasts(yes.until, HOURS)) return { done: { until: yes.until } }
+    if (said?.answer === 'holds') throw new End('refused', 'Porthos looked once more, and holds this version up. The page of the app says why')
+    if (!asked) { job.say('pave', 'asked-porthos', {}); return { ...wait, wait: 0, keep: { asked: Date.now() } } }
+    if (!sent) { await askPorthos(pave, job); return { ...wait, keep: { asked, sent: true } } }
+    return said?.answer === 'not-looked' || Date.now() - asked > 30 * 60_000 ? { done: { until: yes?.until } } : { ...wait, keep: job.kept }
+  }
   const freeze: Handler = async job => { if (!await hold(job)) throw new End('refused', newer); return { done: {} } }
   const unfreeze = async (job: Job): Promise<void> => {
     const draft = await draftOf(job)
@@ -102,7 +116,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
       repository: 'deployments', title: title(job), waits: job.input.waits,
       text: [
         `${called(job.row.person)} asks to give ${app} ${version} to every customer.`, '', ...(job.input.changes as string[]).map(line => `- ${line}`), `- ${job.input.money}`,
-        ...(job.input.people.length ? [`- written by ${list(job.input.people)}`] : []), ...(job.input.ready ? [] : ['- Porthos did not answer, so two people have to agree, one of them from Security']), '', `Image ${image}, from commit ${commit}.`,
+        ...(job.input.people.length ? [`- written by ${list(job.input.people)}`] : []), ...(job.results['look-once-more']?.until ? [] : ['- Porthos did not answer, so two people have to agree, one of them from Security']), '', `Image ${image}, from commit ${commit}.`,
       ],
       files: async main => {
         const text = await main(path), before = text === undefined ? undefined : parse(text)
@@ -119,7 +133,14 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     // A build may have written to the draft in the same second as we did. So the second and the third look make sure that it is still held.
     const looks = (job.kept?.looks ?? 0) + 1
     if ((looks === 2 || looks === 3) && !await hold(job)) { await close(pave.github, job.record, 'deployments'); throw new End('refused', newer) }
-    return { ...turn, keep: { ...turn.keep, looks } }
+    // Nobody agreed within these 48 hours: Porthos looks again, so that a late yes still counts.
+    let end = job.kept?.end ?? job.results['look-once-more']?.until
+    if (end && !lasts(end)) {
+      const yes = await readyOf(pave, app, image)
+      if (!yes) { job.say('pave', 'asked-porthos', {}); await askPorthos(pave, job) }
+      end = yes?.until ?? new Date(Date.now() + 30 * 60_000).toISOString()
+    }
+    return { ...turn, keep: { ...turn.keep, looks, end } }
   }
 
   /** The tag stands on the commit that was built and agreed to, whatever the draft says by now. */
@@ -160,7 +181,7 @@ export function releaseSteps(pave: Pave): Record<string, Handler> {
     job.say('pave', 'latest', { version: job.input.version })
     return { done: {} }
   }
-  return { freeze, production, publish, calls, latest }
+  return { 'look-once-more': lookOnceMore, freeze, production, publish, calls, latest }
 }
 /** One line on the page of a version that went back, and it is no longer Latest. The notes of the next one begin with it. The reason stays in the record. */
 export async function wentBack(pave: Pave, app: string, version: string, record: string): Promise<void> {
@@ -207,5 +228,5 @@ async function cellWith(pave: Pave, path: string, image: string): Promise<Cell |
 
 /** What the person reads after `pave release promote`. */
 export const planOf = (org: Org, app: string, team: string, person: string, one: Candidate): string[] => [
-  `${app} ${one.version} to every customer`, ...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : []), ...(one.ready ? [] : ['Porthos did not answer: two people have to agree, one from Security']), `needs ${whoSaysYes(org, team, person)}`,
+  `${app} ${one.version} to every customer`, ...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : []), ...(one.again ? ['Porthos looks once more first, because its last yes is too old. That takes about 5 minutes'] : one.ready ? [] : ['Porthos did not answer: two people have to agree, one from Security']), `needs ${whoSaysYes(org, team, person)}`,
 ]

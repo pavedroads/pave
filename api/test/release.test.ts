@@ -97,6 +97,27 @@ test('Pave refuses a promote and says what is missing: staging, 30 minutes, Port
   assert.match(String((await ask('owen-price'))[1]), /^R-\d+ is on its way already\. The next release waits for it/)
 })
 
+test('A yes of Porthos that has ended: it looks once more, and the release goes on by itself', async t => {
+  const { w, program, first } = await ready(t), porthos = w.github.repo('porthos'), looks = () => porthos.events.filter(one => one.payload.image === first.image).length, old = porthos.proofs.get(first.image)!, hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
+  const until = (end: string) => ({ ...old[0] as any, predicate: { image: first.image, until: end, exceptions: [] } }), before = looks()
+  porthos.proofs.set(first.image, [until(hours(-1))])
+  const said = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
+  assert.deepEqual([said.status, said.body.waitsFor], [202, 'Porthos, which looks once more. Its last yes is too old'], JSON.stringify(said.body))
+  await w.until('it was asked', () => looks() === before + 1)
+  await new Promise(done => setTimeout(done, 200))
+  assert.equal(w.github.repo('deployments').pulls.some(pull => /production/.test(pull.title)), false, 'nobody is asked before Porthos looked')
+  porthos.proofs.set(first.image, [until(hours(-1)), until(hours(48))])
+  const pull = await w.until('the request', () => w.github.repo('deployments').pulls.find(one => /v1.0.0 to production/.test(one.title)))
+  assert.doesNotMatch(pull.body, /Porthos did not answer/)
+
+  // Nobody agrees for two days: it looks again, so that a late yes still counts.
+  porthos.proofs.set(first.image, [until(hours(-1))])
+  await program.pave.records.sql`update steps set result = jsonb_set(result, '{keep,end}', to_jsonb(${hours(-1)}::text)) where record = ${said.body.record} and name = 'production'`
+  await w.until('it was asked again', () => looks() === before + 2)
+  await new Promise(done => setTimeout(done, 300))
+  assert.equal(looks(), before + 2, 'once is enough')
+})
+
 test('Sofia says no: the request is closed, the number comes out of the draft, and Leila can ask again', async t => {
   const { w, program } = await ready(t), { body: { record } } = await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })
   await w.until('the request', () => w.github.repo('deployments').pulls.at(-1)?.title === 'Release refunds v1.0.0 to production')

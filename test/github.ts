@@ -26,6 +26,8 @@ export class StandInGitHub {
   readonly apps = new Map<number, App>()
   readonly tokens = new Map<string, Given>()
   readonly asked: { method: string; path: string; status: number; app?: string }[] = []
+  /** Accounts and their numbers, as `GET /users/{name}` tells them. */
+  readonly accounts = new Map<string, number>([['a-real-account', 12345678]])
   url = ''
   /** 'off': nobody answers. 'broken': 502 to everything. 'limit': asked too often. */
   mood: 'well' | 'off' | 'broken' | 'limit' = 'well'
@@ -153,6 +155,8 @@ export class StandInGitHub {
 
     const given = this.tokens.get(word)
     if (word && (!given || given.until < Date.now())) return no(401, 'Bad credentials')
+    const login = /^\/users\/([^/]+)$/.exec(path)?.[1]?.toLowerCase()
+    if (login && ask.method === 'GET') return this.accounts.has(login) ? ok({ login, id: this.accounts.get(login), type: 'User' }) : no(404, 'Not Found')
     const [, name = '', rest = ''] = /^\/repos\/pavedroads\/([^/]+)(.*)$/.exec(path) ?? [], repo = this.repos.get(name)
     if (!repo || (given && given.repository !== name)) return no(404, 'Not Found')
     const method = ask.method!, may = (right: string, level = method === 'GET' ? 'read' : 'write') => method === 'GET' || given?.may[right] === 'write' || (level === 'read' && given?.may[right] === 'read')

@@ -63,4 +63,14 @@ test('What the cell maker cannot do becomes one alarm for Platform, and never a 
   await lookAtTroubles(pave, 0)
   assert.equal(await alarms(), 1)
   assert.match(JSON.stringify((await pave.records.sql`select input from steps where name = 'alarm'`)[0]), /can't finish apps\/refunds\/production.yaml/)
+
+  // All is fine again: the issue is closed, and the record ends.
+  w.github.addRepo('clusters', {})
+  const { number } = w.github.issue('clusters', { title: 'The cell maker', labels: ['alarm'] })
+  await pave.records.sql`update steps set state = 'done', result = ${pave.records.sql.json({ issue: number })} where name = 'alarm'`
+  await lookAtTroubles(pave, 0)
+  assert.equal(w.github.repo('clusters').issues[0]!.state, 'open', 'it is still there')
+  w.kube.maps.set('pave-cells', { metadata: { name: 'pave-cells' }, data: { troubles: '{}' } })
+  await lookAtTroubles(pave, 0)
+  assert.deepEqual([w.github.repo('clusters').issues[0]!.state, (await pave.records.sql`select state from records where ask = 'alarm'`)[0]!.state], ['closed', 'done'])
 })

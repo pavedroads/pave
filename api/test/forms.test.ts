@@ -93,6 +93,21 @@ test('Owen goes to Settlement with one request, and whoever leaves us loses ever
   assert.match((await change('marta-nowak', 'settlement', { person: team('settlement').lead, leaves: true })).body.message, /Name somebody else as the lead first/)
 })
 
+test('A new colleague comes in: Pave looks up the number of the account, and writes it beside the line of the team', async t => {
+  const { w, program, ended } = await scene(t), join = (who: string, person: string, role = 'platform') => w.call(program, who, 'POST', '/v1/teams/platform/people', { person, role })
+  w.github.accounts.set('new-colleague', 4712)
+  assert.deepEqual((await join('a-real-account', 'nobody-at-all')).body.message, 'GitHub has no account called nobody-at-all.')
+  const plan = await w.call(program, 'a-real-account', 'POST', '/v1/teams/platform/people?plan=yes', { person: 'new-colleague', role: 'platform' })
+  assert.match(plan.body.would.join('\n'), /the account new-colleague has the number 4712 at GitHub/)
+  const said = await join('a-real-account', 'new-colleague')
+  assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Security'], JSON.stringify(said.body))
+  assert.equal(await ended(said.body.record), 'done')
+  assert.equal(parse(w.github.file('org', 'accounts.yaml')!)['new-colleague'], 4712)
+  assert.equal(parse(w.github.file('org', 'teams/platform.yaml')!).members['new-colleague'], 'platform')
+  fits(w, 'org', 'accounts.yaml')
+  assert.equal((await w.call(program, 'new-colleague', 'GET', '/v1/me')).status, 200, 'the door knows them now')
+})
+
 test('fees is still called: nothing goes. Then the line is gone, a second person agrees, and it goes while its data stays', async t => {
   const { w, program, ended } = await scene(t), no = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/retire', {})
   assert.deepEqual([no.status, no.body.message], [422, 'Not yet: payouts still calls it. Remove that line, then ask again. Marta or Chloe has to agree. The data stays, locked, for the 5 years in its file.'])

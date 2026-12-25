@@ -1,6 +1,6 @@
 // Everything timed starts here, because GitHub's own timer can come hours late. Each run once, also after a night without Pave, and never when the timer began it already.
 import type { Pave } from './pave.ts'
-import { called } from './rights.ts'
+import { called, type Org } from './rights.ts'
 import type { Handler } from './steps.ts'
 
 export type Timed = {
@@ -106,12 +106,20 @@ export async function alarm(pave: Pave, text: string, team: string, data: { page
 }
 
 const since = new WeakMap<Pave, Map<string, number>>()
-/** What the cell maker can't finish for five minutes becomes one alarm for Platform. The place is its name, because the words behind it may change. */
-export async function lookAtTroubles(pave: Pave, minutes = 5): Promise<void> {
+const NOT_FINISHED = "The cell maker can't finish "
+/** What the cell maker can't finish for two minutes becomes one alarm for Platform. The place is its name, because the words behind it may change. It ends when all is fine again. */
+export async function lookAtTroubles(pave: Pave, minutes = 2): Promise<void> {
   const all = await pave.maps.troubles(), had = since.get(pave), now = Date.now(), here = new Map(Object.keys(all).map(what => [what, had?.get(what) ?? now]))
   since.set(pave, here)
-  for (const [what, text] of Object.entries(all)) if (now - here.get(what)! >= minutes * 60_000) await alarm(pave, `The cell maker can't finish ${what}`, 'platform', { lines: [text] })
+  for (const [what, text] of Object.entries(all)) if (now - here.get(what)! >= minutes * 60_000) await alarm(pave, `${NOT_FINISHED}${what}`, 'platform', { lines: [text, ...teamBehind(await pave.org(), what)] })
+  const open = await pave.records.sql<{ record: string; text: string; issue: number | null }[]>`select r.record, s.input->>'text' as text, (s.result->>'issue')::int as issue from records r join steps s using (record) where r.ask = 'alarm' and r.state = 'open' and s.name = 'alarm' and starts_with(s.input->>'text', ${NOT_FINISHED})`
+  for (const { record, text, issue } of open) {
+    if (all[text.slice(NOT_FINISHED.length)] !== undefined) continue
+    if (issue) await pave.github.with('clusters', { issues: 'write' }).patch(`/issues/${issue}`, { state: 'closed', state_reason: 'completed' })
+    await pave.records.end(record, 'done', 'pave', { text: 'It is fine again' })
+  }
 }
+const teamBehind = (org: Org, what: string): string[] => { const app = /^apps\/([a-z0-9-]+)\//.exec(what)?.[1], team = app && org.repositories.get(app)?.team; return team ? [`${app} belongs to ${called(team)}`] : [] }
 
 /** Nine to five in London, Monday to Friday. What can wait until then does. */
 export const working = (at: number): boolean => { const { time, weekday } = london(at); return time >= '09:00' && time < '17:00' && weekday >= 1 && weekday <= 5 }
