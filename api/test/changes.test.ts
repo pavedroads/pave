@@ -11,13 +11,13 @@ async function scene(t: TestContext) {
   world.addRepo('org', { 'repositories.yaml': 'pave: platform\n' })
   world.rule = { check: APPROVAL.check, app: APPROVAL.app }
   const github = new GitHub({ app: app.number, sign: keyService(keys.url, 'pave', async () => 'let-me-sign'), url: world.url }), repo = world.repo('org')
-  const job = (record: string) => ({ record }) as Job
+  const said: any[] = [], job = (record: string) => ({ record, say: (...one: any[]) => { said.push(one) } }) as unknown as Job
   const line = (name: string): Change => ({
     repository: 'org', title: `${name} belongs to checkout`, text: ['Asked by Leila Haddad.'],
     files: async main => ({ 'repositories.yaml': `${(await main('repositories.yaml'))!.replace(new RegExp(`^${name}: .*\\n`, 'm'), '')}${name}: checkout\n` }),
   })
   const approve = () => { for (const pull of repo.pulls) if (pull.state === 'open') world.check('org', world.headOf(repo, pull), APPROVAL.check, 'success', APPROVAL.app) }
-  return { world, github, repo, job, line, approve }
+  return { world, github, repo, job, line, approve, said }
 }
 
 test('one pull request, merged only with the check of pave-approval on exactly this commit', async t => {
@@ -71,6 +71,36 @@ test('A check on our own change is red: written anew when main moved, three time
   world.check('org', world.headOf(repo, repo.pulls.at(-1)!), 'tool / check', 'success')
   repo.checks.splice(repo.checks.findLastIndex(check => check.name === 'tool / check' && check.conclusion === 'failure'), 1)
   assert.equal('done' in await turn(), true)
+})
+
+// Seen on 25 December 2026: one 503 made the check of a release to staging red. Nobody started it again, and the status named no reason.
+test('GitHub did not answer the check itself: the same change comes again, three times at most, and the status says that nothing is wrong with it', async t => {
+  const { world, github, repo, job, line, approve, said } = await scene(t), turn = () => bring(github, job('R-1001'), line('refunds')) as Promise<any>, name = 'repository / check'
+  world.rule = { ...world.rule!, also: [name] }
+  const end = { title: '', message: 'Process completed with exit code 2.' }, silent = { title: 'Could not be checked', message: 'our kinds of file: We could not read pavedroads/practice-letters: GitHub answered 503. It is not you. Try again in a minute. This is not your mistake. Start the run again.' }
+  const says = (conclusion: string, ...annotations: { title: string; message: string }[]) => world.check('org', world.headOf(repo, repo.pulls.at(-1)!), name, conclusion, undefined, { annotations })
+  const once = 'GitHub, which did not answer the check "repository / check". Nothing is wrong with the change. Pave asks once more in a minute'
+  await turn(); says('failure', end, silent)
+  assert.deepEqual(await turn(), { wait: 60, for: once })
+  assert.deepEqual(said, [['pave', 'waits', { for: once }]], 'it stands in the record')
+  await turn(); says('success'); approve()
+  assert.equal('done' in await turn(), true)
+  assert.deepEqual(repo.pulls.map(pull => [pull.title, pull.merged !== null]), [['refunds belongs to checkout (GitHub did not answer the check)', false], ['refunds belongs to checkout', true]])
+
+  const other = () => bring(github, job('R-1002'), line('fees')) as Promise<any>
+  for (const _ of [1, 2, 3]) { await other(); says('failure', silent, end); assert.equal((await other()).for, once) }
+  await other(); says('failure', silent, end)
+  const last = await other()
+  assert.equal(last.for, `Platform, because GitHub did not answer the check "repository / check" on pull request ${repo.pulls.at(-1)!.number} in org, 4 times in a row. Nothing is wrong with the change`)
+  assert.equal(last.keep.red, name, 'so Platform gets an alarm')
+})
+
+test('A check found something and could not read the rest: the status says what is wrong, on one line', async t => {
+  const { world, github, repo, job, line } = await scene(t), turn = () => bring(github, job('R-1001'), line('refunds')) as Promise<any>
+  await turn()
+  world.check('org', world.headOf(repo, repo.pulls[0]!), 'repository / check', 'failure', undefined, { annotations: [{ title: 'Private', message: 'repositories.yaml:3: this line\n\u001b[31mnames a machine of ours. https://github.com/pavedroads/workflows/blob/main/docs/check.md#private' }, { title: 'Could not be checked', message: 'links: GitHub answered 503' }] })
+  assert.equal((await turn()).for, 'Platform, because the check "repository / check" on pull request 1 in org is red: repositories.yaml:3: this line [31mnames a machine of ours')
+  assert.equal(repo.pulls.length, 1)
 })
 
 test('main has it already: nothing is opened. Somebody closed it: the ask ends', async t => {

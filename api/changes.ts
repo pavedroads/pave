@@ -4,7 +4,7 @@ import { Refused, type GitHub, type Repository } from './github.ts'
 import { End, type Job, type Turn } from './steps.ts'
 
 export const APPROVAL = { check: 'approval', app: 6385411 }
-const LET_IN = ['success', 'neutral'], RED = ['failure', 'timed_out', 'startup_failure'], WAS_RED = '(a check was red)', TRIES = 3
+const LET_IN = ['success', 'neutral'], RED = ['failure', 'timed_out', 'startup_failure'], WAS_RED = '(a check was red)', NOT_ANSWERED = '(GitHub did not answer the check)', TRIES = 3
 
 export type Read = (path: string) => Promise<string | undefined>
 export type Change = {
@@ -40,11 +40,19 @@ export async function bring(github: GitHub, job: Job, change: Change): Promise<T
   const stuck = async (reds = RED): Promise<Turn | undefined> => {
     const red = ((await repo.news(`/commits/${sha}/check-runs?filter=latest&per_page=100`)).data?.check_runs ?? []).find((one: any) => one.app?.id !== APPROVAL.app && reds.includes(one.conclusion))
     if (!red) return undefined
-    if (all.filter(pull => pull.title === `${change.title} ${WAS_RED}`).length < TRIES) {
+    const found = await foundBy(repo, red.id), silent = found.length > 0 && found.every(one => one.title === UNREAD), where = `the check "${red.name}" on pull request ${number} in ${change.repository}`
+    // The approval machine wants every run on a commit green, so a second run on the same one would not help. The same change comes again as a new one.
+    if (silent && all.filter(pull => pull.title === `${change.title} ${NOT_ANSWERED}`).length < TRIES) {
+      const what = `GitHub, which did not answer the check "${red.name}". Nothing is wrong with the change. Pave asks once more in a minute`
+      await again(NOT_ANSWERED)
+      job.say('pave', 'waits', { for: what })
+      return { wait: 60, for: what }
+    }
+    if (!silent && all.filter(pull => pull.title === `${change.title} ${WAS_RED}`).length < TRIES) {
       if ((await places(repo, sha)).moved) return again(WAS_RED)
       if (change.reads) { await again(WAS_RED); return { wait: 120, for: `the news from ${change.reads} to arrive. The check "${red.name}" did not know it yet` } }
     }
-    return { wait: 60, for: `Platform, because the check "${red.name}" on pull request ${number} in ${change.repository} is red`, keep: { number, sha, red: red.name, repository: change.repository } }
+    return { wait: 60, for: silent ? `Platform, because GitHub did not answer ${where}, ${TRIES + 1} times in a row. Nothing is wrong with the change` : `Platform, because ${where} is red${found[0] ? `: ${short(found[0].message)}` : ''}`, keep: { number, sha, red: red.name, repository: change.repository } }
   }
   const wait: Turn = { wait: 10, for: check?.output?.title ? `pave-approval, which says: ${check.output.title}` : change.waits ?? `the check ${APPROVAL.check} on pull request ${number}`, keep: { number, sha } }
   if (!LET_IN.includes(check?.conclusion)) return await stuck() ?? wait
@@ -58,6 +66,13 @@ export async function bring(github: GitHub, job: Job, change: Change): Promise<T
     return /conflict|not mergeable/i.test(error.message) ? again() : await stuck([...RED, 'cancelled']) ?? wait
   }
 }
+
+/** What our shared check calls a part that it could not look at, because GitHub did not answer it. */
+const UNREAD = 'Could not be checked'
+/** What a check wrote beside its run, without GitHub's own line about the end of the program. */
+const foundBy = async (repo: Repository, check: number): Promise<{ title: string; message: string }[]> => ((await repo.news(`/check-runs/${check}/annotations?per_page=100`)).data ?? []).filter((one: any) => one.annotation_level === 'failure' && !/^Process completed with exit code \d+\.$/.test(one.message))
+/** One line of it, for a status. In a repository of a team anybody of that team may have written it. */
+const short = (text: string): string => { const line = text.replace(/\p{C}+/gu, ' ').replace(/ https:\/\/\S+$/, '').trim().replace(/\.$/, ''); return line.length > 160 ? `${line.slice(0, 159)}…` : line }
 
 /** Is this change on main already? Then a no comes too late. */
 export const isMerged = async (github: GitHub, record: string, { repository, title }: Change): Promise<boolean> => (await pullsOf(github.with(repository, { contents: 'write', pull_requests: 'write', checks: 'read' }), `pave/${record}`)).some(pull => pull.title === title && pull.merged_at)
