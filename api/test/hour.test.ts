@@ -59,3 +59,20 @@ test('Little is left of the hour: comfort waits, a release does not, and Platfor
   await look()
   await w.until('it is over', async () => (await open())[0] !== 'open')
 })
+
+// Seen on the first day: "The hour is over", 25 minutes before it was, and from then on only every other answer counted.
+test('GitHub names the end of one hour a few seconds earlier or later: it stays the same hour, and every answer counts', async t => {
+  const w = await world(t), program = await w.start(), { github } = program.pave, repo = github.with('org', { contents: 'read' }), end = w.github.until
+  let n = 0
+  const ask = (until: number, left: number) => { w.github.until = until; w.github.left = left; return askedBy('step production', () => repo.get(`/git/ref/heads/main?${++n}`)) }
+  await ask(end, 3000)
+  const { hour } = github
+  await ask(end + 3000, 2000); await ask(end, 1000)
+  assert.equal(github.hour, hour, 'one hour')
+  assert.ok(hour!.left < 1001, `${hour!.left} left`)
+  await ask(end + 3600_000, 5000)
+  assert.notEqual(github.hour, hour)
+  const next = github.hour
+  await ask(end, 7)
+  assert.equal(github.hour, next); assert.ok(next!.left > 4900, 'a late answer of the hour before changes nothing')
+})
