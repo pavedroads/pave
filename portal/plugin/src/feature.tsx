@@ -5,6 +5,7 @@ import { NavContentBlueprint } from '@backstage/plugin-app-react'
 import { EntityContentBlueprint, EntityContentLayoutBlueprint } from '@backstage/plugin-catalog-react/alpha'
 import { HomePageLayoutBlueprint } from '@backstage/plugin-home-react/alpha'
 import scaffolder from '@backstage/plugin-scaffolder/alpha'
+import openriti from '@openriti/backstage-plugin/alpha'
 import observability from '@openriti/backstage-plugin-openriti-observability/alpha'
 import MapIcon from '@material-ui/icons/AccountTree'
 import ImagesIcon from '@material-ui/icons/Layers'
@@ -63,6 +64,10 @@ const overviews = createFrontendModule({
       name: 'component-overview',
       params: { filter: isPart, loader: () => import('./PartOverview').then(m => m.PartOverview) },
     }),
+    // Its two pages Deploy offer what nobody may press here. Ours say which version runs where, and keep the address.
+    ...(['entity-content:openriti/project-deploy', 'entity-content:openriti/component-deploy'] as const).map(id => openriti.getExtension(id).override({
+      params: { loader: () => import('./DeployTab').then(m => <m.DeployTab />) },
+    })),
   ],
 })
 
