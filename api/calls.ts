@@ -134,7 +134,7 @@ async function promote(call: Call): Promise<Answer> {
   }
   const one = await candidate(pave, org, app), waits = isPractice(app) ? 'the check of pave-approval' : whoSaysYes(org, team, who.name), plan = planOf(org, app, team, who.name, one)
   return begin(call, {
-    ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: '53 minutes after the yes', would: plan,
+    ask: 'release', app, team, reason: why(call.body), what: { version: one.version, image: one.image, commit: one.commit, wrote: one.people }, yes: true, usually: one.live ? '53 minutes after the yes' : '15 minutes after the yes', would: plan,
     steps: steps('look-once-more', 'freeze', 'production', 'publish', 'calls', 'latest', 'tell')({ again: one.again, image: one.image, version: one.version, commit: one.commit, build: one.build, draft: one.draft.id, changes: one.changes, money: one.money, people: one.people, ready: one.ready, waits }),
     more: { version: one.version, changes: [...one.changes, one.money, ...(one.people.length ? [`written by ${list(one.people.map(name => short(org, name)))}`] : [])], asked: approversOf(org, team).filter(name => name !== who.name).map(firstName) },
   })

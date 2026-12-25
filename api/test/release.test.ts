@@ -97,6 +97,26 @@ test('Pave refuses a promote and says what is missing: staging, 30 minutes, Port
   assert.match(String((await ask('owen-price'))[1]), /^R-\d+ is on its way already\. The next release waits for it/)
 })
 
+test('A newer build is on its way to staging: Pave says so, and nobody waits for the minutes of the old one', async t => {
+  const { w, program } = await ready(t), ask = async () => (await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body
+  page(w, 'v1.0.0').body = page(w, 'v1.0.0').body.replace(/sha256:[0-9a-f]{64}/, `sha256:${'d'.repeat(64)}`)
+  w.kube.healthy('refunds', 'staging', 12)
+  for (const _ of [1, 2]) {
+    const said = await ask()
+    assert.deepEqual([said.message, said.fix], ['v1.0.0 in staging is not the newest build any more. The next one is on its way there, and takes its place.', 'See how far it is: pave app status refunds'])
+    w.kube.healthy('refunds', 'staging', 31)
+  }
+})
+
+test('A first version is live after a quarter of an hour, a later one after almost an hour, and every answer says the same', async t => {
+  const { w, program } = await second(t), first = (await program.pave.records.sql<{ record: string }[]>`select record from records where ask = 'release' order by asked_at limit 1`)[0]!.record
+  assert.equal((await program.pave.records.known({ record: first }))!.answer!.usually, '15 minutes after the yes')
+  const said = (await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body
+  assert.equal(said.usually, '53 minutes after the yes')
+  assert.equal((await w.call(program, 'leila-haddad', 'GET', `/v1/records/${said.record}`)).body.usually, said.usually)
+  assert.equal((await w.call(program, 'leila-haddad', 'GET', '/v1/apps/refunds')).body.open.find((one: any) => one.record === said.record).usually, said.usually)
+})
+
 test('A yes of Porthos that has ended: it looks once more, and the release goes on by itself', async t => {
   const { w, program, first } = await ready(t), porthos = w.github.repo('porthos'), looks = () => porthos.events.filter(one => one.payload.image === first.image).length, old = porthos.proofs.get(first.image)!, hours = (n: number) => new Date(Date.now() + n * 3600_000).toISOString()
   const until = (end: string) => ({ ...old[0] as any, predicate: { image: first.image, until: end, exceptions: [] } }), before = looks()
