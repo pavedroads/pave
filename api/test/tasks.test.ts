@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { broken } from '../records.ts'
+import { TASK_SAYS } from '../tasks-say.ts'
 import { wakeAgents } from '../wakes.ts'
 import { card } from './our-agents.ts'
 import { APP, CODE, DEPENDABOT, END, FILES, MENDED, scene } from './task-scene.ts'
@@ -58,6 +59,12 @@ test('Who made this pull request? Its first line says an agent did, which one, a
   assert.equal(broken(entries), undefined)
   assert.deepEqual(entries.map(one => one.what), ['asked', 'task-began', 'checks', 'looked', 'looked', 'looked', 'looked', 'handed-over', 'checks', 'checks', 'work-is-done', 'task-ended', 'task-told', 'task-was-read', 'done'])
   assert.equal((await told(records, task)).length, entries.length)
+
+  // Months later somebody asks who did this, and why.
+  const { body: record } = await w.call(program, 'leila-haddad', 'GET', `/v1/records/${task.toUpperCase()}`)
+  assert.equal(record.says, 'A task for upkeep, which Tom Fischer answers for')
+  assert.equal(record.reason, `A check is red on pull request ${theirs.number}, in which Dependabot moves quick-pay to 5.0.0`)
+  assert.equal(TASK_SAYS['task-began']!(record.entries[1].data, 'upkeep'), 'its time began, with stand-in-1, which is a stand-in and no model, and instructions v1. It stands at level 0 here, and this app is there for practice, so it may try')
 })
 
 test('Each event wakes it once, and only where a team lets it work', async t => {
@@ -212,6 +219,21 @@ test('Dependabot closes its request before the agent has a place: nothing is to 
   assert.deepEqual([said.status, said.body.message], [403, `Pull request ${theirs.number} is closed already, so nothing was to do.`])
   assert.deepEqual([(await program.pave.records.row(task.toUpperCase()))!.state, await tasks(program), repo().issues.find(one => one.number === theirs.number)!.comments], ['done', [], []])
   assert.deepEqual(await told(program.pave.records, task), ['asked', 'done'])
+})
+
+test('Somebody stops the agent while its task still waits for a place: no page says that it failed, and the same event wakes it again', async t => {
+  const { w, dependabot, step, woken, repo, tasks, told } = await scene(t), program = await w.start(), { records } = program.pave, theirs = dependabot(), task = await woken(program), first = task.toUpperCase()
+  await w.call(program, 'leila-haddad', 'POST', '/v1/agents/upkeep/pause', { reason: 'It goes over and over the same file' })
+  await w.until('it ends', async () => (await records.row(first))!.state === 'done')
+  assert.deepEqual([await told(records, task), await tasks(program), repo().issues.find(one => one.number === theirs.number)!.comments], [['asked', 'done'], [], []])
+  assert.match(String((await records.entries(first)).at(-1)!.data.text), /^It never began: upkeep is paused by Leila Haddad: It goes over and over the same file\. Nothing was done/)
+  assert.deepEqual(await wakeAgents(program.pave), [], 'not while it stands still')
+  await w.call(program, 'leila-haddad', 'POST', '/v1/agents/upkeep/resume', {})
+  await w.call(program, 'daniel-okafor', 'POST', '/v1/agents/upkeep/resume', {})
+  const [second, ...more] = await wakeAgents(program.pave)
+  assert.ok(second && second !== first && !more.length)
+  assert.deepEqual(await wakeAgents(program.pave), [second], 'and once is enough')
+  assert.equal((await step(program, second!.toLowerCase(), 'POST', 'begin', {})).status, 200)
 })
 
 test('Two pounds are gone: the next step gets no, and Pave ends the task when its program does not', async t => {

@@ -108,11 +108,20 @@ test('Somebody stops it once more: the open wish to start it again no longer cou
 })
 
 test('One agent and all of them are two switches: letting all go on starts none that was stopped by itself', async t => {
-  const { button, paused } = await scene(t), alone = await button('ben-whitfield', 'upkeep', 'pause', { reason: 'Too many pull requests' })
-  await button('daniel-okafor', 'all', 'pause', { reason: 'INC-231' })
-  await button('daniel-okafor', 'all', 'resume')
-  await button('leila-haddad', 'all', 'resume')
-  assert.equal(await paused(), alone.body.record)
+  const { w, button, paused, records } = await scene(t), alone = await button('ben-whitfield', 'upkeep', 'pause', { reason: 'Too many pull requests' }), every = await button('daniel-okafor', 'all', 'pause', { reason: 'INC-231' })
+  const said = async (agent: string) => {
+    await button('daniel-okafor', agent, 'resume')
+    const { body: { record } } = await button('leila-haddad', agent, 'resume')
+    await w.until('it goes on', async () => (await records.row(record))!.state === 'done')
+    return (await records.entries(record)).find(one => one.what === 'agent-goes-on')!.data.says
+  }
+  // The other stop still counts, and the record says so.
+  assert.equal(await said('upkeep'), `upkeep goes on as soon as every agent may: Daniel Okafor stopped all of them (${every.body.record}). Daniel Okafor and Leila Haddad said so`)
+  assert.equal(await paused(), every.body.record)
+  const once = await button('ben-whitfield', 'upkeep', 'pause', { reason: 'Too many pull requests' })
+  assert.notEqual(once.body.record, alone.body.record)
+  assert.equal(await said('all'), `every agent goes on, but not upkeep, which Ben Whitfield stopped by itself (${once.body.record}). Daniel Okafor and Leila Haddad said so`)
+  assert.equal(await paused(), once.body.record)
 })
 
 test('One person is enough: Chloe calls a mistake serious, and upkeep is at 0 in every team although its card still says 3', async t => {
@@ -122,9 +131,14 @@ test('One person is enough: Chloe calls a mistake serious, and upkeep is at 0 in
   const said = await button('chloe-dubois', 'upkeep', 'pause', { reason: 'payouts went back because of it', serious: true }), [one] = await agents()
   assert.deepEqual([one.level, one.levels, one.paused], [0, { 'update-dependencies': { checkout: 0, settlement: 0 } }, said.body.record])
   assert.equal((await records.entries(said.body.record))[0]!.data.serious, true)
+  // Tom Fischer answers for it, so his team hears of it, until it goes on.
+  const alarms = () => records.sql<{ state: string; team: string; lines: string[] }[]>`select r.state, r.team, s.input->'lines' as lines from records r join steps s using (record) where r.ask = 'alarm' and s.name = 'alarm' and s.input->>'text' = 'upkeep made a serious mistake'`
+  await w.until('the team hears it', async () => (await alarms()).length)
+  assert.deepEqual((await alarms()).map(one => [one.state, one.team, one.lines[0]]), [['open', 'platform', 'Tom Fischer answers for upkeep']])
   await button('chloe-dubois', 'upkeep', 'resume')
   await button('daniel-okafor', 'upkeep', 'resume')
   assert.deepEqual([(await agents())[0].level, (await agents())[0].paused], [0, undefined], 'it goes on, and climbs again step by step')
+  await w.until('that is over', async () => (await alarms()).every(one => one.state === 'done'))
 
   // Its card says 0 for one team only, so Pave holds on. When it says 0 for all of them, the card alone counts again, and one team may ask for 1.
   const says = async (levels: string) => { w.github.commit('agents', { 'upkeep/agent.yaml': card('upkeep', { levels: `{update-dependencies: ${levels}}` }) }); await wakeAgents(program.pave); return (await agents())[0].levels['update-dependencies'] }
