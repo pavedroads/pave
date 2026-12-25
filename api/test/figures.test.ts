@@ -1,0 +1,100 @@
+// The figures on the pages: real ones, or a sentence that says what they wait for.
+import assert from 'node:assert/strict'
+import test, { type TestContext } from 'node:test'
+import type { Cell } from '../../cells/cells.ts'
+import { cellOf, cellText, readApp } from '../cell.ts'
+import { costOf } from '../costs.ts'
+import { StandInStore, ago } from './figures-store.ts'
+import { appFile, world } from './world.ts'
+
+const MINUTE = 60_000, DAY = 1440, IMAGE = `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, VERSIONS = { api: '3.1.0', worker: '2.0.4', job: '1.3.0', database: '1.6.2', topic: '1.2.0' }
+const MORE = '    settings: {REFUND_WINDOW_DAYS: 90}\n  sender:\n    type: worker\n    uses: [refund-asked]\n    objectives: {within: 5 minutes}\n  tidy:\n    type: job\n    schedule: 0 3 * * *\nresources:\n  db: {type: database, purpose: Refunds and their state}\n  refund-asked: {type: topic, purpose: A refund that waits for the bank}\n'
+
+/** refunds runs in this place, and the store of figures is there. */
+async function scene(t: TestContext, environment: 'development' | 'production', more = MORE) {
+  const store = await new StandInStore().listen(), w = await world(t), file = appFile('refunds', 'checkout', more)
+  t.after(() => store.close())
+  w.parts.figures = store.url
+  const cell: Cell = cellOf({ app: readApp(file), environment, version: 'v1.2.0', image: IMAGE, record: 'R-1', versions: VERSIONS })
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
+  w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('clusters', {})
+  w.github.commit('deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) })
+  w.kube.wish(cell); w.kube.healthy('refunds', environment)
+  const program = await w.start(), get = async (path: string, who = 'owen-price') => { const { status, body } = await w.call(program, who, 'GET', path); assert.equal(status, 200, JSON.stringify(body)); return body }
+  return { w, store, program, cell, get }
+}
+
+test('refunds is eight minutes old: the card for calls waits for the first call, and the goals stand there without a figure', async t => {
+  const { store, get } = await scene(t, 'development')
+  store.arrives('development', { from: ago(119) })
+  store.kube('kube_deployment_status_replicas_available', 'refunds', 'development', { deployment: 'refunds-api' }, 1)
+  const app = await get('/v1/apps/refunds')
+  assert.deepEqual(app.calls, { waitsFor: 'the first call' })
+  assert.deepEqual(app.promise, { days: 30, goals: [{ what: 'answered', goal: 99.9 }, { what: 'slowest', goal: 1000 }] })
+  assert.deepEqual(app.parts.map((one: any) => [one.name, one.type, one.healthy]), [['api', 'api', true], ['sender', 'worker', undefined], ['tidy', 'job', undefined], ['db', 'database', undefined], ['refund-asked', 'topic', undefined]])
+})
+
+test('Owen looks at refunds: 99.98% of a goal of 99.9%, the calls of the last 24 hours, and what each part does', async t => {
+  const { store, cell, get } = await scene(t, 'production'), month = { from: ago(29 * DAY), to: ago(1.5 * DAY), every: 60 }
+  store.arrives('production', { from: ago(119) })
+  store.calls('refunds', 'production', 'api', 25, month); store.fails('refunds', 'production', 'api', 200, { ...month, from: ago(20 * DAY) })     // one pod, 27.5 days: 990,000 calls and 200 failed ones
+  store.calls('refunds', 'production', 'api', 41, { from: ago(80) }, { destination_pod: 'a-new-one' }); store.fails('refunds', 'production', 'api', 3, { from: ago(40) })
+  for (const [deployment, n] of [['refunds-api', 2], ['refunds-api-next', 2], ['refunds-sender', 0]] as const) store.kube('kube_deployment_status_replicas_available', 'refunds', 'production', { deployment }, n)
+  store.kube('kube_statefulset_status_replicas_ready', 'refunds', 'production', { statefulset: 'refunds-refund-asked' }, 1)
+  store.kube('kube_pod_status_phase', 'refunds', 'production', { pod: 'refunds-db-1', phase: 'Running' }, 1)
+  const app = await get('/v1/apps/refunds'), [answered, slowest] = app.promise.goals
+  assert.deepEqual([answered.goal, answered.is, answered.used, answered.allowed], [99.9, 99.979, 203, 993])
+  assert.ok(slowest.is > 25 && slowest.is <= 50, `99 of 100 were answered within ${slowest.is} ms`)
+  assert.deepEqual([app.calls.perMinute, app.calls.failed], [41, 3])
+  assert.ok(Math.abs(app.calls.answered - 80 * 41) <= 41, `${app.calls.answered} calls in 80 minutes`)
+  assert.equal(app.calls.points.length, 4, 'half an hour in which no figures came is not a 0')
+  assert.equal(app.calls.points.reduce((sum: number, one: any) => sum + one.failed, 0), 3)
+  assert.deepEqual(app.parts.map((one: any) => [one.name, one.healthy, one.copies]), [['api', true, 4], ['sender', false, 0], ['tidy', undefined, undefined], ['db', true, undefined], ['refund-asked', true, undefined]])
+  assert.equal(app.parts.find((one: any) => one.name === 'db').cost, costOf(cell).parts.find(one => one.name === 'db')!.pounds)
+  assert.equal((await get('/v1/teams/checkout')).apps.find((one: any) => one.name === 'refunds').keepsPromise, true)
+})
+
+test('One call that failed counts, although its counter was never seen at 0', async t => {
+  const { store, get } = await scene(t, 'production')
+  store.arrives('production', { from: ago(60) }); store.calls('refunds', 'production', 'api', 10, { from: ago(50) }); store.fails('refunds', 'production', 'api', 1, { from: ago(20) })
+  const { promise, calls } = await get('/v1/apps/refunds')
+  assert.deepEqual([calls.failed, promise.goals[0].used, promise.goals[0].is], [1, 1, 99.8])
+  assert.equal((await get('/v1/teams/checkout')).apps.find((one: any) => one.name === 'refunds').keepsPromise, false)
+})
+
+test('The oldest message, and a run without a good end', async t => {
+  const { store, get } = await scene(t, 'production'), topic = { stream_name: 'refund-asked' }, reader = { ...topic, consumer_name: 'sender' }, goals = async () => Object.fromEntries((await get('/v1/apps/refunds/objectives')).parts.map((one: any) => [one.name, one.goals.goals[0]]))
+  store.arrives('production', { from: ago(60) })
+  store.kube('jetstream_consumer_num_pending', 'refunds', 'production', reader, 2); store.kube('jetstream_consumer_num_ack_pending', 'refunds', 'production', reader, 1); store.kube('jetstream_consumer_ack_floor_stream_seq', 'refunds', 'production', reader, 40)
+  store.series.push({ labels: { __name__: 'jetstream_stream_last_seq', cluster: 'production', namespace: store.series.at(-1)!.labels.namespace!, ...topic }, points: Array.from({ length: 30 }, (_, i) => [ago(30 - i) / 1000, i < 22 ? 40 : 43]) })          // the 41st came 8 minutes ago
+  store.kube('kube_cronjob_status_last_schedule_time', 'refunds', 'production', { cronjob: 'refunds-tidy' }, ago(90) / 1000); store.kube('kube_cronjob_status_last_successful_time', 'refunds', 'production', { cronjob: 'refunds-tidy' }, ago(600) / 1000)
+  const { sender, tidy } = await goals()
+  assert.equal(sender.goal, 5 * MINUTE)
+  assert.ok(Math.abs(sender.is - 8 * MINUTE) <= 1.5 * MINUTE, `the oldest waits ${sender.is / MINUTE} minutes`)
+  assert.ok(tidy.is >= 90 * MINUTE && tidy.is < 92 * MINUTE, 'it began 90 minutes ago, may take an hour, and has no good end')
+  const parts = (await get('/v1/apps/refunds')).parts
+  assert.equal(parts.find((one: any) => one.name === 'tidy').healthy, false)
+})
+
+test('The figures of production stop: the last ones stay with their time, and with the number under which Platform knows it', async t => {
+  const { store, program, get } = await scene(t, 'production')
+  store.arrives('production', { from: ago(90), to: ago(20) }); store.calls('refunds', 'production', 'api', 41, { from: ago(90), to: ago(20) })
+  const { record } = await program.pave.records.begin({ prefix: 'INC', ask: 'alarm', team: 'platform', person: 'pave', what: { text: 'No figures arrive from production: nobody answers there' }, caller: 'pave', key: 'x', steps: [{ name: 'alarm-over' }] })
+  const { calls, promise, parts } = await get('/v1/apps/refunds')
+  assert.equal(calls.perMinute, 41)
+  assert.ok(Math.abs(Date.parse(calls.at) - ago(20)) < 2 * MINUTE, `its time is ${calls.at}`)
+  assert.deepEqual([calls.silent, promise.silent], [{ turn: 'Platform', incident: record }, { turn: 'Platform', incident: record }])
+  assert.equal(parts[0].healthy, undefined, 'nobody knows how it is now')
+})
+
+test('The store of figures is silent: the last answer stays with its time, and an app that was never looked at says what it waits for', async t => {
+  const { store, get } = await scene(t, 'production')
+  store.mood = 'off'
+  const before = await get('/v1/apps/refunds')
+  assert.deepEqual([before.calls, before.promise, (await get('/v1/apps/refunds/objectives')).parts[0].goals], [{ waitsFor: 'the figures of this app' }, { waitsFor: 'the figures of this app' }, { waitsFor: 'the figures of this app' }])
+  store.mood = 'well'; store.arrives('production', { from: ago(90) }); store.calls('refunds', 'production', 'api', 41, { from: ago(90) })
+  assert.equal((await get('/v1/apps/refunds')).calls.silent, undefined)
+  store.mood = 'off'
+  const { calls } = await get('/v1/apps/refunds')
+  assert.deepEqual([calls.perMinute, calls.silent], [41, { turn: 'Platform' }])
+})

@@ -4,6 +4,7 @@ import { routes } from './calls.ts'
 import { alarm, alarmSteps, lookAtTroubles, turnClock } from './clock.ts'
 import { createSteps } from './create.ts'
 import { formSteps } from './forms.ts'
+import { Figures } from './figures.ts'
 import { GitHub, type Sign } from './github.ts'
 import { blockSteps } from './block.ts'
 import { imageSteps, takeImage } from './image.ts'
@@ -27,7 +28,7 @@ import { whoAsks, type Settings as SignIn } from './who-asks.ts'
 
 export type Parts = {
   settings: Settings; database: string; github: { app: number; url?: string; sign: Sign }; maps: Maps; registry: Registry; proofs: Checker; signIn: SignIn; port: number
-  outside?: Store; fresh?: number; log?: (line: object) => void; pace?: number          // pace: how fast the loops turn, for tests
+  outside?: Store; figures?: string; fresh?: number; log?: (line: object) => void; pace?: number          // pace: how fast the loops turn, for tests
 }
 export type Program = { pave: Pave; news: News; server: Server; port: number; stop: () => Promise<void> }
 
@@ -40,7 +41,7 @@ function together(...all: Record<string, Handler>[]): Record<string, Handler> {
 
 /** Everything a Pave needs, without the loops. */
 export function putTogether(parts: Parts): { pave: Pave; news: News } {
-  const github = new GitHub(parts.github), records = new Records(openDatabase(parts.database)), pave = new Pave({ settings: parts.settings, records, github, maps: parts.maps, registry: parts.registry, proofs: parts.proofs, ours: new Ours(github, parts.fresh, keptIn(records.sql)), log: parts.log })
+  const github = new GitHub(parts.github), records = new Records(openDatabase(parts.database)), pave = new Pave({ settings: parts.settings, records, github, maps: parts.maps, registry: parts.registry, proofs: parts.proofs, ours: new Ours(github, parts.fresh, keptIn(records.sql)), figures: parts.figures ? new Figures(parts.figures, parts.fresh) : undefined, log: parts.log })
   pave.steps = new Steps(pave.records, together(imageSteps(pave), createSteps(pave), releaseSteps(pave), orderSteps(pave), formSteps(pave), secretSteps(pave), blockSteps(pave), alarmSteps(pave), previewSteps(pave)), line => pave.log(line), parts.pace)
   return { pave, news: new News(pave, { image: takeImage(pave), preview: takePreview(pave) }, parts.pace) }
 }
