@@ -144,11 +144,11 @@ test('Each new component brings its starter code, and what is there stays as it 
   assert.match(text('tables/0003-work.sql'), /^create table work/)
   assert.doesNotMatch(text('app.yaml'), /asked: \{type: topic, /)
 
-  // A second job works on the same table, so the table is not made twice.
+  // A second job works on the same table, so the table is not made twice. Each one has its own lines in it.
   const second = await pave('app add tidy --type job --schedule "by hand"')
   assert.equal(second.exit, 0, second.err)
   assert.equal(readdirSync(join(folder, 'tables')).length, 4)
-  assert.equal(text('tables/test-data.sql').match(/insert into days/g)?.length, 1)
+  assert.deepEqual(text('tables/test-data.sql').match(/insert into days \(component, day\) values \('[\w-]+'/g), ["insert into days (component, day) values ('payout-file'", "insert into days (component, day) values ('tidy'"])
 })
 
 test('No type called background-worker', async t => {

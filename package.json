@@ -21,7 +21,7 @@
     "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@pavedroads/golden-paths": "github:pavedroads/platform-golden-paths#49de867cdf7c723b147c63ca95e6dc3927fb9ce5",
+    "@pavedroads/golden-paths": "github:pavedroads/platform-golden-paths#fa77c087451737abce1f7ca05f78095a145c7bdb",
     "@types/node": "26.6.12",
     "typescript": "7.1.2"
   }
