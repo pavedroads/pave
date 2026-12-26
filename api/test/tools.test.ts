@@ -22,7 +22,9 @@ async function begun(t: TestContext, name = 'platform-workflows', makes = {}) {
     const said = await ask()
     assert.equal(said.status, 202, JSON.stringify(said.body))
     const { record } = said.body
-    await w.until('it waits for a yes, or it ended', async () => (await asks(w, program)).length > 0 || (await program.pave.records.row(record))!.state !== 'open', () => { it.turn(); w.porthos() })
+    // The step asks first, and writes down a moment later that it waits.
+    const waits = async () => (await asks(w, program)).length > 0 && /^a yes from /.test((await program.pave.steps.waitsFor(record))?.for ?? '')
+    await w.until('it waits for a yes, or it ended', async () => await waits() || (await program.pave.records.row(record))!.state !== 'open', () => { it.turn(); w.porthos() })
     return { said, record: record as string }
   }
   const ends = (record: string) => w.until('it ends', async () => (await program.pave.records.row(record))!.state !== 'open', () => { it.turn(); w.porthos() })

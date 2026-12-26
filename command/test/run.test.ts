@@ -263,6 +263,13 @@ test('A run that was killed leaves programs behind, and --stop or the next run e
   await Promise.all([next.stop(), beside.stop()])
 })
 
+test('A laptop without Docker: --stop finds nothing of the app, and says so', async t => {
+  const { pave, write, folder } = await platform(t)
+  write('app.yaml', file('alone', ''))
+  const ran = await pave('app run --stop --json', { more: { PATH: folder } })
+  assert.deepEqual([ran.exit, JSON.parse(ran.out)], [0, { stopped: 0 }])
+})
+
 test('A wrong answer in a file of the team is said before anything starts', async t => {
   const { pave, write } = await platform(t)
   write('app.yaml', file('shows', '    calls: [payments]\n'))

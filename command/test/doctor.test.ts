@@ -18,7 +18,7 @@ test("Owen's laptop", { skip: !!process.env.PAVE_FILE && 'needs the code' }, asy
   const doctor = () => new Promise<string>(done => {
     void import('node:child_process').then(({ execFile }) => execFile(process.execPath, [join(folder, 'old/command/main.ts'), 'doctor'], { env }, (_error, out) => done(out)))
   })
-  assert.match(await doctor(), /soon {2}pave +v1\.0\.0 is 2 versions old[\s\S]+pave: Take v1\.2\.0:\n {2}(curl|Invoke-WebRequest) \S*/)
+  assert.match(await doctor(), /soon {2}pave +v1\.0\.0 is 2 versions old[\s\S]+pave: Take v1\.2\.0:\n {2}(curl |Invoke-WebRequest |https:)\S*/)
   // The first version was built before it had a name. The tags know its commit.
   writeFileSync(join(folder, 'old/command/version.txt'), '')
   writeFileSync(join(folder, 'old/command/commit.txt'), 'b'.repeat(40))

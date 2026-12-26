@@ -1,7 +1,7 @@
 // Starts the real command, as a person does, against the stand-in. Nothing here touches the keys, folders or browser of whoever runs the tests.
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { TestContext } from 'node:test'
@@ -17,7 +17,7 @@ export const terminal = process.platform === 'linux' && spawnSync('script', ['--
 
 /** A folder, a platform and a command of one test. */
 export async function platform(t: TestContext) {
-  const it = await new StandIn().listen(), folder = mkdtempSync(join(tmpdir(), 'pave-test-'))
+  const it = await new StandIn().listen(), folder = realpathSync(mkdtempSync(join(tmpdir(), 'pave-test-')))
   t.after(() => { it.stop(); rmSync(folder, { recursive: true, force: true }) })
   it.repositories = join(folder, '.github')
   // A browser that signs in by itself: it opens the address and follows it back. Not every system knows the names below .localhost, so it asks this computer and only says the name.

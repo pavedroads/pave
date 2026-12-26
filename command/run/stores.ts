@@ -143,7 +143,8 @@ const lives = (pid: number) => { try { return process.kill(pid, 0) } catch { ret
 /** By their ids, so that a run that ends late never stops what a new one has started. */
 export const stop = (containers: string[]) => { if (containers.length) docker('stop', '-t', '5', ...containers) }
 export function stopAll(app: string): number {
-  const there = docker('ps', '--quiet', '--filter', `label=dev.pavedroads.app=${app}`).stdout.split('\n').filter(Boolean)
+  // Without Docker on this laptop there is no answer at all, and nothing to stop.
+  const there = docker('ps', '--quiet', '--filter', `label=dev.pavedroads.app=${app}`).stdout?.split('\n').filter(Boolean) ?? []
   stop(there)
   return there.length
 }

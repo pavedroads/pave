@@ -8,6 +8,8 @@ Type it in the folder of your app. It builds the app and starts each component t
 
 Nothing you do there reaches anybody else. Your laptop never sees a database or a key of ours.
 
+On Windows it builds with the shell that [Git for Windows](https://gitforwindows.org/) brings along, because the build line of an app is written for `sh`.
+
 `pave` tells each component to listen on `127.0.0.1` only, so nobody else in your network reaches it. The address stands in `LISTEN_ON`, and our starter code reads it there. A program that you wrote without our starter code has to read it too.
 
 ## What it keeps
