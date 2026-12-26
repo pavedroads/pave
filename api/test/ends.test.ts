@@ -9,7 +9,7 @@ const at = (day: string) => Date.parse(`${day}T08:00:00Z`)
 async function scene(t: TestContext, day: string) {
   const w = await world(t), { github } = w
   t.mock.timers.enable({ apis: ['Date'], now: at(day) })
-  github.commit('org', { 'repositories.yaml': `${github.file('org', 'repositories.yaml')}images: platform\nplatform-agents: platform\nteam-platform: platform\n` })
+  github.commit('org', { 'repositories.yaml': `${github.file('org', 'repositories.yaml')}platform-images: platform\nplatform-agents: platform\nteam-platform: platform\n` })
   github.addRepo('platform-images', { 'java-25.yaml': IMAGE('java-25', 'base', '2027-09'), 'node-26.yaml': IMAGE('node-26', 'base', '2028-04'), 'nats.yaml': IMAGE('nats', 'server', '2027-09'), 'tests.yaml': 'nothing: {to: do, with: us' })
   github.addRepo('platform-agents'); github.addRepo('team-platform', { 'org/calendar.yaml': '# Nothing yet\n' })
   for (const [app, base] of [['payments', 'java-25'], ['payouts', 'node-26']] as const) github.addRepo(`product-api-${app}`, { 'app.yaml': `apiVersion: pavedroads.dev/v1\nkind: App\nname: ${app}\nowner: checkout\npurpose: x\ntier: standard\ndata: internal\ncomponents:\n  api: {type: api}\n`, Dockerfile: `FROM ghcr.io/pavedroads/images/${base}:2026.12.25@sha256:${'1'.repeat(64)}\nCOPY build /app\n` })
