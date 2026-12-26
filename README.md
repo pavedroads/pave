@@ -37,7 +37,7 @@ Outside a cluster it says what it misses. Ctrl C stops it.
 
 ## Try it in five minutes
 
-You need Node 26, and Docker for one small database that the tests of `api/` start. It ends by itself ten minutes after the last test.
+You need Node 26, Docker, and GitHub's program [`gh`](https://cli.github.com), 2.72 or newer. No sign-in is needed. Docker runs one small database for the tests of `api/`, which ends by itself ten minutes after the last test.
 
 ```
 npm ci --ignore-scripts

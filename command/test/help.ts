@@ -1,7 +1,7 @@
 // Starts the real command, as a person does, against the stand-in. Nothing here touches the keys, folders or browser of whoever runs the tests.
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { TestContext } from 'node:test'
@@ -20,11 +20,10 @@ export async function platform(t: TestContext) {
   const it = await new StandIn().listen(), folder = mkdtempSync(join(tmpdir(), 'pave-test-'))
   t.after(() => { it.stop(); rmSync(folder, { recursive: true, force: true }) })
   it.repositories = join(folder, '.github')
-  // A browser that signs in by itself: it opens the address and follows it back.
+  // A browser that signs in by itself: it opens the address and follows it back. Not every system knows the names below .localhost, so it asks this computer and only says the name.
   const bin = join(folder, '.bin')
   mkdirSync(bin)
-  writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" >> "${join(folder, '.opened')}"\nexec "${process.execPath}" -e 'const a=process.argv[1];const u=new URL(a);if(u.pathname.endsWith("/auth"))fetch("http://127.0.0.1:"+u.port+u.pathname+u.search,{headers:{host:u.host},redirect:"manual"}).then(async r=>fetch(r.headers.get("location")||a))' "$1"\n`)
-  chmodSync(join(bin, 'xdg-open'), 0o755)
+  for (const name of ['xdg-open', 'open']) writeFileSync(join(bin, name), `#!/bin/sh\necho "$1" >> "${join(folder, '.opened')}"\nexec "${process.execPath}" -e 'const u=new URL(process.argv[1]);if(u.pathname.endsWith("/auth"))require("http").get({host:"127.0.0.1",port:u.port,path:u.pathname+u.search,headers:{host:u.host}},r=>fetch(r.headers.location))' "$1"\n`, { mode: 0o755 })      // Linux calls it by the first name, a Mac by the second
   const env: Record<string, string> = {
     PATH: `${bin}:${process.env.PATH}`, HOME: folder, PAVE_HOME: join(folder, '.pave'), PAVE_ADDRESS: it.address, PAVE_LOOK_EVERY: '0', DISPLAY: ':99', NO_COLOR: '1', LANG: 'C.UTF-8',
     GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0', PAVE_LETTERS: join(folder, '.letters'),

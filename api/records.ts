@@ -55,7 +55,7 @@ export class Records {
       const [open] = await sql<{ record: string }[]>`select r.record from keys k join records r using (record) where k.ask_digest = ${digest} and r.state = 'open' limit 1`
       const record = open?.record ?? await this.number(sql, ask.prefix ?? 'R')
       if (!open) {
-        await sql`insert into records ${sql({ record, ask: ask.ask, app: ask.app ?? null, team: ask.team ?? null, person: ask.person, reason: ask.reason ?? null })}`
+        await sql`insert into records ${sql({ record, ask: ask.ask, app: ask.app ?? null, team: ask.team ?? null, person: ask.person, reason: ask.reason ?? null, asked_at: new Date(Date.now()) })}`
         await this.add(sql, record, ask.person, 'asked', { ...ask.what, ...(ask.reason ? { reason: ask.reason } : {}) })     // the entries say all that the top says, so nobody can change it unseen
         await this.plan(sql, record, typeof ask.steps === 'function' ? ask.steps(record) : ask.steps)
         await ask.also?.(sql, record)
@@ -71,7 +71,7 @@ export class Records {
   }
 
   private async plan(sql: Inside, record: string, steps: Plan, after = 0): Promise<void> {
-    if (steps.length > 0) await sql`insert into steps ${sql(steps.map(({ name, input = {} }, i) => ({ record, n: after + i + 1, name, input: sql.json(input) })))}`
+    if (steps.length > 0) await sql`insert into steps ${sql(steps.map(({ name, input = {} }, i) => ({ record, n: after + i + 1, name, input: sql.json(input), not_before: new Date(Date.now()) })))}`
   }
 
   private async add(sql: Inside, record: string, who: string, what: string, given: Record<string, any> = {}): Promise<Entry> {

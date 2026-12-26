@@ -11,9 +11,9 @@ import { world } from './world.ts'
 
 const at = (text: string) => Date.parse(text)
 async function scene(t: TestContext, now: string) {
+  t.mock.timers.enable({ apis: ['Date'], now: at(now) })      // before all else: a clock that jumps back in the middle of a test stops what waits for a later hour
   const w = await world(t)
   w.github.addRepo('platform-agents'); w.github.addRepo('platform-clusters')
-  t.mock.timers.enable({ apis: ['Date'], now: at(now) })
   const { pave } = w.pave(), hourly = TIMED.filter(one => one.repository === 'org'), events = (repository: string) => w.github.repo(repository).events.map(event => event.type)
   return { w, pave, hourly, events, go: (time: string) => t.mock.timers.setTime(at(time)) }
 }
