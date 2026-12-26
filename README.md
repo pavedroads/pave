@@ -2,6 +2,12 @@
 
 Pave, the front door of Paved Roads: the command `pave`, the API behind it, our pages in the portal, and the programs that bring a version live. A team starts an app, changes it, brings it to every customer and goes back, without waiting for another team. Pave asks for a yes where one is needed, and can never give one itself. What it promises, and how far it is: [the spec](openspec/changes/build-pave/proposal.md), and [what is done and what is not](openspec/changes/build-pave/tasks.md).
 
+![The command, the portal and the approval machine call Pave's API, which opens and merges changes in platform-deployments. The API, the cell maker and the release controller never call each other. Each writes its own line into a note of the app, and OpenRiti runs what the cell maker writes.](docs/drawings/programs.png)
+
+*Its source is [programs.drawio](docs/drawings/programs.drawio), and [this is how to change it](https://pavedroads.github.io/company-handbook/do/change-a-drawing/).*
+
+The three programs in the middle never call each other. They meet in **the note of an app**: one small object in the cluster for each app and each environment, such as `pave-release-refunds-production`. Each of them writes its own lines there, and reads those of the others.
+
 Paved Roads is an invented payments firm on a real platform. Everything here is public.
 
 ## Who it is for
@@ -63,6 +69,10 @@ node cells/show.ts ../parts refunds production
 - Nobody has moved an app to another team, or ended one with a database.
 
 ## How a release moves
+
+![A new version in production starts without calls, then gets 10 of 100, 50 of 100 and all calls, and is Latest when the old copies have changed too. If it does worse, goes down, or one person asks, every call goes back to the old version at once.](docs/drawings/release.png)
+
+*Its source is [release.drawio](docs/drawings/release.drawio), and [this is how to change it](https://pavedroads.github.io/company-handbook/do/change-a-drawing/).*
 
 A new version starts beside the old one. Once its copies are ready it gets 10 of 100 calls, then 50, then all. Each step takes at least ten minutes and 200 calls, and with every call it stays for half an hour before it is Latest. While as many apps release as the clusters can carry, the next one waits and says for whom.
 

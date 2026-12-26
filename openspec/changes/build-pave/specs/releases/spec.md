@@ -47,3 +47,21 @@ Once its copies are ready, Pave SHALL send a version 10%, 50%, then all calls, e
 #### Scenario: 03:12
 - **WHEN** refunds v1.2.0 fails 4 in 100 calls, and Chloe, on call, types `pave release rollback refunds --reason INC-209`
 - **THEN** within 5 minutes every call is with v1.1.0 (R-1093)
+
+### Requirement: The README opens with who calls whom
+The README SHALL open with a drawing of Pave's programs, the note in which they meet, and where a yes comes from. It SHALL have a box for every program that `main.ts` can start, and each box SHALL lead to its folder.
+
+#### Scenario: A fifth program
+- **WHEN** Mateo adds a program to `main.ts`, and leaves the drawing as it was
+- **THEN** the test fails, and names the program
+
+#### Scenario: A release stands still
+- **WHEN** Elin opens the README for the first time, because the share of a release does not move
+- **THEN** the drawing shows that the release controller writes `state`, and leads to `releases/`
+
+### Requirement: A drawing shows every step of a release
+Below "How a release moves" the README SHALL show each step of a release in production, and every way back. The drawing SHALL know every step that `releases/releases.ts` knows, and no other.
+
+#### Scenario: A step at 25 of 100 calls
+- **WHEN** somebody adds a step between 10 and 50, and leaves the drawing as it was
+- **THEN** the test fails, and names the step
