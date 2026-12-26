@@ -66,7 +66,7 @@ export function readMember(org: Org, team: string, body: any): Member {
   if (body.leaves || body.to !== undefined) {
     if (!had) throw wrong(`${called(person)} is not in ${called(team)}`)
     const leads = [...org.teams.values()].filter(one => one.lead === person && (body.leaves || one.name === team)).map(one => called(one.name))
-    if (leads.length) throw limit(`${called(person)} answers for ${list(leads)}. Name somebody else as the lead first, in org/teams`, '/no/not-a-word/', { fix: `org/teams/${team}.yaml` })
+    if (leads.length) throw limit(`${called(person)} answers for ${list(leads)}. Name somebody else as the lead first, in company-org/teams`, '/no/not-a-word/', { fix: `company-org/teams/${team}.yaml` })
     if (body.leaves) return { team, person, leaves: true, teams: [...org.teams.values()].filter(one => one.members[person]).map(one => one.name) }
     const to = named(body.to, 'A team'), next = org.teams.get(to)
     if (!next) throw notThere(`There is no team called ${to}. There is ${list([...org.teams.keys()])}`)
@@ -86,7 +86,7 @@ export function readMember(org: Org, team: string, body: any): Member {
 /** The sign-in knows a real person by the number of their account, because a name can be given up and taken by a stranger. Stand-ins have none. */
 export async function numberFor(pave: Pave, org: Org, person: string, asker: string): Promise<number | undefined> {
   if (org.accounts.has(person) || org.people.has(person) || !org.accounts.has(asker)) return undefined
-  const { github } = pave, found = await github.with('org', { contents: 'read' }).get(`${github.settings.url}/users/${person}`)
+  const { github } = pave, found = await github.with('company-org', { contents: 'read' }).get(`${github.settings.url}/users/${person}`)
   if (!found?.id) throw notThere(`GitHub has no account called ${person}`)
   return found.id
 }
@@ -150,7 +150,7 @@ export function formSteps(pave: Pave): Record<string, Handler> {
   const team = file(job => {
     const ask = job.input as NewTeam
     return {
-      repository: 'org', title: `Start the team ${ask.name}`, waits: job.input.waits, text: [`${called(job.row.person)} starts the team ${ask.name}: ${ask.purpose}.`],
+      repository: 'company-org', title: `Start the team ${ask.name}`, waits: job.input.waits, text: [`${called(job.row.person)} starts the team ${ask.name}: ${ask.purpose}.`],
       files: async main => ({
         [`teams/${ask.name}.yaml`]: stringify({ apiVersion: 'pavedroads.dev/v1', kind: 'Team', name: ask.name, purpose: ask.purpose, lead: ask.lead, buddy: ask.buddy, budget: ask.budget, ...(job.input.invented ? { invented: true } : {}), members: ask.members }, { lineWidth: 0 }),
         'repositories.yaml': withLine(await main('repositories.yaml') ?? '', `team-${ask.name}`, ask.name),
@@ -160,7 +160,7 @@ export function formSteps(pave: Pave): Record<string, Handler> {
   const person = file(job => {
     const ask = job.input as Member, path = `teams/${ask.team}.yaml`, what = ask.leaves ? 'leaves' : ask.to ? `goes to ${called(ask.to)}, from` : ask.away === undefined ? `is ${ask.role} in` : ask.away ? `is away until ${ask.away}, in` : 'is back in'
     return {
-      repository: 'org', title: `${called(ask.person)} ${what} ${called(ask.team)}`, waits: job.input.waits, text: [`${called(job.row.person)} asks for it.`],
+      repository: 'company-org', title: `${called(ask.person)} ${what} ${called(ask.team)}`, waits: job.input.waits, text: [`${called(job.row.person)} asks for it.`],
       files: async main => {
         const text = await main(path)
         if (text === undefined) throw new End('failed', `There is no team ${ask.team} any more`)
@@ -200,13 +200,13 @@ export function formSteps(pave: Pave): Record<string, Handler> {
 
   /** Two people let somebody in again whom Security had put out (`hurry.ts`). Every line that went then is written again as it stood, into the files as they are now. One of Security reads it, as for every new account. */
   const backIn: Handler = async job => {
-    const { person, out, people } = job.input, repo = pave.github.with('org', { contents: 'read' })
+    const { person, out, people } = job.input, repo = pave.github.with('company-org', { contents: 'read' })
     if ((await pave.records.row(out))?.state === 'open') return { wait: 5, for: `${out} to end` }
     const entries = await pave.records.entries(out), gone = entries.find(entry => entry.what === 'merged')?.data
     if (!gone || gone.nothing) { job.say('pave', 'line-stayed', { person }); return { done: {} } }
     const before = (await repo.get(`/git/commits/${gone.commit}`)).parents[0].sha as string, teams: string[] = entries[0]!.data.teams ?? []
     const turn = await request(pave, job, {
-      repository: 'org', title: `${called(person)} comes back`, waits: job.input.waits, text: [`Decided on the approval page${people > 1 ? ', by two people' : ''}. Who and why stands in the run record. Each line is as it stood before.`],
+      repository: 'company-org', title: `${called(person)} comes back`, waits: job.input.waits, text: [`Decided on the approval page${people > 1 ? ', by two people' : ''}. Who and why stands in the run record. Each line is as it stood before.`],
       files: async main => {
         const files: Record<string, string> = {}
         for (const [path, keys] of [...teams.map(team => [`teams/${team}.yaml`, ['members']] as const), ['accounts.yaml', []] as const]) {
@@ -227,23 +227,23 @@ export function formSteps(pave: Pave): Record<string, Handler> {
     return turn
   }
 
-  /** One ask, two files. The line in org comes first, with a yes from each team. Only then can the check of the app read it, and app.yaml follows by itself. */
+  /** One ask, two files. The line in company-org comes first, with a yes from each team. Only then can the check of the app read it, and app.yaml follows by itself. */
   const move: Handler = async job => {
     const { app } = job.row, { from, to, waits } = job.input
     const line = await request(pave, job, {
-      repository: 'org', title: `${app} goes to ${called(to)}`, waits, text: [`${called(job.row.person)} asks that ${app} moves from ${called(from)} to ${called(to)}. The line in app.yaml follows.`],
+      repository: 'company-org', title: `${app} goes to ${called(to)}`, waits, text: [`${called(job.row.person)} asks that ${app} moves from ${called(from)} to ${called(to)}. The line in app.yaml follows.`],
       files: async main => ({ 'repositories.yaml': withNews(await main('repositories.yaml') ?? '', app!, { team: to }) }),
     })
     if ('wait' in line) return line
-    await pave.ours.main('org', true)
+    await pave.ours.main('company-org', true)
     try {
       const file = await bring(pave.github, job, {
-        repository: app!, title: `${app} belongs to ${called(to)}`, waits: `the check of ${app}`, reads: 'org', text: ['org says so already, with a yes from each team. This is the second half.'],
+        repository: app!, title: `${app} belongs to ${called(to)}`, waits: `the check of ${app}`, reads: 'company-org', text: ['company-org says so already, with a yes from each team. This is the second half.'],
         files: async main => ({ 'app.yaml': (await main('app.yaml') ?? '').replace(/^owner: .*$/m, `owner: ${to}`) }),
       })
       if ('wait' in file) return file
     } catch (error) {
-      throw error instanceof End ? new End('failed', `org says that ${app} belongs to ${called(to)}, and app.yaml still says ${called(from)}. Somebody of ${called(to)} has to change the line owner there`) : error
+      throw error instanceof End ? new End('failed', `company-org says that ${app} belongs to ${called(to)}, and app.yaml still says ${called(from)}. Somebody of ${called(to)} has to change the line owner there`) : error
     }
     job.say('pave', 'moved', { from, to })
     return { done: {} }
@@ -265,7 +265,7 @@ export function formSteps(pave: Pave): Record<string, Handler> {
   })
   const mark: Handler = async job => {
     const turn = await bring(pave.github, job, {
-      repository: 'org', title: `${job.row.app} is retired`, waits: 'a yes from Security', text: [`${called(job.row.person)} retired ${job.row.app}. Its name is never given again.`],
+      repository: 'company-org', title: `${job.row.app} is retired`, waits: 'a yes from Security', text: [`${called(job.row.person)} retired ${job.row.app}. Its name is never given again.`],
       files: async main => ({ 'repositories.yaml': withNews(await main('repositories.yaml') ?? '', job.row.app!, { team: job.row.team!, retired: job.row.asked_at.toISOString() }) }),
     })
     if ('done' in turn) job.say('pave', 'retired', turn.done)
@@ -275,7 +275,7 @@ export function formSteps(pave: Pave): Record<string, Handler> {
   const endTeam = file(job => {
     const { team } = job.row, wiki = `team-${team}`
     return {
-      repository: 'org', title: `${called(team!)} ends`, waits: job.input.waits, text: [`${called(job.row.person)} asks for it. The team owns nothing any more, and its wiki stays readable.`],
+      repository: 'company-org', title: `${called(team!)} ends`, waits: job.input.waits, text: [`${called(job.row.person)} asks for it. The team owns nothing any more, and its wiki stays readable.`],
       files: async main => {
         const text = await main('repositories.yaml') ?? '', since = job.row.asked_at.toISOString().slice(0, 10)
         return { [`teams/${team}.yaml`]: null, 'repositories.yaml': listOf(text).has(wiki) ? withNews(text, wiki, { retired: since }) : `${text.trimEnd()}\n${wiki}: {team: ${team}, retired: ${since}}\n` }

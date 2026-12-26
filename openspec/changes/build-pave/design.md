@@ -6,7 +6,7 @@ Pave runs in the platform cluster. The engine is OpenRiti v1.4.0-m.4. On 25 Dece
 ## Goals / Non-Goals
 **Goals:** one door for people, scripts and agents. No team waits for Platform. A break-in at Pave opens no lock in front of production.
 
-**Non-Goals:** who must say yes (`security-guardrails/approval`), what a version means (`specs/release`), how a cell file (what runs in one place) becomes OpenRiti's objects (`platform-clusters/delivery`).
+**Non-Goals:** who must say yes (`security-guardrails/approval`), what a version means (`company-specs/release`), how a cell file (what runs in one place) becomes OpenRiti's objects (`platform-clusters/delivery`).
 
 ## Decisions
 
@@ -26,11 +26,11 @@ The whole command:
 
 **Pave asks GitHub.** 24 repositories once a minute are 1,440 questions an hour, and GitHub allows an App 5,000. Its call for a look names the finding of an exception (`security-guardrails/exceptions`). Looked at: GitHub calling us, at a public address.
 
-**One list ties an app to its repository.** `api/apps.ts` makes it from `org/repositories.yaml`, and is the only place that builds the name of a repository or takes one apart. Everything that Pave keeps stands under the app's own name, so a new repository name changes no record, no mark and no key. The client of GitHub (`api/github.ts`) asks that list which names a repository can have now, the likeliest first. A token is made for a name, so the name that gets one is the right one. Looked at: following GitHub's own way from the old name to the new one. It works for reading, but no token is made for an old name, and images are not led on at all. An image counts only when its record has GitHub's number of the repository too, because an owner could make a new `payments` once the first one is called `product-api-payments`.
+**One list ties an app to its repository.** `api/apps.ts` makes it from `company-org/repositories.yaml`, and is the only place that builds the name of a repository or takes one apart. Everything that Pave keeps stands under the app's own name, so a new repository name changes no record, no mark and no key. The client of GitHub (`api/github.ts`) asks that list which names a repository can have now, the likeliest first. A token is made for a name, so the name that gets one is the right one. Looked at: following GitHub's own way from the old name to the new one. It works for reading, but no token is made for an old name, and images are not led on at all. An image counts only when its record has GitHub's number of the repository too, because an owner could make a new `payments` once the first one is called `product-api-payments`.
 
 **Pave's GitHub key has a key service of its own** (OpenBao, sign only). A thief in the platform cluster can open pull requests and make a version, but give no yes.
 
-**A yes for something that is no pull request** (a look inside, a production secret): `pave-approval` fetches the ask from our API, shows it and signs a short permit (`specs/evidence`), which production checks. A secret is sealed on the laptop with production's public key, built into the command. The permit names the digest of the sealed value, and comes to Pave with the answer, never into our store. Both people compare the first 16 letters of that digest: with fewer, a thief could find a value that fits.
+**A yes for something that is no pull request** (a look inside, a production secret): `pave-approval` fetches the ask from our API, shows it and signs a short permit (`company-specs/evidence`), which production checks. A secret is sealed on the laptop with production's public key, built into the command. The permit names the digest of the sealed value, and comes to Pave with the answer, never into our store. Both people compare the first 16 letters of that digest: with fewer, a thief could find a value that fits.
 
 **`pave app run` stays on the laptop.** Our database image runs there, in Docker or a program like it, and files of the team answer for what the app calls. Looked at: calls into development, which need a pass that names the person.
 

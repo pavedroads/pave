@@ -10,7 +10,7 @@ import { appFile, world, type World } from './world.ts'
 const OUTSIDE = 'pavedroads-pave-approval[bot]', PORTHOS = 'pavedroads-porthos[bot]', image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
 async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\nplatform-clusters: platform\n`, 'accounts.yaml': 'a-real-account: 12345678\nowen-price: 23456789\n' })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\nplatform-clusters: platform\n`, 'accounts.yaml': 'a-real-account: 12345678\nowen-price: 23456789\n' })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {}); w.github.addRepo('platform-clusters', {}); if (!w.github.repos.has('security-scanning-results')) w.github.addRepo('security-scanning-results', {})
   const get = async (program: { port: number }, path: string, who = 'yuki-tanaka') => { const { status, body } = await w.call(program, who, 'GET', path); assert.equal(status, 200, JSON.stringify(body)); return body }
   const rings = (repository: string, what: string) => w.github.issue(repository, { title: `Alarm: ${what}`, labels: ['alarm'], by: OUTSIDE, body: `${what}.\n\nOn call: Chloe Dubois.\n\n<!-- pave-outside no-copy-ready production refunds -->` })
@@ -35,7 +35,7 @@ test("An alarm's issue that was opened while Pave was off gets its number and it
   assert.equal((await again.pave.records.sql`select 1 from records where ask = 'alarm'`).length, 2)
 })
 
-test("Marta's morning: what rings, what has a last day, which update waits and which merged by itself, and only her team sees it", async t => {
+test("Marta's morning: what rings, what has a last day, which update waits and which merged by itself, and only that team sees it", async t => {
   const { w, get, rings } = await scene(t), program = await w.start(), alarm = rings('product-api-refunds', 'refunds-api: slower than promised')
   const finding = { kind: 'flaw', what: null, id: 'CVE-2026-1234', package: 'openssl', serious: true, attacked: false, fix: '3.5.2', lastDay: '2027-01-08', holds: [], images: { [`refunds@${'a'.repeat(12)}`]: { version: 'v1.0.0', holds: false, exception: null } } }
   for (const one of [finding, { ...finding, id: 'CVE-2026-9', package: 'glibc', fix: null, lastDay: null }]) w.github.issue('security-scanning-results', { title: 'A flaw', labels: ['finding'], by: PORTHOS, body: `A flaw\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify(one)}\n\`\`\`` })      // the second has no fix yet, so no last day

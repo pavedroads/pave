@@ -31,7 +31,7 @@ export async function world(t: TestContext) {
   t.after(async () => { for (const end of ends.reverse()) await end() })                 // before the database goes, so it comes first here
   const [github, kube, registry, signIn, { url: database_ }] = await Promise.all([new StandInGitHub().listen(), new StandInKube().listen(), fakeRegistry(), standInSignIn(), database(t)])
   const app = github.addApp(APPROVAL.app - 4, 'pavedroads-pave', { ...RIGHTS }), keys = await standInKeyService(app), programs: Program[] = [], made: Pave[] = []
-  github.addRepo('org', ORG); github.addRepo('platform-deployments', { 'README.md': 'What runs where' }); github.addRepo('security-guardrails', GUARDRAILS); github.addRepo('platform-archetypes', ARCHETYPES); github.addRepo('security-scanning', {}); github.addRepo('security-scanning-results', {})
+  github.addRepo('company-org', ORG); github.addRepo('platform-deployments', { 'README.md': 'What runs where' }); github.addRepo('security-guardrails', GUARDRAILS); github.addRepo('platform-archetypes', ARCHETYPES); github.addRepo('security-scanning', {}); github.addRepo('security-scanning-results', {})
   github.rule = { check: APPROVAL.check, app: APPROVAL.app }
   // Seen at GitHub: for a package that nobody ever pushed, its store gives no pass (403). It does not say that there is none.
   const packages = new Set<string>(), put = registry.manifest, document = registry.registry.document.bind(registry.registry)
@@ -78,9 +78,9 @@ export async function world(t: TestContext) {
         if (cell.environment !== 'production' && image !== cell.image) kube.healthy(cell.app, cell.environment)
       }
     },
-    /** `people.yml` in org: makes the repository of each new line, and gives another name to one that has `was`. */
+    /** `people.yml` in company-org: makes the repository of each new line, and gives another name to one that has `was`. */
     people: () => {
-      for (const [name, line] of Object.entries<any>(parse(github.file('org', 'repositories.yaml')!))) {
+      for (const [name, line] of Object.entries<any>(parse(github.file('company-org', 'repositories.yaml')!))) {
         if (github.repos.has(name)) continue
         if (line.was && github.repos.has(line.was)) github.rename(line.was, name); else github.addRepo(name, { 'README.md': `# ${name}` }, 'Initial commit')
       }

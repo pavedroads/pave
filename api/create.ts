@@ -1,4 +1,4 @@
-// A new app: one line in `org`, a repository, one commit with starter code, and the first version runs.
+// A new app: one line in `company-org`, a repository, one commit with starter code, and the first version runs.
 import { isTakenForApps, longestName, takenEndings } from '@pavedroads/specs/words'
 import { parse } from 'yaml'
 import { KEY } from '../cells/cells.ts'
@@ -54,12 +54,12 @@ async function fits(pave: Pave, org: Org, app: NewApp, record?: string): Promise
   const coming = asked.filter(one => one.data.name !== app.name && !apps.has(one.data.name) && (!record || number(one.record) < number(record))).reduce((all, { data }) => all + costs(data), 0)
   if (total + coming + pounds > budget) {
     const left = Math.max(0, budget - total - coming)
-    throw limit(`${called(app.team)} has £${left} left${coming ? `, after £${coming} for what is on its way` : ''}, and ${app.name} costs about £${pounds} a month. Ask for more in org/teams/${app.team}.yaml`, '/no/over-the-budget/', { limit: `£${budget} a month`, fix: `org/teams/${app.team}.yaml`, owner: app.team })
+    throw limit(`${called(app.team)} has £${left} left${coming ? `, after £${coming} for what is on its way` : ''}, and ${app.name} costs about £${pounds} a month. Ask for more in company-org/teams/${app.team}.yaml`, '/no/over-the-budget/', { limit: `£${budget} a month`, fix: `company-org/teams/${app.team}.yaml`, owner: app.team })
   }
   return { pounds, keeps: keeps(app) }
 }
 
-const taken = (name: string, { team }: Pick<Owned, 'team'>): No => new No(409, `${name} ${team ? `belongs to ${called(team)}` : 'has a line in org already'}. A name is never given twice`, '/no/name-is-taken/', team ? { owner: team } : {})
+const taken = (name: string, { team }: Pick<Owned, 'team'>): No => new No(409, `${name} ${team ? `belongs to ${called(team)}` : 'has a line in company-org already'}. A name is never given twice`, '/no/name-is-taken/', team ? { owner: team } : {})
 
 /** Limits come first: when one says no, nothing is made. */
 export async function mayCreate(pave: Pave, org: Org, app: NewApp): Promise<{ pounds: number; keeps: Keeps }> {
@@ -70,7 +70,7 @@ export async function mayCreate(pave: Pave, org: Org, app: NewApp): Promise<{ po
   // A second page or api of an app answers at <component>-<app>, such as desk-payouts. The cell maker refuses whoever comes later, and by then a repository would be there and the name used up.
   const there = (await pave.maps.all().catch(() => [])).find(({ app: other, wish }) => other !== app.name && wish.hosts?.includes(app.name))
   if (there) throw new No(409, `${there.app} answers at the address ${app.name} already. Take another name`, '/no/name-is-taken/', { owner: org.owned.get(there.app)?.team ?? there.app })
-  // A repository with code in it takes no starter code. Whoever hears that only after the line is in `org` has used up the name.
+  // A repository with code in it takes no starter code. Whoever hears that only after the line is in `company-org` has used up the name.
   const repository = newRepository(app), code = pave.github.with(repository, { contents: 'read' })
   try {
     const top = (await code.get('/git/ref/heads/main')).object.sha
@@ -84,13 +84,13 @@ export const startsWith = (type: string, keeps: Keeps): string => list([`one com
 export const costLine = (pounds: number): string => `cost about £${pounds} a month`
 
 export function createSteps(pave: Pave): Record<string, Handler> {
-  /** The one line in org that says whose it is. */
+  /** The one line in company-org that says whose it is. */
   const line: Handler = async job => {
     const { name, team } = job.input as NewApp, repository = newRepository(job.input as NewApp)
     // Two asks of the same second did not see each other. So the later one looks once more, before anything is made.
     if (!job.kept?.fits) try { await fits(pave, await pave.org(), job.input, job.record) } catch (error) { if (error instanceof No) throw new End('refused', error.message, { page: error.page }); throw error }
     const turn = await request(pave, job, {
-      repository: 'org', title: `${name} belongs to ${team}`, text: [`${called(job.row.person)} starts ${name}: ${job.input.purpose}.`, `Its repository is called ${repository}.`], waits: 'the check of pave-approval',
+      repository: 'company-org', title: `${name} belongs to ${team}`, text: [`${called(job.row.person)} starts ${name}: ${job.input.purpose}.`, `Its repository is called ${repository}.`], waits: 'the check of pave-approval',
       files: async main => {
         const text = await main('repositories.yaml') ?? '', had = listOf(text).get(name)
         // Somebody wrote a line of their own while this ask was on its way. Then the name is theirs, and what lies in their repository too.
@@ -98,7 +98,7 @@ export function createSteps(pave: Pave): Record<string, Handler> {
         return { 'repositories.yaml': had ? text : withLine(text, repository, team) }
       },
     })
-    if ('done' in turn) { await pave.ours.main('org', true); job.say('pave', 'name-is-yours', turn.done); return turn }
+    if ('done' in turn) { await pave.ours.main('company-org', true); job.say('pave', 'name-is-yours', turn.done); return turn }
     return { ...turn, keep: { ...turn.keep, fits: true } }
   }
 
@@ -109,7 +109,7 @@ export function createSteps(pave: Pave): Record<string, Handler> {
     try { there = await repo.get('/git/ref/heads/main') } catch (error) { if (!(error instanceof Refused)) throw error }
     if (there) { await fineAgain(pave, trouble); job.say('org-admin', 'repository-ready', { repository: await pave.onGitHub(name) }); return { done: { first: there.object.sha } } }
     if (Date.now() - since < 30 * 60_000) return { wait: 5, for: 'the repository', keep: { since } }
-    await alarm(pave, trouble, 'platform', { page: pave.page(job.record), lines: ['The run `people` in `org` makes it, once the line of the app is on main', `${called(job.row.person)} started ${name}, and it goes on by itself when the repository is there`] })
+    await alarm(pave, trouble, 'platform', { page: pave.page(job.record), lines: ['The run `people` in `company-org` makes it, once the line of the app is on main', `${called(job.row.person)} started ${name}, and it goes on by itself when the repository is there`] })
     return { wait: 30, for: 'the repository, which is late. Platform is on it', keep: { since } }
   }
 

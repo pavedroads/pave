@@ -13,13 +13,13 @@ export const takeSite = (pave: Pave): Take => async (_, from) => {
 export function siteSteps(pave: Pave): Record<string, Handler> {
   /** The builds that began after this ask. Every one of them has the change in it. */
   const builds = async (record: string): Promise<any[]> => {
-    const [asked] = await pave.records.entries(record), { data } = await pave.github.with('handbook', { contents: 'write', actions: 'read' }).news('/actions/workflows/site.yml/runs?per_page=30')
+    const [asked] = await pave.records.entries(record), { data } = await pave.github.with('company-handbook', { contents: 'write', actions: 'read' }).news('/actions/workflows/site.yml/runs?per_page=30')
     return ((data?.workflow_runs ?? []) as any[]).filter(run => run.head_branch === 'main' && Date.parse(run.created_at) >= Date.parse(asked!.at))
   }
   return {
     /** Somebody else's build may have begun meanwhile, or ours, when Pave died right after it asked. Then one is enough. */
     site: async job => {
-      if ((await builds(job.record)).length === 0) await pave.github.with('handbook', { contents: 'write', actions: 'read' }).post('/dispatches', { event_type: 'site', client_payload: { startedBy: 'pave', record: job.record } })
+      if ((await builds(job.record)).length === 0) await pave.github.with('company-handbook', { contents: 'write', actions: 'read' }).post('/dispatches', { event_type: 'site', client_payload: { startedBy: 'pave', record: job.record } })
       return { done: {} }
     },
     'site-online': async job => {

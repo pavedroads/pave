@@ -8,7 +8,7 @@ import { world } from './world.ts'
 
 test("Killed in the middle of a look: every word stands in the record once, and the look has one end", async t => {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() })
   w.kube.wish({ apiVersion: 'pavedroads.dev/v1', kind: 'Cell', app: 'refunds', environment: 'production', version: 'v1.4.0', image: `sha256:${'a'.repeat(64)}`, record: 'R-1', components: { api: { type: 'api' } } } as any); w.kube.healthy('refunds', 'production')
   const life = await w.lives(), { records } = w.pave().pave

@@ -18,7 +18,7 @@ export const asText = (text: string): string => text.toWellFormed()
   .replace(/\x1b[\]PX^_].*?(?:\x07|\x1b\\|$)/gs, '').replace(/(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]/g, '').replace(/\x1b[ -/]*[0-~]/g, '')
   .replace(/[\t\r\n\v\f\u2028\u2029]+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '')
 
-// The forms are those of `check/private.js` in `specs`, which only says that something is there. Here each one is taken out, and a few more.
+// The forms are those of `check/private.js` in `company-specs`, which only says that something is there. Here each one is taken out, and a few more.
 const FORMS: [RegExp, string][] = [
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, GONE], [/\beyJ[\w-]{8,}\.[\w-]{8,}(?:\.[\w-]*)?/g, GONE],
   [/\b(?:gh[pousr]_|github_pat_|glpat-|sk_live_|sk_test_|xox[abprs]-|AKIA|ASIA|AIza|hvs\.)[\w.-]{8,}/g, GONE], [/\b(bearer|basic)\s+[\w.~+/=-]{8,}/gi, `$1 ${GONE}`], [/:\/\/[^\s/@]+@/g, `://${GONE}@`],

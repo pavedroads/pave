@@ -8,7 +8,7 @@ import { parse } from 'yaml'
 import { compared } from '../do/check.ts'
 import { platform } from './help.ts'
 
-// The example company of specs: the same apps and teams as on our slides.
+// The example company of `company-specs`: the same apps and teams as on our slides.
 const company: Record<string, string> = readCompany(join(import.meta.dirname, '../../node_modules/@pavedroads/specs/company'))
 const refunds = company['product-api-refunds/app.yaml']
 const check = (text: string, main: Record<string, string> | undefined = company) => compared({ folder: '/nowhere/product-api-refunds', text }, main)
@@ -24,14 +24,14 @@ test('A typing mistake', () => {
 type Mistake = { what: string, file: string, from: string, to: string, says?: string[] }
 const mistakes: Mistake[] = parse(readFileSync(join(import.meta.dirname, '../../node_modules/@pavedroads/specs/contracts/app-file/v1/mistakes.yaml'), 'utf8'))
 
-test('The example lines of specs get the same answer here as on a pull request', () => {
+test('The example lines of company-specs get the same answer here as on a pull request', () => {
   assert.ok(mistakes.length >= 47)
   for (const { what, file, from, to, says = [] } of mistakes) {
     assert.ok(company[file].includes(from), what)
     const { exit, lines } = compared({ folder: `/nowhere/${file.split('/')[0]}`, text: company[file].replace(from, () => to) }, company)
     // Here the first sentence and the rest stand on lines of their own, because a person reads them.
     const said = lines.filter(line => !line.startsWith('More: ')).join(' ')
-    for (const line of says) assert.ok(said.includes(`app.yaml ${line}`), `${what}\nspecs:   ${line}\nhere:    ${said}`)
+    for (const line of says) assert.ok(said.includes(`app.yaml ${line}`), `${what}\ncompany-specs: ${line}\nhere:          ${said}`)
     assert.equal(exit, says.length ? 3 : 0, `${what}: ${said}`)
   }
 })
@@ -45,11 +45,11 @@ test('A file that nobody can read', async t => {
 })
 
 test('Two lines for one app: the file is still read, and the wrong one of the two hears it', () => {
-  const two = { ...company, 'org/repositories.yaml': company['org/repositories.yaml'].replace('product-api-refunds: checkout', 'product-api-refunds: checkout\napp-web-refunds: settlement') }
-  assert.notEqual(two['org/repositories.yaml'], company['org/repositories.yaml'])
+  const two = { ...company, 'company-org/repositories.yaml': company['company-org/repositories.yaml'].replace('product-api-refunds: checkout', 'product-api-refunds: checkout\napp-web-refunds: settlement') }
+  assert.notEqual(two['company-org/repositories.yaml'], company['company-org/repositories.yaml'])
   assert.equal(check(refunds, two).exit, 0)
   assert.match(check(refunds.replace('openTo:', 'openFor:'), two).lines[0], /openFor is not a key/)
-  assert.match(compared({ folder: '/nowhere/product-web-refunds', text: refunds }, two).lines[0], /org says refunds lives in product-api-refunds, and this repository is called product-web-refunds\./)
+  assert.match(compared({ folder: '/nowhere/product-web-refunds', text: refunds }, two).lines[0], /: company-org says refunds lives in product-api-refunds, and this repository is called product-web-refunds\./)
 })
 
 test('No rule says no', () => {
@@ -77,14 +77,14 @@ test('What will change', () => {
 })
 
 test('refunds gets its new repository name: the check compares with what main has of refunds, under whichever of the two names it lies there', () => {
-  const { 'product-api-refunds/app.yaml': file, 'org/repositories.yaml': lines, ...others } = company, bigger = file.replace(/production: \{size: medium\}/, 'production: {size: large}')
+  const { 'product-api-refunds/app.yaml': file, 'company-org/repositories.yaml': lines, ...others } = company, bigger = file.replace(/production: \{size: medium\}/, 'production: {size: large}')
   const line = { before: 'refunds: checkout', after: 'product-api-refunds: {team: checkout, was: refunds}' }, moments: Record<string, Record<string, string>> = {
-    'before': { 'refunds/app.yaml': file, 'org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.before) },
-    'org says it, and GitHub not yet': { 'refunds/app.yaml': file, 'org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.after) },
-    'after': { 'product-api-refunds/app.yaml': file, 'org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.after) },
+    'before': { 'refunds/app.yaml': file, 'company-org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.before) },
+    'company-org says it, and GitHub not yet': { 'refunds/app.yaml': file, 'company-org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.after) },
+    'after': { 'product-api-refunds/app.yaml': file, 'company-org/repositories.yaml': lines.replace('product-api-refunds: checkout', line.after) },
   }
   for (const [when, files] of Object.entries(moments)) {
-    assert.ok(files['org/repositories.yaml'].includes('refunds: '), when)
+    assert.ok(files['company-org/repositories.yaml'].includes('refunds: '), when)
     assert.deepEqual(check(file, { ...others, ...files }).lines.slice(1), ['Nothing changes, compared with main.'], when)
     const { exit, lines: said } = check(bigger, { ...others, ...files })
     assert.equal(exit, 0, `${when}: ${said.join('\n')}`)

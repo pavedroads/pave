@@ -15,7 +15,7 @@ const answered = (w: World, image: string, answer: string, why: string | null = 
 
 async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() })
   const program = await w.start(), { image } = w.build('refunds'), entries = async () => (await program.pave.records.entries((await program.pave.records.sql<{ record: string }[]>`select record from records where ask = 'image'`)[0]!.record)).map(one => one.what)
   await w.until('Porthos was asked', () => looks(w).length, () => { w.approve(); w.deploy() })

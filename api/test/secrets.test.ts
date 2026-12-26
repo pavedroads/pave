@@ -8,7 +8,7 @@ import { world, type World } from './world.ts'
 const sealed = () => randomBytes(90).toString('base64url')
 async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() })
   const program = await w.start(), set = (who: string, body: object) => w.call(program, who, 'POST', '/v1/secrets', { app: 'refunds', component: 'api', name: 'CARD_PROCESSOR_KEY', environment: 'staging', sealed: sealed(), ...body })
   const box = async (environment = 'staging') => (await w.call(program, `letterbox-${environment}`, 'GET', '/v1/letters')).body

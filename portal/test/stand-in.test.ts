@@ -43,7 +43,7 @@ test('Every call answers at every moment, and has the time of its answer', async
 
 test('Every link to code leads to the repository of the app, which has its type in front of the name', async () => {
   for (const [app, repository] of [['refunds', 'product-api-refunds'], ['merchant-app', 'product-web-merchant-app']]) {
-    const answers = await Promise.all(['', '/releases'].map(tab => ask(`/v1/apps/${app}${tab}`, 'leila-haddad'))), links = [...JSON.stringify(answers).matchAll(/https:\/\/github\.com\/pavedroads\/(?!team-|platform-images\b|org\b)([\w-]+)/g)].map(([, name]) => name)
+    const answers = await Promise.all(['', '/releases'].map(tab => ask(`/v1/apps/${app}${tab}`, 'leila-haddad'))), links = [...JSON.stringify(answers).matchAll(/https:\/\/github\.com\/pavedroads\/(?!team-|platform-images\b|company-org\b)([\w-]+)/g)].map(([, name]) => name)
     assert.ok(links.length > 2, app)
     assert.deepEqual([...new Set(links)], [repository])
   }

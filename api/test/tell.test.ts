@@ -19,9 +19,9 @@ function merged(w: World, app: string, files: Record<string, string>, title: str
 }
 /** v1.0.0 runs in production, and v1.1.0 with a third copy is ready in staging. A real person plays one of the approvers. `said`: what our check said about the change. `more`: what else is new in v1.1.0. */
 async function scene(t: TestContext, app: string, team: string, plays: string, said = '', more: (w: World) => void = () => {}) {
-  const w = await world(t), repository = `product-api-${app}`, old = appFile(app, team), org = (file: string) => w.github.file('org', file)!
+  const w = await world(t), repository = `product-api-${app}`, old = appFile(app, team), org = (file: string) => w.github.file('company-org', file)!
   const live = cellText(cellOf({ app: readApp(old), environment: 'production', version: 'v1.0.0', image: `sha256:${'1'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] }))
-  w.github.commit('org', { 'repositories.yaml': org('repositories.yaml').replace(new RegExp(`^${repository}: .*\\n`, 'm'), '') + `${repository}: ${team}\n`, [`teams/${team}.yaml`]: org(`teams/${team}.yaml`).replace(`${plays}: approver`, `${plays}: {role: approver, playedBy: a-real-account}`) })
+  w.github.commit('company-org', { 'repositories.yaml': org('repositories.yaml').replace(new RegExp(`^${repository}: .*\\n`, 'm'), '') + `${repository}: ${team}\n`, [`teams/${team}.yaml`]: org(`teams/${team}.yaml`).replace(`${plays}: approver`, `${plays}: {role: approver, playedBy: a-real-account}`) })
   w.github.addRepo(repository, { 'app.yaml': old }).releases.push({ id: 1, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Commit: ${w.github.main(repository).sha}`, draft: false, prerelease: false, target_commitish: 'main', published_at: '2026-12-21T10:00:00Z' })
   w.github.commit('platform-deployments', { [`apps/${app}/production.yaml`]: live })
   w.deploy(); w.kube.healthy(app, 'production', 60)
@@ -53,7 +53,7 @@ async function goesLive({ w, ask, answer, under, ends }: Scene): Promise<string>
 }
 const LINK = (record: string) => `http://portal.pavedroads.localhost:7080/records/${record}`
 
-test('v1.1.0 comes back at night: Chloe takes refunds back at 03:12, and whoever wrote it, read it and put it live hears at once, with a link to the record and without her reason', async t => {
+test('v1.1.0 comes back at night: Chloe takes refunds back at 03:12, and whoever wrote it, read it and put it live hears at once, with a link to the record and without the reason', async t => {
   const s = await scene(t, 'refunds', 'checkout', 'sofia-marques', 'Rehearsal: Leila wrote it, Owen read it.'), { w, program } = s, live = await goesLive(s)
   const [first] = s.said('Release refunds v1.1.0 to production')
   assert.match(first!, /^\*\*refunds v1\.1\.0 is live\*\*\n\n- What: every call goes to it, since \d\d:\d\d\n- Why: Leila Haddad asked for it, and Sofia Marques said yes \(rehearsal\)\. Written by a-real-account, read by Owen Price \(rehearsal\)\n- Runs now: v1\.1\.0 in production\n- To do: nothing\. If something is wrong, each of you can go back alone: `pave release rollback refunds`\n\n/)
@@ -91,7 +91,7 @@ test('Sofia asks and also says yes: the team reads who else has looked, and the 
 
 test('Two of us each read what the other wrote, and Owen read both: a record never names one person as writer and as reader', async t => {
   const s = await scene(t, 'refunds', 'checkout', 'yuki-tanaka', 'a-real-account wrote it, a-second-account read it, Owen read the line that opens api to partner/card-processor (reply).', w => {
-    w.github.commit('org', { 'accounts.yaml': `${w.github.file('org', 'accounts.yaml')}a-second-account: 22345678\n` })
+    w.github.commit('company-org', { 'accounts.yaml': `${w.github.file('company-org', 'accounts.yaml')}a-second-account: 22345678\n` })
     merged(w, 'refunds', { 'notes.md': 'More about it' }, 'Say more', 'a-second-account wrote it, a-real-account read it, Owen read the line that opens api to partner/card-processor (reply).', 'a-second-account')
   }), { wrote, read } = (await s.program.pave.records.read(await s.ask('leila-haddad')))!
   assert.deepEqual([wrote, read], [[{ person: 'a-real-account' }, { person: 'a-second-account' }], [{ person: 'owen-price' }]])
@@ -138,11 +138,11 @@ test('Pave was away for 19 minutes while a release ended: the team, the page of 
 })
 
 test('A release over the budget: a release of payouts takes Settlement £3 over it. It goes live, and Marta hears it', async t => {
-  const s = await scene(t, 'payouts', 'settlement', 'marta-nowak'), { w, program } = s, file = 'teams/settlement.yaml', had = w.github.file('org', file)!
+  const s = await scene(t, 'payouts', 'settlement', 'marta-nowak'), { w, program } = s, file = 'teams/settlement.yaml', had = w.github.file('company-org', file)!
   const record = await s.ask('ravi-shah')
   await s.answer(record, 'yes', 'chloe-dubois'); await s.under()
   const { total } = await teamCost(program.pave, await program.pave.org(true), 'settlement')
-  w.github.commit('org', { [file]: had.replace('budget: £400', `budget: £${total - 3}`) })
+  w.github.commit('company-org', { [file]: had.replace('budget: £400', `budget: £${total - 3}`) })
   w.kube.healthy('payouts', 'production')
   await s.ends(record)
   const [text] = s.said('Release payouts v1.1.0 to production')
@@ -151,7 +151,7 @@ test('A release over the budget: a release of payouts takes Settlement £3 over 
   assert.deepEqual([(await s.told(record))[0]!.data.over, (await s.told(record))[0]!.data.lead], [3, 'marta-nowak'])
 })
 
-test('Sofia says no: the request says so, and her typed reason stays in the record', async t => {
+test('Sofia says no: the request says so, and the typed reason stays in the record', async t => {
   const s = await scene(t, 'refunds', 'checkout', 'yuki-tanaka'), record = await s.ask('leila-haddad')
   await s.answer(record, 'no', 'sofia-marques', { reason: 'Not on a Friday' })
   await s.ends(record, 'refused')

@@ -1,4 +1,4 @@
-// Your people, board and wiki. Each change is one pull request in org.
+// Your people, board and wiki. Each change is one pull request in company-org.
 import { addressOf, github } from '../address.ts'
 import type { Input, Output } from '../commands.ts'
 import { yours } from '../ends.ts'

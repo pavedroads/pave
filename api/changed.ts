@@ -53,7 +53,7 @@ const person = (org: Org, login = ''): string => {
 /** All names once: "Leila Haddad, Owen Price". */
 export const names = (all: Change[], which: 'wrote' | 'read'): string => [...new Set(all.flatMap(one => one[which]?.split(', ') ?? []))].join(', ')
 export type Named = { person: string; note?: string }
-/** Who read them, for a run record: "Owen Price (rehearsal)" is owen-price there, with a note. A name that nobody in `org` has is left out. */
+/** Who read them, for a run record: "Owen Price (rehearsal)" is owen-price there, with a note. A name that nobody in `company-org` has is left out. */
 export const readersOf = (org: Org, all: Change[]): Named[] => names(all, 'read').split(', ').flatMap(one => {
   const [, name, note] = /^(.*?)(?: \((?:(rehearsal)|.+)\))?$/.exec(one)!, person = [...org.people.keys()].find(id => id === name || called(id) === name)
   return person ? [{ person, ...(note ? { note } : {}) }] : []

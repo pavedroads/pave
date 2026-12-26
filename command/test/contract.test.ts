@@ -1,4 +1,4 @@
-// Every command against the stand-in of `specs`, which refuses whatever Pave's API does not know.
+// Every command against the stand-in of `company-specs`, which refuses whatever Pave's API does not know.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { StandIn as Contract } from '@pavedroads/specs/stand-in'

@@ -7,7 +7,7 @@ import { world } from './world.ts'
 const NIGHT = '  night:\n    type: job\n    schedule: "0 2 * * *"\n', permit = { mediaType: 'application/vnd.dev.sigstore.bundle.v0.3+json', dsseEnvelope: { payload: 'e30=' } }
 async function scene(t: TestContext) {
   const w = await world(t), file = appFile()
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': file })
   for (const environment of ['staging', 'production']) { w.kube.wish({ apiVersion: 'pavedroads.dev/v1', kind: 'Cell', app: 'refunds', environment, version: 'v1.4.0', image: `sha256:${'a'.repeat(64)}`, record: 'R-1', components: { ...parse(file).components, ...parse(`x:\n${NIGHT}`).x } } as any); w.kube.healthy('refunds', environment) }
   const program = await w.start(), as = (who: string) => ({
@@ -79,8 +79,8 @@ test('Who may agree to a look finds it on their page, and an open look says only
 
 test('In a team of one, somebody of the buddy team agrees, and is asked', async t => {
   const { w, program } = await scene(t), file = appFile('merchant-app', 'merchants', '')
-  w.github.commit('org', {
-    'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-web-merchant-app: merchants\n`,
+  w.github.commit('company-org', {
+    'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-web-merchant-app: merchants\n`,
     'teams/merchants.yaml': 'apiVersion: pavedroads.dev/v1\nkind: Team\nname: merchants\npurpose: Helps businesses start\nlead: ines-carvalho\nbuddy: checkout\nbudget: £400 a month\ninvented: true\nmembers: {ines-carvalho: approver}\n',
   })
   w.github.addRepo('product-web-merchant-app', { 'app.yaml': file })
@@ -137,7 +137,7 @@ test('Who may not look, and where there is nothing to see', async t => {
   const { w, program, as, door, open } = await scene(t), says = async (who: string, body: object = {}) => { const { status, body: { message } } = await as(who).ask(body, '?plan=yes'); return [status, message] }
   assert.deepEqual(await says('ravi-shah'), [403, 'A look inside refunds belongs to Checkout. An engineer or an approver of that team can do it, or whoever is on call.'])
   assert.equal((await says('ben-whitfield'))[0], 403, 'a role in the product, not in the code')
-  assert.equal((await says('chloe-dubois'))[0], 200, 'she is on call this week')
+  assert.equal((await says('chloe-dubois'))[0], 200, 'Chloe is on call this week')
   assert.deepEqual(await says('leila-haddad', { minutes: 61 }), [400, 'minutes: 60 at most.'])
   assert.equal((await says('leila-haddad', { reason: undefined }))[0], 400)
   assert.equal((await says('leila-haddad', { environment: 'development' }))[0], 404)

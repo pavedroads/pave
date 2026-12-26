@@ -90,7 +90,7 @@ test('Names', () => {
   assert.equal(plain('partner/card-processor'), 'card processor')
   assert.equal(title('checkout'), 'Checkout')
   assert.equal(person('leila-haddad'), 'Leila Haddad')
-  assert.deepEqual([program('letterbox-production'), program('org-admin'), program('leila-haddad')], ['The letterbox of production', 'The program of org', undefined])
+  assert.deepEqual([program('letterbox-production'), program('org-admin'), program('leila-haddad')], ['The letterbox of production', 'The program of company-org', undefined])
   assert.deepEqual([program('look-door'), program('pave-approval'), program('pave-releases')], ['The door for looks', 'The approval page', 'Pave'])
   assert.equal(list(['a', 'b', 'c']), 'a, b and c')
   assert.equal(list(['a', 'b'], 'or'), 'a or b')

@@ -1,7 +1,7 @@
 # Spec Delta
 
 ## Purpose
-What each app costs in pounds, what a change will cost before it is made, and what happens when a team reaches its budget. The budget itself is a line in the team file (`specs/team-file`).
+What each app costs in pounds, what a change will cost before it is made, and what happens when a team reaches its budget. The budget itself is a line in the team file (`company-specs/team-file`).
 
 ## ADDED Requirements
 
@@ -25,7 +25,7 @@ Pave SHALL refuse to create an app that would take its team over its budget, bef
 #### Scenario: Ravi starts fees
 - **GIVEN** Settlement uses £392 of its £400 a month
 - **WHEN** Ravi types `pave app create fees --type api`
-- **THEN** exit 6: "Settlement has £8 left, and fees costs about £14 a month. Ask for more in org/teams/settlement.yaml", and nothing is made
+- **THEN** exit 6: "Settlement has £8 left, and fees costs about £14 a month. Ask for more in company-org/teams/settlement.yaml", and nothing is made
 
 #### Scenario: Two new apps for the last pounds
 - **GIVEN** Settlement has £20 left

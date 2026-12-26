@@ -1,4 +1,4 @@
-// Who somebody is in `org` on `main`, and so what they may do. The sign-in only says the name.
+// Who somebody is in `company-org` on `main`, and so what they may do. The sign-in only says the name.
 import { parse } from 'yaml'
 import { day, ownedIn, type List } from './apps.ts'
 import { whatOrgSays, type Person } from './org.ts'
@@ -55,7 +55,7 @@ export type Somebody = {
   guest?: string                               // the last day
 }
 
-/** Nobody, when `org` does not know the name: then every door stays closed. A guest whose time is over is told so by the caller. */
+/** Nobody, when `company-org` does not know the name: then every door stays closed. A guest whose time is over is told so by the caller. */
 export function somebody(org: Org, name: string): Somebody | undefined {
   const person = org.people.get(name), guest = org.guests.get(name), groups = new Set(person?.groups ?? [])
   if (!person && !guest && !org.owners.has(name)) return undefined

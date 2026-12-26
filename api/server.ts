@@ -74,7 +74,7 @@ async function one(pave: Pave, routes: Route[], ask: IncomingMessage, url: URL, 
   const [out] = await pave.records.sql<{ at: Date }[]>`select at from seen where source = ${`sign-out:${caller.account}`}`
   if (out && caller.signedInAt * 1000 <= out.at.getTime()) throw new No(401, 'You said "that was not me", so every sign-in of yours has ended. Sign in again', '/no/sign-in-again/')
   const who = somebody(org, caller.account)
-  if (!who) throw new No(403, `Pave knows nobody called ${called(caller.account)}. A line in org/teams opens the doors`, '/no/not-your-role/')
+  if (!who) throw new No(403, `Pave knows nobody called ${called(caller.account)}. A line in company-org/teams opens the doors`, '/no/not-your-role/')
   if (who.guest && who.guest < new Date(Date.now()).toISOString().slice(0, 10)) throw new No(403, `Your time as a guest ended on ${day(who.guest)}. Ask Security`, '/no/not-your-role/', { ask: 'security' })
   if (who.guest && kind !== 'guest') throw new No(403, 'A guest reads run records, and nothing else', '/no/not-your-role/', { ask: 'security' })
   // The contract says what an ask looks like, in the same sentences that the command and the portal use.

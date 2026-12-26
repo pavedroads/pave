@@ -46,7 +46,7 @@ test('When something else than Pave answers, it is our turn', async t => {
     it.says['GET /v1/apps'] = () => ({ status, body: status === 200 ? '<!doctype html><p>Welcome' : '' })
     const ran = await pave('app list')
     assert.deepEqual([ran.exit, says.test(ran.err)], [9, true], `${status}: ${ran.err}`)
-    assert.equal(ran.page, 'https://pavedroads.github.io/handbook/no/our-turn/')
+    assert.equal(ran.page, 'https://pavedroads.github.io/company-handbook/no/our-turn/')
   }
   it.says['GET /v1/apps'] = () => ({ status: 401, body: '' })
   assert.equal((await pave('app list')).exit, 4)

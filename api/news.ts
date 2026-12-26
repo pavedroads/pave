@@ -31,7 +31,7 @@ export function mayAsk(run: any, repository: string, accepted: Record<string, st
   // A version is asked for only by the build that Pave itself began. Whoever starts one by hand gets signatures, and no version.
   if (file === 'ci.yml' && TOOLS.includes(repository) && build('tool')) return run.event === 'repository_dispatch' && run.actor?.login === 'pavedroads-pave[bot]' ? { ask: 'version', build: build('tool')! } : undefined
   if (file === 'copy.yml' && repository === 'platform-images') return { ask: 'copy', build: '' }
-  if (repository === 'org' && ['people.yml', 'settings.yml'].includes(file!)) return { ask: 'news', build: '' }
+  if (repository === 'company-org' && ['people.yml', 'settings.yml'].includes(file!)) return { ask: 'news', build: '' }
   if (repository.startsWith('team-')) return { ask: 'site', build: '' }
   return undefined
 }

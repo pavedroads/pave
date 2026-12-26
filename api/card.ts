@@ -1,4 +1,4 @@
-// A card in the Inbox of a team: an issue in one of its repositories, which its board takes in by itself (`org/boards`). One for each thing to do, never a second one.
+// A card in the Inbox of a team: an issue in one of its repositories, which its board takes in by itself (`company-org/boards`). One for each thing to do, never a second one.
 // Boards and issues are public, so nothing private stands in a card. It leads to the run record, which only the team and Security can read.
 import type { Pave } from './pave.ts'
 import type { Handler } from './steps.ts'

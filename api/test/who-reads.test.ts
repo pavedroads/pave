@@ -1,4 +1,4 @@
-// Who may read what. `x-who` of each reading call in the contract of `specs` is the rule, and here every kind of person and program tries every one of them.
+// Who may read what. `x-who` of each reading call in the contract of `company-specs` is the rule, and here every kind of person and program tries every one of them.
 // A call that comes new into the contract is tried by itself. So the contract and the code can't say two things for long.
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
@@ -16,7 +16,7 @@ const CLOSER: Record<string, { rule: RegExp; out: string[] }> = {
 
 async function scene(t: TestContext) {
   const w = await world(t), file = appFile()
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': file }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {}); w.github.addRepo('platform-agents', AGENTS)
   for (const environment of ['staging', 'production']) {
     const cell = cellOf({ app: readApp(file), environment, version: 'v1.0.0', image: `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, record: 'R-1', versions: { api: '3.1.0' } } as any)

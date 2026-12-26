@@ -9,7 +9,7 @@ import { world } from './world.ts'
 
 async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {}); w.github.addRepo('platform-clusters', {})
   const program = await w.start(), image = w.build('refunds')
   await w.until('it is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(); w.deploy(); w.porthos() })
@@ -22,7 +22,7 @@ test('A guest reads a run record, is refused everything else, and finds every do
   assert.deepEqual(await get('/v1/me'), [200, GUEST_UNTIL])
   assert.deepEqual(await get('/v1/apps/refunds'), [403, 'A guest reads run records, and nothing else.'])
   assert.equal((await w.call(program, 'an-auditor', 'POST', '/v1/apps/refunds/pause', { reason: 'x' })).status, 403)
-  w.github.commit('org', { 'guests.yaml': 'an-auditor: {reason: yearly audit, until: 2026-11-30}\n' })
+  w.github.commit('company-org', { 'guests.yaml': 'an-auditor: {reason: yearly audit, until: 2026-11-30}\n' })
   assert.deepEqual(await get('/v1/records/R-1001'), [403, 'Your time as a guest ended on 30 November. Ask Security.'])
 })
 

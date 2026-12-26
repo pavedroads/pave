@@ -3,7 +3,7 @@ import { alarm } from './clock.ts'
 import { close } from './changes.ts'
 import type { Pave } from './pave.ts'
 
-const OURS = ['platform-deployments', 'org', 'security-guardrails'], PAVE = 'pavedroads-pave[bot]'
+const OURS = ['platform-deployments', 'company-org', 'security-guardrails'], PAVE = 'pavedroads-pave[bot]'
 
 export async function lookForLeft(pave: Pave): Promise<void> {
   for (const repository of OURS) {

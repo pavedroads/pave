@@ -67,7 +67,7 @@ The limit is 14.
 Fix: merge pull request 41, it is ready
 Ask: pave exception request SEC-04
 Owner: Security`)
-  assert.equal(ran.page, 'https://pavedroads.github.io/handbook/rules/sec-04/')
+  assert.equal(ran.page, 'https://pavedroads.github.io/company-handbook/rules/sec-04/')
 })
 
 test('03:12', async t => {
@@ -143,7 +143,7 @@ test('A release Leila did not ask for', async t => {
   assert.match(ran.out, /R-1077 stops\. Security is told/)
 })
 
-test('Leila does not want it any more: her own ask ends', async t => {
+test('Leila does not want it any more: the ask ends', async t => {
   const { it, pave } = await platform(t)
   await pave('login')
   const ran = await pave('refuse R-1077 --take-back')
@@ -253,6 +253,6 @@ test('02:12 on Tuesday', async t => {
 })
 
 test('An end says why, also in the words that Pave writes down itself', () => {
-  assert.equal(step({ n: 2, at: '2026-12-25T03:37:26Z', who: 'pave', what: 'refused', data: { text: 'Somebody closed pull request 13 in org' } }), 'refused: Somebody closed pull request 13 in org')
+  assert.equal(step({ n: 2, at: '2026-12-25T03:37:26Z', who: 'pave', what: 'refused', data: { text: 'Somebody closed pull request 13 in company-org' } }), 'refused: Somebody closed pull request 13 in company-org')
   assert.equal(step({ n: 2, at: '2026-12-25T03:37:26Z', who: 'pave', what: 'refused', data: { says: 'Sofia said no' } }), 'Sofia said no')
 })

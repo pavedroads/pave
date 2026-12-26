@@ -8,7 +8,7 @@ import { world } from './world.ts'
 
 const LINES = `# who owns what
 .github: {team: platform, visibility: public}
-org: platform
+company-org: platform
 product-api-loyalty: merchants
 product-api-old-one: {team: checkout, retired: 2026-11-01}
 product-api-payments: {team: checkout, was: app-api-payments}
@@ -19,22 +19,22 @@ team-checkout: checkout
 test('One list says which repository belongs to which app, by the name of the app', () => {
   const list = listOf(LINES)
   assert.deepEqual([...list], [
-    ['.github', { team: 'platform', repository: '.github' }], ['org', { team: 'platform', repository: 'org' }], ['loyalty', { team: 'merchants', repository: 'product-api-loyalty' }], ['old-one', { team: 'checkout', repository: 'product-api-old-one', retired: '2026-11-01' }],
+    ['.github', { team: 'platform', repository: '.github' }], ['company-org', { team: 'platform', repository: 'company-org' }], ['loyalty', { team: 'merchants', repository: 'product-api-loyalty' }], ['old-one', { team: 'checkout', repository: 'product-api-old-one', retired: '2026-11-01' }],
     ['payments', { team: 'checkout', repository: 'product-api-payments' }], ['payouts', { team: 'settlement', repository: 'product-job-payouts' }], ['team-checkout', { team: 'checkout', repository: 'team-checkout' }],
   ])
   // What an image from before carries: the front of before, and before that none.
   const payments = [['product', 'api', 'payments'], ['app', 'api', 'payments'], ['payments']].map(words => words.join('-'))
-  assert.deepEqual(['payments', ...payments, 'org', 'practice-app'].map(name => namesOf(list, name)), [payments, payments, payments, payments, ['org'], ['practice-app']])
+  assert.deepEqual(['payments', ...payments, 'company-org', 'practice-app'].map(name => namesOf(list, name)), [payments, payments, payments, payments, ['company-org'], ['practice-app']])
   assert.equal(namesOf(list, 'payouts')[0], 'product-job-payouts')
   assert.equal(onGitHub(list, 'payments', '/pull/3'), 'https://github.com/pavedroads/product-api-payments/pull/3')
   assert.equal(newRepository({ type: 'web', name: 'desk' }), 'product-web-desk')
-  assert.deepEqual(['product-api-payouts/payout-file', 'payouts/payout-file', 'refunds', 'org', 'team-checkout', 'product-api-pave'].map(ownName), ['payouts/payout-file', 'payouts/payout-file', 'refunds', 'org', 'team-checkout', 'product-api-pave'])
-  assert.deepEqual(['payments', 'product-api-payments', 'org', 'team-checkout', '.github'].map(isApp), [true, true, false, false, false])
+  assert.deepEqual(['product-api-payouts/payout-file', 'payouts/payout-file', 'refunds', 'company-org', 'team-checkout', 'product-api-pave'].map(ownName), ['payouts/payout-file', 'payouts/payout-file', 'refunds', 'company-org', 'team-checkout', 'product-api-pave'])
+  assert.deepEqual(['payments', 'product-api-payments', 'company-org', 'team-checkout', '.github'].map(isApp), [true, true, false, false, false])
   assert.deepEqual(['product-api-loyalty', 'product-loyalty', 'loyalty'].map(meantFor), ['loyalty', 'loyalty', undefined])
 })
 
 test('No other name ever counts: a line can not take the images of another app, and two lines for one app count for nobody', () => {
-  for (const was of ['payments', 'org', '[payments]', '{payments: checkout}', '7', 'null']) assert.deepEqual(namesOf(listOf(`product-api-fees: {team: settlement, was: ${was}}\npayments: checkout\n`), 'fees').filter(name => !name.endsWith('fees')), [], `was: ${was}`)
+  for (const was of ['payments', 'company-org', '[payments]', '{payments: checkout}', '7', 'null']) assert.deepEqual(namesOf(listOf(`product-api-fees: {team: settlement, was: ${was}}\npayments: checkout\n`), 'fees').filter(name => !name.endsWith('fees')), [], `was: ${was}`)
   for (const two of [
     'payments: checkout\nproduct-web-payments: merchants\n', 'product-web-payments: merchants\npayments: checkout\n', 'app-api-payments: checkout\nproduct-api-payments: {team: checkout, was: app-api-payments}\n',
     'product-api-payments: checkout\nproduct-web-payments: merchants\n', 'product-api-payments: merchants\npayments: merchants\nproduct-web-payments: {team: checkout, was: payments}\n',
@@ -47,7 +47,7 @@ for (const first of ['app-api-refunds', 'product-api-refunds']) test(`Two lines 
   const s = await scene(t), { w } = s, program = await w.start(), get = (path: string) => w.call(program, 'leila-haddad', 'GET', path)
   if (first !== s.before) { s.line(); s.rename() }
   w.github.addRepo('product-web-refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', { 'app.yaml': appFile('payments', 'checkout') })
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-web-refunds: merchants\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-web-refunds: merchants\n` })
   w.build('product-web-refunds', 'v1.0.0'); w.build(first, 'v1.0.0')
   // Pave asks one repository after the other. Between two builds of payments it asked them all.
   for (const version of ['v1.0.0', 'v1.0.1']) {
@@ -56,10 +56,10 @@ for (const first of ['app-api-refunds', 'product-api-refunds']) test(`Two lines 
   }
   assert.deepEqual([...await program.pave.records.sql`select app from records where app <> 'payments'`], [])
   assert.deepEqual((await Promise.all(['/v1/apps', '/v1/teams/checkout', '/v1/waiting'].map(get))).map(said => said.status), [200, 200, 200])
-  await assert.rejects(program.pave.github.with('refunds', { contents: 'read' }).get(''), { message: 'org has more than one line for refunds', status: 404 }, 'GitHub is not even asked')
+  await assert.rejects(program.pave.github.with('refunds', { contents: 'read' }).get(''), { message: 'company-org has more than one line for refunds', status: 404 }, 'GitHub is not even asked')
   const no = await Promise.all([get('/v1/apps/refunds'), w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' }), w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name: 'refunds', team: 'checkout', type: 'api', language: 'node', purpose: 'Takes a name', tier: 'low', data: 'internal' })])
-  const why = 'org has more than one line for refunds. Until only one is left, nobody can say whose it is, and nothing of it changes.'
-  assert.deepEqual(no.map(said => [said.status, said.body.message]), [[404, why], [404, why], [409, 'refunds has a line in org already. A name is never given twice.']])
+  const why = 'company-org has more than one line for refunds. Until only one is left, nobody can say whose it is, and nothing of it changes.'
+  assert.deepEqual(no.map(said => [said.status, said.body.message]), [[404, why], [404, why], [409, 'refunds has a line in company-org already. A name is never given twice.']])
 })
 
 test('One line changes, and the rest of it stays: who owns it, and that it ended', () => {
@@ -72,12 +72,12 @@ test('One line changes, and the rest of it stays: who owns it, and that it ended
   assert.equal(withLine(LINES, 'product-web-desk', 'settlement'), LINES.replace('team-checkout:', 'product-web-desk: settlement\nteam-checkout:'))
 })
 
-/** refunds, while its repository still has the front of before. `line`: org says its new name. `rename`: GitHub has it, about a minute later. */
+/** refunds, while its repository still has the front of before. `line`: company-org says its new name. `rename`: GitHub has it, about a minute later. */
 async function scene(t: TestContext) {
-  const w = await world(t), before = 'app-api-refunds', org = () => w.github.file('org', 'repositories.yaml')!
-  w.github.commit('org', { 'repositories.yaml': `${org()}${before}: checkout\n` })
+  const w = await world(t), before = 'app-api-refunds', org = () => w.github.file('company-org', 'repositories.yaml')!
+  w.github.commit('company-org', { 'repositories.yaml': `${org()}${before}: checkout\n` })
   w.github.addRepo(before, { 'app.yaml': appFile() })
-  return { w, before, line: () => w.github.commit('org', { 'repositories.yaml': org().replace(`${before}: checkout`, `product-api-refunds: {team: checkout, was: ${before}}`) }), rename: () => w.people() }
+  return { w, before, line: () => w.github.commit('company-org', { 'repositories.yaml': org().replace(`${before}: checkout`, `product-api-refunds: {team: checkout, was: ${before}}`) }), rename: () => w.people() }
 }
 /** The same with everything around it: v1.0.0 has every call, and v1.1.0 is ready in staging since 31 minutes. Its draft waits. */
 async function live(t: TestContext) {
@@ -104,13 +104,13 @@ async function live(t: TestContext) {
   return { ...s, program, call, state, staged, production, page, asks, agrees, runs, first, next, well }
 }
 
-test('loyalty starts: org, GitHub and the laptop say product-api-loyalty, everything else says loyalty, from its first line to its customers', async t => {
+test('loyalty starts: company-org, GitHub and the laptop say product-api-loyalty, everything else says loyalty, from its first line to its customers', async t => {
   const w = await world(t), program = await w.start(), { records } = program.pave, turn = () => { w.approve(title => /production/.test(title)); w.people(); w.deploy(); w.porthos() }, call = (method: string, path: string, body?: object) => w.call(program, 'leila-haddad', method, path, body)
   const app = { name: 'loyalty', team: 'checkout', type: 'api', language: 'node', purpose: 'Remembers who comes back', tier: 'low', data: 'internal' }, plan = await call('POST', '/v1/apps?plan=yes', app), said = await call('POST', '/v1/apps', app)
   assert.equal(plan.body.would[0], 'repository pavedroads/product-api-loyalty')
-  assert.equal((await call('GET', '/v1/apps/loyalty')).body.links.code, 'https://github.com/pavedroads/product-api-loyalty', 'also before org has the line')
+  assert.equal((await call('GET', '/v1/apps/loyalty')).body.links.code, 'https://github.com/pavedroads/product-api-loyalty', 'also before company-org has the line')
   await w.until('the first files', () => w.github.repos.has('product-api-loyalty') && w.github.file('product-api-loyalty', 'app.yaml'), turn)
-  assert.match(w.github.file('org', 'repositories.yaml')!, /^product-api-loyalty: checkout$/m)
+  assert.match(w.github.file('company-org', 'repositories.yaml')!, /^product-api-loyalty: checkout$/m)
   assert.deepEqual([parse(w.github.file('product-api-loyalty', 'app.yaml')!).name, w.github.repos.has('loyalty')], ['loyalty', false])
   const { image } = w.build('loyalty')
   await w.until('it runs in staging', async () => (await records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], turn)
@@ -131,7 +131,7 @@ test('loyalty starts: org, GitHub and the laptop say product-api-loyalty, everyt
   assert.deepEqual([...await records.sql`select app, state from records where app <> 'loyalty' or state <> 'done'`], [])
 })
 
-for (const [when, line, rename] of [['before anybody asks for it', 0, 0], ['after Leila asked, and GitHub has it only after the yes', 1, 2], ['after the yes, and GitHub has it only while the calls move', 2, 3], ['while the calls move', 3, 3], ['at GitHub before org says so', 2, 1]] as const) test(`A new repository name while a release runs, ${when}: v1.1.0 goes live, Sofia was asked once, and nothing ends as failed`, async t => {
+for (const [when, line, rename] of [['before anybody asks for it', 0, 0], ['after Leila asked, and GitHub has it only after the yes', 1, 2], ['after the yes, and GitHub has it only while the calls move', 2, 3], ['while the calls move', 3, 3], ['at GitHub before company-org says so', 2, 1]] as const) test(`A new repository name while a release runs, ${when}: v1.1.0 goes live, Sofia was asked once, and nothing ends as failed`, async t => {
   const s = await live(t), { w, next } = s, at = (moment: number) => { if (moment === line) s.line(); if (moment === rename) { if (moment >= line) s.rename(); else w.github.rename(s.before, 'product-api-refunds') } }
   at(0)
   const record = await s.asks()
@@ -207,7 +207,7 @@ test('Built while the name changed: an image is one of refunds when its record n
   assert.equal(await verdict('v1.0.1', { began: 'app-api-refunds', signed: 'app-api-refunds' }), 'counts', 'built before')
   assert.equal(await verdict('v1.0.2', { began: 'app-api-refunds', signed: 'product-api-refunds' }), 'counts', 'it began before, and was signed after')
   assert.equal(await verdict('v1.0.3', { began: 'refunds', signed: 'refunds' }), 'counts', 'built when the name had no front at all')
-  for (const signed of ['payments', 'product-api-payments', 'product-web-refunds', 'app-web-refunds', 'refund', 'org']) assert.equal(await verdict(`v1.1.${signed.length}`, { signed }), NO, signed)
+  for (const signed of ['payments', 'product-api-payments', 'product-web-refunds', 'app-web-refunds', 'refund', 'company-org']) assert.equal(await verdict(`v1.1.${signed.length}`, { signed }), NO, signed)
 })
 
 for (const name of ['refunds', 'app-api-refunds']) test(`Somebody takes a name of before: what a new repository called ${name} builds never runs as refunds, because GitHub gave it another number`, async t => {

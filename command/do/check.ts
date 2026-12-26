@@ -19,8 +19,8 @@ type Checked = Output & { body: { ok: boolean, problems: Remark[], notes: Remark
 export function compared({ folder, text }: { folder: string, text: string }, main: Record<string, string> | undefined): Checked {
   let app = {} as App
   try { app = readApp(text) ?? app } catch { /* the check below names the line */ }
-  // Its repository has another name than the app, and `org` knows it. In the minute when it changes, main can still have the file under the name of before.
-  const name = typeof app.name === 'string' ? app.name : ownName(basename(folder)), repository = (listOf(main?.['org/repositories.yaml'] ?? '').get(name)?.repository ?? name) || basename(folder), own = `${repository}/app.yaml`
+  // Its repository has another name than the app, and `company-org` knows it. In the minute when it changes, main can still have the file under the name of before.
+  const name = typeof app.name === 'string' ? app.name : ownName(basename(folder)), repository = (listOf(main?.['company-org/repositories.yaml'] ?? '').get(name)?.repository ?? name) || basename(folder), own = `${repository}/app.yaml`
   const { ok, problems, notes } = main ? checkRepository(main, repository, { [own]: text }) : checkFile(own, text)
   const mine = (list: Remark[]) => list.filter(remark => remark.file === own).map(remark => ({ ...remark, file: 'app.yaml' }))
   const wrong: Remark[] = [...problems.map(p => ({ ...p, file: p.file === own ? 'app.yaml' : p.file })), ...theDockerfile(folder, Object.values(app.components ?? {}).some(c => c?.type === 'custom'), main)].map(remark => ({ ...remark, message: plain(remark.message) }))

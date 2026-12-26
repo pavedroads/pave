@@ -1,4 +1,4 @@
-// Every answer that a test gets is held against the contract in `specs`: the form it names for this call and this status.
+// Every answer that a test gets is held against the contract in `company-specs`: the form it names for this call and this status.
 import { createRequire } from 'node:module'
 import { callFor, follow, formOf, nameOfForm } from '@pavedroads/specs/api'
 

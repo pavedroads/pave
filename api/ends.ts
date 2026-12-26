@@ -24,7 +24,7 @@ const over = (last: string): boolean => Date.parse(last) + DAY <= Date.now()
 const long = (last: string): string => `${day(last)} ${last.slice(0, 4)}`
 
 /** Platform's calendar of everything that ends and has no file of its own. Platform's cards stand beside it, Security's where the ones about guests stand. */
-const CALENDAR = 'https://github.com/pavedroads/team-platform/blob/main/org/calendar.yaml', DESK = new Map([['platform', 'team-platform'], ['security', 'org']])
+const CALENDAR = 'https://github.com/pavedroads/team-platform/blob/main/org/calendar.yaml', DESK = new Map([['platform', 'team-platform'], ['security', 'company-org']])
 /** 30 days before. What comes back sooner than every two months would always be near then, so for that it is 7. */
 const calendarDays = (every: unknown): number => {
   const [, many, unit] = /^(\d+) (day|week|month)s?$/.exec(String(every)) ?? []
@@ -65,7 +65,7 @@ export async function* nearEnds(pave: Pave): AsyncGenerator<End> {
       }
     }
   }
-  for (const [guest, { until }] of org.guests) if (near(until, BEFORE.guest)) yield { key: `guest ${guest} ${until}`, card: { team: org.owned.get('org')?.team ?? 'security', repository: 'org', title: `The visit of ${guest} ends on ${long(until)}`, text: [`From the next day ${guest} can read nothing of ours any more, and nobody has to do anything for that.`, 'If the visit goes on, change the day in `guests.yaml`. One person from Security agrees.'] } }
+  for (const [guest, { until }] of org.guests) if (near(until, BEFORE.guest)) yield { key: `guest ${guest} ${until}`, card: { team: org.owned.get('company-org')?.team ?? 'security', repository: 'company-org', title: `The visit of ${guest} ends on ${long(until)}`, text: [`From the next day ${guest} can read nothing of ours any more, and nobody has to do anything for that.`, 'If the visit goes on, change the day in `guests.yaml`. One person from Security agrees.'] } }
 
   for (const [path, text] of (await pave.ours.main('platform-images')).files) {
     if (path.includes('/') || !path.endsWith('.yaml')) continue

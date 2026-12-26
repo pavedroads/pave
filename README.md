@@ -23,7 +23,7 @@ Paved Roads is an invented payments firm on a real platform. Everything here is 
 | `test/` | stand-ins for GitHub and the others, for the tests of every folder | nowhere |
 | `openspec/` | what Pave promises, and why it is built like this | |
 
-An app has one name, `refunds`, and a repository with `product-` and its type in front, `product-api-refunds`. [`api/apps.ts`](api/apps.ts) reads from `org/repositories.yaml` which one belongs to which. Every other line asks there.
+An app has one name, `refunds`, and a repository with `product-` and its type in front, `product-api-refunds`. [`api/apps.ts`](api/apps.ts) reads from `company-org/repositories.yaml` which one belongs to which. Every other line asks there.
 
 `api`, `cells`, `releases` and `tables` share one image. `main.ts` starts the one that its only argument names. Each of them begins in its own `main.ts`.
 
@@ -89,7 +89,7 @@ A person brought out the first version by hand. Every later one is made by Pave,
 ## Where the rest is written
 
 - What Pave promises: [`openspec/`](openspec/)
-- The files that repositories exchange, the API and the words: [`specs`](https://github.com/pavedroads/specs)
-- How people work with it: [`handbook`](https://github.com/pavedroads/handbook)
+- The files that repositories exchange, the API and the words: [`company-specs`](https://github.com/pavedroads/company-specs)
+- How people work with it: [`company-handbook`](https://github.com/pavedroads/company-handbook)
 
 MIT licence, see [LICENSE](LICENSE).

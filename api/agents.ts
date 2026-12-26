@@ -70,7 +70,7 @@ function goesOn(now: Switch, agent: string): string {
 }
 /** What the team of the card hears after `--serious`. It is over when the agent goes on. */
 const mistakeOf = (agent: string): string => `${agent} made a serious mistake`
-/** Whoever has a line in `org` is one of ours, also without a team. A guest never comes this far. */
+/** Whoever has a line in `company-org` is one of ours, also without a team. A guest never comes this far. */
 const personOf = ({ name, teams, security, platform }: Somebody): Person => { const all = [...new Set([...teams.map(one => one.team), ...(security ? ['security'] : []), ...(platform ? ['platform'] : [])])]; return { name, teams: all.length ? all : ['everyone'] } }
 /** Two accounts of one person are one person. */
 const same = (org: Org, name: string): string => org.accounts.get(name.toLowerCase()) ?? name
@@ -133,7 +133,7 @@ export async function goOn(call: Call, { shown = false } = {}): Promise<Answer> 
   return answered(pave, record, answer, joined && row.person === who.name)
 }
 const cardsOf = (all: Map<string, Agent>): Card[] => [...all.values()].map(({ card }) => card)
-/** As `org` knows them now: whoever left since they asked no longer counts. */
+/** As `company-org` knows them now: whoever left since they asked no longer counts. */
 const known = (org: Org, name: string): Person => { const who = somebody(org, name); return who && !who.guest ? personOf(who) : { name, teams: [] } }
 /** Empty when these people are enough. The rule itself stands in `platform-agents`. */
 function whoIsMissing(name: string, all: Map<string, Agent>, { by, reason, at }: Stop, people: Person[], org: Org): string {

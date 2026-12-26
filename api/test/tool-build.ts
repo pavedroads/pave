@@ -13,7 +13,7 @@ type Makes = { images?: string[]; files?: string[] }
 /** A tool with v1.0.0 out, one change merged since then, and the draft of v1.0.1. */
 export function tool(w: World, name: string, makes: Makes = {}, change = 'Give Maven the patience that its store asks for (#11; written by mateo-ruiz)') {
   const { github } = w, list = [...(makes.images ?? []), ...(makes.files ?? [])].length > 0
-  if (!github.file('org', 'repositories.yaml')!.includes(`${name}:`)) github.commit('org', { 'repositories.yaml': `${github.file('org', 'repositories.yaml')}${name}: platform\n` })
+  if (!github.file('company-org', 'repositories.yaml')!.includes(`${name}:`)) github.commit('company-org', { 'repositories.yaml': `${github.file('company-org', 'repositories.yaml')}${name}: platform\n` })
   if (!github.repos.has(name)) github.addRepo(name, { 'README.md': name })
   if (list) github.commit(name, { 'tool.yaml': `${makes.images ? `images: {${makes.images.map(one => `${one}: ${one}`).join(', ')}}\n` : ''}${makes.files ? `files: [${makes.files.join(', ')}]\n` : ''}` })
   const repo = github.repo(name), first = github.main(name).sha
