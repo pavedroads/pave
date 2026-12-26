@@ -10,7 +10,7 @@ import { untar } from './tar.ts'
 import { writer } from './writer.ts'
 
 const ME = 'pave-cells', SPACE = 'pavedroads', FLUX = process.env.FLUX_NAMESPACE ?? 'flux-system'
-const SOURCES = [['GitRepository', 'deployments'], ['GitRepository', 'guardrails'], [process.env.TYPES_FROM ?? 'GitRepository', 'golden-paths']]
+const SOURCES = [['GitRepository', 'deployments'], ['GitRepository', 'guardrails'], [process.env.TYPES_FROM ?? 'GitRepository', 'archetypes']]
 const EVERY = Number(process.env.EVERY_SECONDS ?? 5) * 1000, LAST_GOOD = `${ME}-last-good`
 
 type Source = { digest: string; files: Map<string, string> }
@@ -64,7 +64,7 @@ async function lookAtShared(): Promise<Shared | undefined> {
   let all: Shared | undefined
   await attempt('types and partners', async () => {
     try {
-      const fresh = { types: under('golden-paths', 'types'), partners: under('guardrails', 'partners') }
+      const fresh = { types: under('archetypes', 'types'), partners: under('guardrails', 'partners') }
       all = sharedIn(fresh)
       good = fresh
     } catch (error) {

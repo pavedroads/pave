@@ -12,7 +12,7 @@ It is one file. On Linux with an Intel or AMD chip:
 
 ```sh
 mkdir -p ~/.local/bin
-curl -fsSLo ~/.local/bin/pave.gz https://github.com/pavedroads/platform-pave/releases/latest/download/pave-linux-x64.gz &&
+curl -fsSLo ~/.local/bin/pave.gz https://github.com/pavedroads/platform-cli/releases/latest/download/pave-linux-x64.gz &&
   gunzip -f ~/.local/bin/pave.gz && chmod +x ~/.local/bin/pave
 ```
 

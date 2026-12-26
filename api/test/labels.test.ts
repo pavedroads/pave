@@ -9,7 +9,7 @@ test('Every app and every tool has the three labels for the size of a change, ol
   w.people()
   w.github.repo('product-api-payments').labels.push({ name: 'Minor', color: '000000', description: 'as somebody of Checkout made it' })
   const program = await w.start()
-  await w.until('the labels of what is there', () => ['product-api-payments', 'product-api-payouts', 'platform-pave'].every(name => has(name).includes('major')))
+  await w.until('the labels of what is there', () => ['product-api-payments', 'product-api-payouts', 'platform-cli'].every(name => has(name).includes('major')))
   assert.deepEqual(has('product-api-payments'), ['bug', 'enhancement', 'Minor', 'patch', 'major'], 'one that is there stays as it is')
   assert.deepEqual(has('product-api-payouts').slice(2), sizes)
   await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name: 'refunds', team: 'checkout', type: 'api', language: 'node', purpose: 'Gives a customer their money back', tier: 'critical', data: 'confidential' })

@@ -96,8 +96,8 @@ export class Pave {
   }
   /** Which version of each type goes with a version of the shared build. */
   async types(build: string): Promise<Versions> {
-    const all: Record<string, Versions> = parse(await this.ours.file('platform-golden-paths', 'versions.yaml') ?? '') ?? {}, found = all[build]
-    if (!found) throw new Error(`platform-golden-paths/versions.yaml has no line for ${build}`)
+    const all: Record<string, Versions> = parse(await this.ours.file('platform-archetypes', 'versions.yaml') ?? '') ?? {}, found = all[build]
+    if (!found) throw new Error(`platform-archetypes/versions.yaml has no line for ${build}`)
     return found
   }
 

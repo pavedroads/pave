@@ -1,7 +1,7 @@
 schema: spec-driven
 
 context: |
-  Repository platform-pave of Paved Roads: the front door of the platform: command, API, portal pages and release controller. Owner: Platform.
+  Repository platform-cli of Paved Roads: the front door of the platform: command, API, portal pages, cell maker and release controller. Owner: Platform.
   Paved Roads is an invented payments firm in the United Kingdom on a real platform.
   What several repositories share stands once, as a contract in the repository specs. Name a contract, never copy it.
   Write plain, short English that somebody new understands. Say app, component, alarm, approver, run record.

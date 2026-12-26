@@ -1,7 +1,7 @@
-// The starter code for one more component, from platform-golden-paths, made to fit an app that exists.
+// The starter code for one more component, from platform-archetypes, made to fit an app that exists.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { add } from '@pavedroads/golden-paths/start/make.js'
+import { add } from '@pavedroads/archetypes/start/make.js'
 import type { App } from './app-file.ts'
 
 /** component and resources are what it needs in app.yaml. files is what comes into the folder: path and text. */

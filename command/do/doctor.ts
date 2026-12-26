@@ -41,9 +41,9 @@ export function versionsIn(refs: string): { version: string, commit: string }[] 
 function theCommand(refs = ''): Finding {
   const what = 'pave', all = versionsIn(refs), behind = all.findIndex(one => one.version === version || one.commit === commit)
   if (behind < 1) return { what, how: 'well', says: all[behind]?.version ?? version }
-  const from = 'https://github.com/pavedroads/platform-pave/releases/latest/download/pave-', here = `${process.platform}-${process.arch}`
+  const from = 'https://github.com/pavedroads/platform-cli/releases/latest/download/pave-', here = `${process.platform}-${process.arch}`
   const how = process.platform === 'linux' ? `curl -fsSL ${from}${here}.gz | gunzip > pave && chmod +x pave && mv pave ${process.execPath}`
-    : process.platform === 'win32' ? `Invoke-WebRequest ${from}windows-x64.exe -OutFile pave.exe` : 'https://github.com/pavedroads/platform-pave/blob/main/docs/install.md'
+    : process.platform === 'win32' ? `Invoke-WebRequest ${from}windows-x64.exe -OutFile pave.exe` : 'https://github.com/pavedroads/platform-cli/blob/main/docs/install.md'
   return { what, how: 'soon', says: `${all[behind].version} is ${behind === 1 ? 'one version' : `${behind} versions`} old`, do: `Take ${all[0].version}:\n  ${how}` }
 }
 
@@ -97,7 +97,7 @@ async function answers(what: string, address: string): Promise<{ finding: Findin
 
 async function thePlatform(): Promise<{ found: Finding[], refs?: string }> {
   const [signIn, pave, git] = await Promise.all([
-    answers('Sign-in', `${addressOf('login')}/realms/pavedroads/.well-known/openid-configuration`), answers('Pave', `${addressOf('api')}/v1/heartbeat`), answers('GitHub', `${github}/platform-pave/info/refs?service=git-upload-pack`),
+    answers('Sign-in', `${addressOf('login')}/realms/pavedroads/.well-known/openid-configuration`), answers('Pave', `${addressOf('api')}/v1/heartbeat`), answers('GitHub', `${github}/platform-cli/info/refs?service=git-upload-pack`),
   ])
   if (pave.closed && isHere) {
     const port = new URL(addressOf('api')).port

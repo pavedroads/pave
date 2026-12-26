@@ -45,7 +45,7 @@ test('Mateo asks for the next version of platform-workflows: signed, compared, a
   assert.deepEqual(page, {
     record, kind: 'version', app: 'platform-workflows', team: 'platform', person: 'mateo-ruiz', text: 'Mateo Ruiz asks to bring out platform-workflows v1.0.1', version: 'v1.0.1', since: 'v1.0.0', commit, images: [], files: [{ name: 'platform-workflows.tgz', digest }],
     changes: ['Give Maven the patience that its store asks for (#11; written by mateo-ruiz)'],
-    uses: ['Apps and tools may build with v1.0.1 once Security adds it to build-versions.yaml in security-guardrails. Pave opens that pull request', 'Apps that take v1.0.1 keep their types. Pave opens a pull request in platform-golden-paths with that line', 'Everybody who names a version of platform-workflows gets a pull request from Dependabot'],
+    uses: ['Apps and tools may build with v1.0.1 once Security adds it to build-versions.yaml in security-guardrails. Pave opens that pull request', 'Apps that take v1.0.1 keep their types. Pave opens a pull request in platform-archetypes with that line', 'Everybody who names a version of platform-workflows gets a pull request from Dependabot'],
   })
   assert.equal(it.draft().draft, true, 'nothing comes out before the yes')
   const todo = (await w.call(program, 'tom-fischer', 'GET', '/v1/waiting')).body.waits
@@ -71,8 +71,8 @@ test('Mateo asks for the next version of platform-workflows: signed, compared, a
   assert.equal(w.github.file('security-guardrails', 'build-versions.yaml', pull!.head), 'app: [v1.3.0, v1.0.1]\ntool: [v1.3.0, v1.0.1]\nrepository: [v1.3.0, v1.0.1]\n')
   assert.equal(w.github.file('security-guardrails', 'build-versions.yaml'), 'app: [v1.3.0]\ntool: [v1.3.0]\nrepository: [v1.3.0]\n', 'nothing counts before their yes')
   // An app that takes it finds its types.
-  const types = await w.until('the pull request in platform-golden-paths', () => w.github.repo('platform-golden-paths').pulls[0]), had = w.github.file('platform-golden-paths', 'versions.yaml')!
-  assert.deepEqual([types.title, w.github.file('platform-golden-paths', 'versions.yaml', types.head)], ['Give apps their types with platform-workflows v1.0.1', withTypes(had, 'v1.0.1')])
+  const types = await w.until('the pull request in platform-archetypes', () => w.github.repo('platform-archetypes').pulls[0]), had = w.github.file('platform-archetypes', 'versions.yaml')!
+  assert.deepEqual([types.title, w.github.file('platform-archetypes', 'versions.yaml', types.head)], ['Give apps their types with platform-workflows v1.0.1', withTypes(had, 'v1.0.1')])
 })
 
 test('A version of a tool that misses one signature is refused', async t => {
@@ -202,9 +202,9 @@ test('A no, a yes in rehearsal and a yes for another commit bring nothing out', 
 
 test('Who may ask, and when: the first version is made by hand, one at a time, only with a change, and only by the team', async t => {
   const w = await world(t), it = tool(w, 'platform-workflows'), program = await w.start(), ask = (app: string, who = 'mateo-ruiz') => w.call(program, who, 'POST', '/v1/releases', { app })
-  w.github.repo('platform-golden-paths').releases.unshift({ id: 5, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Commit: ${w.github.main('platform-golden-paths').sha}`, draft: true, prerelease: false, target_commitish: 'main', published_at: null })
-  const first = await ask('platform-golden-paths')
-  assert.deepEqual([first.status, first.body.message], [422, 'platform-golden-paths has no version yet. A person makes the first one by hand.'], JSON.stringify(first.body))
+  w.github.repo('platform-archetypes').releases.unshift({ id: 5, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Commit: ${w.github.main('platform-archetypes').sha}`, draft: true, prerelease: false, target_commitish: 'main', published_at: null })
+  const first = await ask('platform-archetypes')
+  assert.deepEqual([first.status, first.body.message], [422, 'platform-archetypes has no version yet. A person makes the first one by hand.'], JSON.stringify(first.body))
   assert.equal((await ask('platform-workflows', 'leila-haddad')).status, 403)
   const one = await ask('platform-workflows'), two = await ask('platform-workflows', 'tom-fischer')
   assert.deepEqual([one.status, two.status, two.body.message], [202, 409, `${one.body.record} is on its way already. The next version waits for it.`])

@@ -14,7 +14,7 @@ const terminal = process.platform === 'linux' && spawnSync('script', ['--version
 
 test('Somebody who has never seen us follows docs/start.md word for word', { skip: !terminal && 'needs a terminal from `script`', timeout: 120_000 }, async t => {
   const make = await starter()
-  if (!make) return t.skip('platform-golden-paths does not answer')
+  if (!make) return t.skip('platform-archetypes does not answer')
   const it = new StandIn(), home = mkdtempSync(join(tmpdir(), 'pave-start-'))
   it.repositories = join(home, '.github')
   it.starter = make

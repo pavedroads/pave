@@ -8,7 +8,7 @@ import type { Cell, State, Thing } from '../cells.ts'
 import { kubernetes } from './kubernetes.ts'
 import { frozen, refunds, running, shared } from './world.ts'
 
-// The types as golden-paths has them, one file each. JSON is YAML too.
+// The types as platform-archetypes has them, one file each. JSON is YAML too.
 const types = Object.fromEntries(Object.entries(shared.types).map(([key, type]) =>
   [`types/${key.replace(' ', '-')}.yaml`, JSON.stringify({ ...type, metadata: { ...type.metadata, annotations: { 'pavedroads.dev/version': key.split(' ')[1] } } })]))
 const partner = { 'partners/card-processor.yaml': JSON.stringify({ kind: 'Partner', name: 'card-processor', addresses: { staging: ['test.cards.example'], production: ['cards.example'] } }) }
@@ -18,7 +18,7 @@ const files = (...cells: Cell[]) => Object.fromEntries(cells.map(cell => [at(cel
 
 async function start(t: TestContext, cells: Record<string, string>, partners: Record<string, string> = partner) {
   const kube = await kubernetes()
-  kube.fetched('golden-paths', types); kube.fetched('guardrails', partners); kube.fetched('deployments', cells)
+  kube.fetched('archetypes', types); kube.fetched('guardrails', partners); kube.fetched('deployments', cells)
   kube.put({ apiVersion: 'v1', kind: 'ConfigMap', metadata: { name: 'pave-settings', namespace: 'pave' }, data: { 'clusters.jwks.json': JSON.stringify({ nonprod: { keys: [] }, production: { keys: [{ kid: 'a' }] } }) } })
   let said = ''
   const begin = () => {
@@ -106,10 +106,10 @@ test('One broken partner, or one empty type, stops nobody', async t => {
   world.fetched('guardrails', { 'partners/card-processor.yaml': 'name: [card-processor' }); ask(3)
   await world.until('refunds goes on', () => copies() === 3)
   await world.until('the file is named', () => /card-processor\.yaml/.test(world.troubles()['types and partners'] ?? ''))
-  world.fetched('guardrails', partner); world.fetched('golden-paths', { ...types, [Object.keys(types)[0]]: '' }); ask(4)
+  world.fetched('guardrails', partner); world.fetched('archetypes', { ...types, [Object.keys(types)[0]]: '' }); ask(4)
   await world.until('refunds goes on', () => copies() === 4)
   await world.until('the type is named', () => world.troubles()['types and partners']?.includes(Object.keys(types)[0]))
-  world.fetched('golden-paths', types)
+  world.fetched('archetypes', types)
   await world.until('all is fine again', () => Object.keys(world.troubles()).length === 0)
 })
 

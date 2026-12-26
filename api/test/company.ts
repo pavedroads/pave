@@ -11,7 +11,7 @@ export const ORG: Record<string, string> = {
   'strong-accounts.yaml': 'github: {platform: a-real-account, security: no second person}\n',
   'rota.yaml': '2026-12-21: {first: chloe-dubois, second: mateo-ruiz}\n' + monday(14) + ': {first: yuki-tanaka, second: mateo-ruiz}\n',
   'guests.yaml': `an-auditor: {reason: yearly audit, until: ${GUEST_UNTIL}}\n`,
-  'repositories.yaml': 'platform-pave: platform\norg: platform\nplatform-deployments: platform\nsecurity-guardrails: security\nplatform-golden-paths: platform\nsecurity-scanning: security\nproduct-api-payments: checkout\nproduct-api-payouts: settlement\nproduct-api-old-app: {team: checkout, retired: 2026-11-01}\n',
+  'repositories.yaml': 'platform-cli: platform\norg: platform\nplatform-deployments: platform\nsecurity-guardrails: security\nplatform-archetypes: platform\nsecurity-scanning: security\nproduct-api-payments: checkout\nproduct-api-payouts: settlement\nproduct-api-old-app: {team: checkout, retired: 2026-11-01}\n',
   'teams/checkout.yaml': team('checkout', 'Takes payments, gives money back', '£400', 'sofia-marques: approver, yuki-tanaka: approver, leila-haddad: engineer, owen-price: engineer, ben-whitfield: product'),
   'teams/settlement.yaml': team('settlement', 'Pays businesses out', '£400', 'marta-nowak: approver, chloe-dubois: approver, ravi-shah: engineer'),
   'teams/platform.yaml': team('platform', 'Keeps the roads', '£1,500', 'mateo-ruiz: platform, tom-fischer: platform'),
@@ -19,7 +19,7 @@ export const ORG: Record<string, string> = {
 }
 
 export const VERSIONS = 'v1.3.0: {api: 3.1.0, web: 3.1.0, worker: 2.0.4, job: 1.3.0, custom: 1.0.2, database: 1.6.2, topic: 1.2.0, files: 1.1.0}\n'
-export const GOLDEN: Record<string, string> = {
+export const ARCHETYPES: Record<string, string> = {
   'versions.yaml': VERSIONS,
   'start/node/app.yaml': 'apiVersion: pavedroads.dev/v1\nkind: App\nname: starter-app\nowner: starter-team\npurpose: Purpose of the app\ntier: starter-tier\ndata: starter-data\ncomponents:\n  starter-type:\n    type: starter-type\n',
   'start/node/.github/workflows/ci.yml': 'jobs: {app: {uses: pavedroads/platform-workflows/.github/workflows/app.yml@v1.3.0}}\n', 'start/node/package.json': '{"name": "starter-app"}\n', 'start/node/build/left.txt': 'never taken\n',

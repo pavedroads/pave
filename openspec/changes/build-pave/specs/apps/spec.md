@@ -6,7 +6,7 @@ The life of an app, from create to retire. Its file: `specs/app-file`.
 ## ADDED Requirements
 
 ### Requirement: Create makes a running app
-`pave app create` SHALL ask for the purpose, the tier and the data, write the owner's line into `org`, wait until the repository `product-<type>-<name>` is there, fill it from `platform-golden-paths/starter-code`, in Java or Node (`--language`), and have the first version running in development within 10 minutes. Then the code lies on the laptop too, in a folder that is called like the repository. The first component is called like its type. Nobody else has to agree.
+`pave app create` SHALL ask for the purpose, the tier and the data, write the owner's line into `org`, wait until the repository `product-<type>-<name>` is there, fill it from `platform-archetypes/starter-code`, in Java or Node (`--language`), and have the first version running in development within 10 minutes. Then the code lies on the laptop too, in a folder that is called like the repository. The first component is called like its type. Nobody else has to agree.
 
 #### Scenario: refunds starts
 - **WHEN** Leila types `pave app create refunds --type api` at 10:00
@@ -14,7 +14,7 @@ The life of an app, from create to retire. Its file: `specs/app-file`.
 - **AND** its code lies in the repository `product-api-refunds`, and on Leila's laptop in the folder `product-api-refunds`
 
 ### Requirement: Limits come first
-Pave SHALL first check the name (at most 20 characters, no `product-` in front, never used before, whatever the type, no clash inside OpenRiti), the team's budget and the rules. If one says no, nothing is made. When somebody else gets the name while the ask is on its way, the ask SHALL end, and nothing goes into their repository. `practice-` names are for practice only (`platform-golden-paths/paths`).
+Pave SHALL first check the name (at most 20 characters, no `product-` in front, never used before, whatever the type, no clash inside OpenRiti), the team's budget and the rules. If one says no, nothing is made. When somebody else gets the name while the ask is on its way, the ask SHALL end, and nothing goes into their repository. `practice-` names are for practice only (`platform-archetypes/paths`).
 
 #### Scenario: A taken name
 - **WHEN** Ines types `pave app create payments --type web`
@@ -79,7 +79,7 @@ Every part of Pave SHALL ask one list, made from `org/repositories.yaml`: which 
 - **THEN** Checkout owns it, and Settlement can no longer change it
 
 ### Requirement: Retire says what would be lost
-`pave app retire` SHALL list what would be lost, refuse while another app calls it, and ask a second person, one of the two an approver. Its data is locked and copied before anything goes (`platform-golden-paths/resource-types`). Its line in `org` stays, with the day of its end, so nobody gets the name again. A practice app needs nobody.
+`pave app retire` SHALL list what would be lost, refuse while another app calls it, and ask a second person, one of the two an approver. Its data is locked and copied before anything goes (`platform-archetypes/resource-types`). Its line in `org` stays, with the day of its end, so nobody gets the name again. A practice app needs nobody.
 
 #### Scenario: fees is still called
 - **WHEN** Ravi types `pave app retire fees`

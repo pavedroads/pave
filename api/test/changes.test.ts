@@ -8,7 +8,7 @@ import { End, type Job, type Turn } from '../steps.ts'
 async function scene(t: TestContext) {
   const world = await new StandInGitHub().listen(), app = world.addApp(6385407, 'pavedroads-pave', { contents: 'write', pull_requests: 'write', checks: 'read' }), keys = await standInKeyService(app)
   t.after(() => Promise.all([world.close(), keys.close()]))
-  world.addRepo('org', { 'repositories.yaml': 'platform-pave: platform\n' })
+  world.addRepo('org', { 'repositories.yaml': 'platform-cli: platform\n' })
   world.rule = { check: APPROVAL.check, app: APPROVAL.app }
   const github = new GitHub({ app: app.number, sign: keyService(keys.url, 'pave', async () => 'let-me-sign'), url: world.url }), repo = world.repo('org')
   const said: any[] = [], job = (record: string) => ({ record, say: (...one: any[]) => { said.push(one) } }) as unknown as Job
@@ -31,7 +31,7 @@ test('one pull request, merged only with the check of pave-approval on exactly t
   world.commit('org', { 'README.md': 'something else' }, 'One more', { branch: 'pave/R-1001' })
   approve()
   assert.match((await turn() as any).for, /again/, 'somebody added a commit: Pave merges only what Pave wrote')
-  assert.equal(world.file('org', 'repositories.yaml'), 'platform-pave: platform\n')
+  assert.equal(world.file('org', 'repositories.yaml'), 'platform-cli: platform\n')
   await turn(); approve()
   const done = await turn() as { done: any }
   assert.equal(done.done.commit, world.main('org').sha)
@@ -47,7 +47,7 @@ test('two asks change the same file: the second one is made again on top of the 
   assert.match((await two() as any).for, /moved on/)
   await two(); approve()
   assert.equal('done' in await two(), true)
-  assert.equal(world.file('org', 'repositories.yaml'), 'platform-pave: platform\nproduct-api-refunds: checkout\nproduct-api-fees: checkout\n')
+  assert.equal(world.file('org', 'repositories.yaml'), 'platform-cli: platform\nproduct-api-refunds: checkout\nproduct-api-fees: checkout\n')
   assert.deepEqual(repo.pulls.map(p => [p.title, p.merged !== null]), [['refunds belongs to checkout', true], ['fees belongs to checkout (too old)', false], ['fees belongs to checkout', true]])
 })
 
@@ -119,7 +119,7 @@ test('A check found something and could not read the rest: the status says what 
 
 test('main has it already: nothing is opened. Somebody closed it: the ask ends', async t => {
   const { world, github, repo, job, line } = await scene(t)
-  world.commit('org', { 'repositories.yaml': 'platform-pave: platform\nproduct-api-refunds: checkout\n' })
+  world.commit('org', { 'repositories.yaml': 'platform-cli: platform\nproduct-api-refunds: checkout\n' })
   assert.equal((await bring(github, job('R-1001'), line('refunds')) as any).done.nothing, true)
   assert.equal(repo.pulls.length, 0)
   await bring(github, job('R-1002'), line('fees'))
@@ -140,7 +140,7 @@ test('GitHub does the work and the answer gets lost, at each call: there is one 
     assert.equal(lost, 1, `${method} ${path}`)
     assert.ok(turn && 'done' in turn)
     assert.equal(repo.pulls.length, 1, `${method} ${path}`)
-    assert.equal(world.file('org', 'repositories.yaml'), 'platform-pave: platform\nproduct-api-refunds: checkout\n')
+    assert.equal(world.file('org', 'repositories.yaml'), 'platform-cli: platform\nproduct-api-refunds: checkout\n')
     assert.deepEqual([...repo.refs.keys()], ['heads/main'])
     assert.equal(world.main('org').parents.length, 1)
   }

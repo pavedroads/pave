@@ -26,7 +26,7 @@ export type Cell = {
 export type Opens = Pick<Cell, 'app' | 'environment' | 'components'>
 export type Thing = { apiVersion: string; kind: string; metadata: { name: string; namespace?: string; [key: string]: any }; spec?: any; data?: any; status?: any }
 
-/** What is the same for every app: the types of platform-golden-paths, the partners of security-guardrails, and where images and copies are. */
+/** What is the same for every app: the types of platform-archetypes, the partners of security-guardrails, and where images and copies are. */
 export type Shared = {
   registry: string
   types: Record<string, Thing>              // "answers 3.1.0" -> the file of that type

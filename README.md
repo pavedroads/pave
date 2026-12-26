@@ -1,6 +1,6 @@
-# Pave
+# platform-cli
 
-The front door of Paved Roads. A team starts an app, changes it, brings it to every customer and goes back, without waiting for another team. Pave asks for a yes where one is needed, and can never give one itself. What it promises, and how far it is: [the spec](openspec/changes/build-pave/proposal.md), and [what is done and what is not](openspec/changes/build-pave/tasks.md).
+Pave, the front door of Paved Roads: the command `pave`, the API behind it, our pages in the portal, and the programs that bring a version live. A team starts an app, changes it, brings it to every customer and goes back, without waiting for another team. Pave asks for a yes where one is needed, and can never give one itself. What it promises, and how far it is: [the spec](openspec/changes/build-pave/proposal.md), and [what is done and what is not](openspec/changes/build-pave/tasks.md).
 
 Paved Roads is an invented payments firm on a real platform. Everything here is public.
 
@@ -48,10 +48,10 @@ That checks the types and runs every test, in one or two minutes. No test needs 
 
 The tests of `api/` share one small database on your computer. Two runs at the same time disturb each other there: give the second one `TEST_DATABASE=another-name`.
 
-To see what the cell maker makes of a cell file, give it a folder with `apps/`, `partners/` and `types/`. They come from three repositories: [`platform-deployments`](https://github.com/pavedroads/platform-deployments), [`security-guardrails`](https://github.com/pavedroads/security-guardrails) and [`platform-golden-paths`](https://github.com/pavedroads/platform-golden-paths). With a clone of each beside this one:
+To see what the cell maker makes of a cell file, give it a folder with `apps/`, `partners/` and `types/`. They come from three repositories: [`platform-deployments`](https://github.com/pavedroads/platform-deployments), [`security-guardrails`](https://github.com/pavedroads/security-guardrails) and [`platform-archetypes`](https://github.com/pavedroads/platform-archetypes). With a clone of each beside this one:
 
 ```
-mkdir ../parts && cp -r ../platform-deployments/apps ../security-guardrails/partners ../platform-golden-paths/types ../parts
+mkdir ../parts && cp -r ../platform-deployments/apps ../security-guardrails/partners ../platform-archetypes/types ../parts
 node cells/show.ts ../parts refunds production
 ```
 

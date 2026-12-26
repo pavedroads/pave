@@ -7,7 +7,7 @@ import { checkFile } from '@pavedroads/specs/check'
 import { withLine } from '../apps.ts'
 import { newApp, starter } from '../create.ts'
 import { untar } from '../org.ts'
-import { GOLDEN } from './company.ts'
+import { ARCHETYPES } from './company.ts'
 import { world, type World } from './world.ts'
 
 const refunds = { name: 'refunds', team: 'checkout', type: 'api', language: 'node', purpose: 'Gives a customer their money back', tier: 'critical', data: 'confidential' }
@@ -184,11 +184,11 @@ test('The same name with other answers while the first is under way: it says so,
   assert.equal((await w.call(program, 'owen-price', 'POST', '/v1/apps', refunds)).body.record, first.body.record)
 })
 
-test('The files of a new app are those of platform-golden-paths, letter for letter, in every type and language', async t => {
-  const commit = '410860ab362d8f84469f5cf7c027a727a35e2434', folder = join(import.meta.dirname, `../../node_modules/.cache/golden-paths-api-${commit}`), packed = join(folder, 'packed.tgz')
+test('The files of a new app are those of platform-archetypes, letter for letter, in every type and language', async t => {
+  const commit = '410860ab362d8f84469f5cf7c027a727a35e2434', folder = join(import.meta.dirname, `../../node_modules/.cache/archetypes-api-${commit}`), packed = join(folder, 'packed.tgz')
   if (!existsSync(packed)) {
-    const got = await fetch(`https://codeload.github.com/pavedroads/platform-golden-paths/tar.gz/${commit}`).then(async answer => (answer.ok ? Buffer.from(await answer.arrayBuffer()) : undefined), () => undefined)
-    if (!got) return t.skip('platform-golden-paths does not answer')
+    const got = await fetch(`https://codeload.github.com/pavedroads/platform-archetypes/tar.gz/${commit}`).then(async answer => (answer.ok ? Buffer.from(await answer.arrayBuffer()) : undefined), () => undefined)
+    if (!got) return t.skip('platform-archetypes does not answer')
     for (const [path, text] of untar(got)) if (path.startsWith('start/')) { mkdirSync(dirname(join(folder, path)), { recursive: true }); writeFileSync(join(folder, path), text) }
     writeFileSync(packed, got)
   }
@@ -201,10 +201,10 @@ test('The files of a new app are those of platform-golden-paths, letter for lett
 })
 
 test('starter code: the answers stand in the place of its words, and one new line keeps the others as they are', () => {
-  const files = starter(new Map(Object.entries(GOLDEN)), { ...refunds, name: 'fees', type: 'worker', tier: 'low' } as any)
+  const files = starter(new Map(Object.entries(ARCHETYPES)), { ...refunds, name: 'fees', type: 'worker', tier: 'low' } as any)
   assert.deepEqual([...files.keys()].sort(), ['.github/workflows/ci.yml', 'app.yaml', 'package.json', 'src/main.ts'])
   assert.equal(files.get('src/main.ts'), "console.log('fees works')\n")
-  assert.throws(() => starter(new Map(Object.entries(GOLDEN)), { ...refunds, language: 'java' } as any), /no start\/java/)
+  assert.throws(() => starter(new Map(Object.entries(ARCHETYPES)), { ...refunds, language: 'java' } as any), /no start\/java/)
   assert.equal(withLine('# ours\norg: security\n\npayments: checkout\nrefunds: checkout\n', 'payouts', 'settlement'), '# ours\norg: security\n\npayments: checkout\npayouts: settlement\nrefunds: checkout\n')
 })
 
