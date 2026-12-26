@@ -10,7 +10,9 @@ const quiet = (seconds: number) => new Promise(done => setTimeout(done, seconds 
 test('Two hundred looks at a world in which nothing happens cost nothing', async t => {
   const w = await world(t), program = await w.start(), read = { contents: 'read', pull_requests: 'read' } as const
   const counted = () => w.github.asked.filter(one => one.status !== 304 && !one.path.startsWith('/app'))
-  for (let before = -1, i = 0; before !== counted().length && i < 30; i++) { before = counted().length; await quiet(1) }          // until each loop has seen everything once
+  // Until each loop has seen everything once. The clock comes last, and on a busy computer more than a second later.
+  await w.until('the first turn of the clock', () => counted().some(one => one.path.includes('/nobody-looks.yml/')))
+  for (let before = -1, i = 0; before !== counted().length && i < 30; i++) { before = counted().length; await quiet(1) }
   const { github } = program.pave, one = github.with('org', read), other = github.with('org', { contents: 'read' }), looks = async () => {
     await one.get('/git/ref/heads/main'); await other.get('/git/ref/heads/main')          // two askers with other rights have two tokens, and each token has marks of its own
     await one.all('/pulls?state=all&per_page=100'); await one.file('repositories.yaml'); await one.news('/pulls?state=open&per_page=100')
