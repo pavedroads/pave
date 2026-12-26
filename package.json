@@ -17,7 +17,7 @@
     "@pavedroads/agents": "github:pavedroads/platform-agents#861a259c2cd231b025fed0d7b620b6f8de36393e",
     "@pavedroads/specs": "github:pavedroads/company-specs#ac4efaad971c5b893991ed9f4c3df21a74cc54de",
     "jose": "6.3.1",
-    "postgres": "3.4.11",
+    "postgres": "4.3.0",
     "yaml": "2.9.1"
   },
   "devDependencies": {
