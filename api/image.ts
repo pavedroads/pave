@@ -116,7 +116,7 @@ export function imageSteps(pave: Pave): Record<string, Handler> {
     if (!draft) return late(job, 10, 'the draft that names this image', new End('failed', 'No draft names this image. The build has to run again'))
     if (!file) throw new End('refused', 'There is no app.yaml at this commit')
     const team = org.owned.get(app)?.team
-    if (file.name !== app || file.owner !== team) throw new End('refused', `app.yaml says ${file.name} of ${file.owner}, and org says ${app} of ${team}. Both have to say the same`)
+    if (file.name !== app || file.owner !== team) throw new End('refused', `app.yaml says ${file.name} of ${file.owner}, and company-org says ${app} of ${team}. Both have to say the same`)
     const turn = await bring(pave.github, job, {
       repository: 'platform-deployments', title: `Release ${app} ${draft.version} to ${environment}`, waits: 'the check of pave-approval',
       text: [`${full(org, job.row.person)} merged this change, and the build is signed.`, `Image ${image}, from commit ${commit.slice(0, 7)}.`],

@@ -88,7 +88,7 @@ export const person = (account: string) => account.split('-').map(large).join(' 
 
 /** Some lines in a record are written by a program of ours, and not by a person. */
 export const program = (who: string) =>
-  who.startsWith('letterbox-') ? `The letterbox of ${who.slice(10)}` : ({ 'org-admin': 'The program of org', porthos: 'Porthos', pave: 'Pave', 'pave-releases': 'Pave', 'look-door': 'The door for looks', 'pave-approval': 'The approval page' } as Record<string, string>)[who]
+  who.startsWith('letterbox-') ? `The letterbox of ${who.slice(10)}` : ({ 'org-admin': 'The program of company-org', porthos: 'Porthos', pave: 'Pave', 'pave-releases': 'Pave', 'look-door': 'The door for looks', 'pave-approval': 'The approval page' } as Record<string, string>)[who]
 
 /** "partner/card-processor" is "card processor". */
 export const plain = (name: string) => (name.startsWith('partner/') ? name.slice(8).replace(/-/g, ' ') : name)

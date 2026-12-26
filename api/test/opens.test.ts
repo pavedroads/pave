@@ -13,8 +13,8 @@ import { VERSIONS } from './company.ts'
 import { world } from './world.ts'
 
 const { resolve } = createRequire(import.meta.url), APPS = { 'merchant-app': 'checkout', payments: 'checkout', refunds: 'checkout', ledger: 'settlement', payouts: 'settlement' }
-const there = (path: string): string => readFileSync(resolve(`@pavedroads/specs/company/${path}`), 'utf8'), lines = listOf(there('org/repositories.yaml'))
-/** app.yaml of the five apps, as it stands in the example company of `specs`. */
+const there = (path: string): string => readFileSync(resolve(`@pavedroads/specs/company/${path}`), 'utf8'), lines = listOf(there('company-org/repositories.yaml'))
+/** app.yaml of the five apps, as it stands in the example company of `company-specs`. */
 const file = (app: string): string => there(`${lines.get(app)!.repository}/app.yaml`)
 const image = (app: string): string => `sha256:${(Object.keys(APPS).indexOf(app) + 1).toString().repeat(64)}`
 const cell = (app: string, environment: string) => cellOf({ app: readApp(file(app)), environment, version: 'v1.0.0', image: image(app), record: 'R-1', versions: parse(VERSIONS)['v1.3.0'] })
@@ -23,7 +23,7 @@ const pages = (one: Opens, number?: number): string[] => pagesOf(one, placeOf(on
 /** All five run everywhere, each with a build that Pave knows. */
 async function company(t: TestContext) {
   const w = await world(t), { pave } = w.pave()
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')!.replace(/^product-api-(payments|payouts): .*\n/gm, '')}${Object.entries(APPS).map(([app, team]) => `product-api-${app}: ${team}\n`).join('')}` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')!.replace(/^product-api-(payments|payouts): .*\n/gm, '')}${Object.entries(APPS).map(([app, team]) => `product-api-${app}: ${team}\n`).join('')}` })
   for (const [app, team] of Object.entries(APPS)) {
     w.github.addRepo(`product-api-${app}`, { 'app.yaml': file(app) })
     await pave.records.begin({ ask: 'image', app, team, person: 'leila-haddad', what: { image: image(app) }, caller: 'test', key: app, steps: [{ name: 'proofs', input: { image: image(app), commit: w.github.main(`product-api-${app}`).sha, build: 'v1.3.0' } }] })

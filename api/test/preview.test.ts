@@ -11,7 +11,7 @@ const APP = appFile('refunds', 'checkout', '    openTo: {public: [ask]}\n    use
 /** Owen changed refunds on a branch, and the checks of the pull request are green. */
 async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': APP })
   const change = (text: string) => w.github.commit('product-api-refunds', { 'src/main.ts': text }, text, { branch: 'owen' })
   change('120 days')
@@ -63,7 +63,7 @@ test("Owen's first change: its address stands in the pull request, a new commit 
 test("A change from another team comes from a copy of the repository, and a stranger's from anywhere: neither gets a test copy", async t => {
   const { w, pull, comments, name } = await scene(t), { pave, news } = w.pave(), asked = async () => (await pave.records.sql`select 1 from records`).length
   const { run } = w.build('refunds', '', { pull }), runs = w.github.repo('product-api-refunds')
-  for (const [why, change, by] of [['a fork', { from: 'somebody/refunds' }, 'a-real-account'], ['somebody without a line in org', {}, 'a-stranger'], ['a branch without a pull request', { branch: 'nobody' }, 'a-real-account'], ['another build', { shared: [] }, 'a-real-account']] as const) {
+  for (const [why, change, by] of [['a fork', { from: 'somebody/refunds' }, 'a-real-account'], ['somebody without a line in company-org', {}, 'a-stranger'], ['a branch without a pull request', { branch: 'nobody' }, 'a-real-account'], ['another build', { shared: [] }, 'a-real-account']] as const) {
     runs.runs = [{ ...run, ...change, id: ++w.github.count } as typeof run]; pull.by = by
     await news.one('refunds', await pave.org())
     assert.equal(await asked(), 0, why)

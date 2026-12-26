@@ -12,7 +12,7 @@ type Patience = { long: number; short: number }
 async function ready(t: TestContext, patience?: Patience) {
   const w = await world(t)
   if (patience) w.parts.github.patience = patience
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() })
   const program = await w.start(), turn = () => { w.approve(title => /production/.test(title)); w.deploy(); w.porthos() }
   const first = w.build('refunds', 'v1.0.0')
@@ -469,10 +469,10 @@ test('Too few call the new version for a whole day: each approver hears it once,
 
 test('An approver who asked for a release may say yes to it, and nobody else may to their own ask', async t => {
   const { w, program } = await ready(t), ask = async (who: string) => (await w.call(program, who, 'POST', '/v1/releases', { app: 'refunds' })).body.record as string, yes = (who: string, record: string) => w.call(program, who, 'POST', `/v1/records/${record}/yes`)
-  const hers = await ask('sofia-marques'), said = await yes('sofia-marques', hers)
-  assert.deepEqual([said.status, said.body.page], [200, `http://approve.pavedroads.localhost:7080/requests/${hers}`])
-  await w.call(program, 'sofia-marques', 'POST', `/v1/records/${hers}/take-back`)
-  await w.until('it is taken back', async () => (await program.pave.records.row(hers))!.state === 'taken-back')
+  const fromLead = await ask('sofia-marques'), said = await yes('sofia-marques', fromLead)
+  assert.deepEqual([said.status, said.body.page], [200, `http://approve.pavedroads.localhost:7080/requests/${fromLead}`])
+  await w.call(program, 'sofia-marques', 'POST', `/v1/records/${fromLead}/take-back`)
+  await w.until('it is taken back', async () => (await program.pave.records.row(fromLead))!.state === 'taken-back')
   const engineers = await ask('leila-haddad'), no = await yes('leila-haddad', engineers)
   assert.deepEqual([no.status, no.body.message], [403, 'You asked for this. Somebody else has to agree.'])
 })

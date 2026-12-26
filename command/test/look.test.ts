@@ -17,7 +17,7 @@ async function look(t: TestContext, { lines = {} as Record<string, string[]>, en
   return { it, pave, sent: () => words.map(one => one.word) }
 }
 
-test('Yuki looks for stuck refunds: she waits for the yes, types words, and ends the look', async t => {
+test('Yuki looks for stuck refunds: waits for the yes, types words, and ends the look', async t => {
   const { pave, sent, it } = await look(t, { lines: { settings: ['REFUND_WINDOW_DAYS = 120', '\x1b[2J\x1b]0;another title\x07NAME = \u202Edetrever'] } })
   const said = await pave(typed, { input: 'setings\nsettings\ncat /etc/passwd\n\nhelp\nEND\n' })
   assert.equal(said.exit, 0, said.err)

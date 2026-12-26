@@ -16,11 +16,11 @@ export type Timed = {
   payload?: Record<string, unknown>
 }
 export const TIMED: Timed[] = [
-  { name: 'people', every: 'hour', repository: 'org', event: 'people', workflow: 'people.yml' },
-  { name: 'settings', every: 'hour', repository: 'org', event: 'settings', workflow: 'settings.yml' },
+  { name: 'people', every: 'hour', repository: 'company-org', event: 'people', workflow: 'people.yml' },
+  { name: 'settings', every: 'hour', repository: 'company-org', event: 'settings', workflow: 'settings.yml' },
   { name: 'porthos', every: 'day', at: '05:00', repository: 'security-scanning', event: 'look', workflow: 'look.yml', payload: { all: true } },
   { name: 'tests of agents', every: 'week', on: 1, at: '04:00', repository: 'platform-agents', event: 'tests', workflow: 'tests.yml' },
-  { name: 'site', every: 'day', at: '04:00', repository: 'handbook', event: 'site', workflow: 'site.yml' },
+  { name: 'site', every: 'day', at: '04:00', repository: 'company-handbook', event: 'site', workflow: 'site.yml' },
   { name: 'copies of the bases', every: 'day', at: '03:00', repository: 'platform-images', event: 'copy', workflow: 'copy.yml' },
   { name: 'does anybody look from outside', every: 'hour', repository: 'security-guardrails', event: 'nobody-looks', workflow: 'nobody-looks.yml' },
 ]

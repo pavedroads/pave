@@ -7,7 +7,7 @@ import { appFile, world } from './world.ts'
 const OUTSIDE = 'pavedroads-pave-approval[bot]'
 async function scene(t: TestContext) {
   const w = await world(t), cells = (['development', 'staging', 'production'] as const).map(environment => cellOf({ app: readApp(appFile()), environment, version: 'v1.0.0', image: `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, record: 'R-1', versions: { api: '3.1.0' } }))
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\nplatform-clusters: platform\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\nplatform-clusters: platform\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile(), Dockerfile: 'FROM ghcr.io/pavedroads/images/node-26:1\n' }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {}); w.github.addRepo('platform-clusters', {})
   w.github.addRepo('platform-images', { 'node-26.yaml': 'apiVersion: pavedroads.dev/v1\nkind: Image\nname: node-26\nowner: platform\npurpose: Runs a program written for Node 26\nuse: base\nends: 2029-04\n', 'LIST.md': '## Turned down, and why\n' })
   w.github.commit('platform-deployments', Object.fromEntries(cells.map(cell => [`apps/refunds/${cell.environment}.yaml`, cellText(cell)])))
@@ -47,10 +47,10 @@ test('GitHub wants to be left alone for a while: whoever reads it knows until wh
   assert.deepEqual((await get('/v1/apps/fees')).open.map((one: any) => [one.record, one.waitsFor, one.usually]), [[asked.body.record, waits, '']])
 })
 
-test('A new app has its line in org, and its repository comes a minute later: Images and the morning of the team stay', async t => {
+test('A new app has its line in company-org, and its repository comes a minute later: Images and the morning of the team stay', async t => {
   const { w, get } = await scene(t)
   w.github.commit('product-api-refunds', { 'package.json': '{}' }, 'Bump jose', { branch: 'bump', by: 'dependabot[bot]' }); w.github.open('product-api-refunds', { title: 'Bump jose from 6.3.0 to 6.3.1', head: 'bump', by: 'dependabot[bot]' })
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-fees: checkout\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-fees: checkout\n` })
   const images = await get('/v1/images')
   assert.deepEqual([images.status, images.images[0].on], [200, [{ app: 'refunds', team: 'checkout' }]])
   assert.deepEqual((await get('/v1/teams/checkout', 'sofia-marques')).morning.list.map((one: any) => one.what), ['Bump jose from 6.3.0 to 6.3.1'])

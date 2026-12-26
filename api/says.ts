@@ -1,5 +1,5 @@
 // What happened to an ask, in words. The command, the portal and `pave why` show this sentence, so nobody reads a word of ours such as `name-is-yours`.
-// It is written together with the entry, as the contract of `specs` shows it (data.says), and never changed afterwards.
+// It is written together with the entry, as the contract of `company-specs` shows it (data.says), and never changed afterwards.
 import { called } from './rights.ts'
 import { clock } from './stands.ts'
 import { TASK_SAYS } from './tasks-say.ts'
@@ -62,7 +62,7 @@ export const SAYS: Record<string, Say> = {
   // a secret
   taken: ({ environment }) => `the letterbox of ${environment} has it, and nobody else could open it`,
   // files, rights and doors
-  merged: () => 'it is on main', 'line-stayed': ({ person }) => `the line of ${called(person)} never left org, so nothing has to come back`, moved: ({ from, to }) => `it moved from ${called(from)} to ${called(to)}`, retired: () => 'it is retired, and its name is never given again',
+  merged: () => 'it is on main', 'line-stayed': ({ person }) => `the line of ${called(person)} never left company-org, so nothing has to come back`, moved: ({ from, to }) => `it moved from ${called(from)} to ${called(to)}`, retired: () => 'it is retired, and its name is never given again',
   blocked: () => 'no cluster starts this image any more', told: () => 'whoever answers for it was told', 'not-told': () => 'nobody could be told', copied: ({ repository }) => `${repository} has its copy`, closed: () => 'no call gets in any more',
   unblocked: () => 'the clusters may start this image again',
   waits: ({ for: what }) => `waits for ${what}`,

@@ -108,7 +108,7 @@ const usually = async (pave: Pave, row: Row, waits = ''): Promise<string> =>
   /^the end of the look/.test(waits) ? '5 to 60 minutes' : (await pave.records.known({ record: row.record }))?.answer?.usually ?? USUALLY[row.ask] ?? ''
 const USUALLY: Record<string, string> = { create: '10 minutes', image: '10 minutes', release: '53 minutes after the yes', rollback: 'under 5 minutes', pause: '1 minute', resume: '1 minute', partner: '1 working day', exception: '1 working day', secret: '1 minute', access: 'as long as the yes takes', alarm: 'as long as the trouble lasts', 'agent-task': 'as long as its card says, and then as long as the reading takes', 'agent-pause': '1 minute', 'agent-resume': 'as long as the yes takes', version: '10 minutes, and then as long as the yes takes' }
 
-/** Asked for, and its line in `org` is not on main yet: in its first minutes an app is known by its open ask. */
+/** Asked for, and its line in `company-org` is not on main yet: in its first minutes an app is known by its open ask. */
 async function begun(pave: Pave, org: Org, app: string): Promise<{ name: string; type: string; team: string; purpose: string; tier: string } | undefined> {
   if (org.owned.has(app)) return undefined
   const [row] = await pave.records.sql<{ data: { name: string; type: string; team: string; purpose: string; tier: string } }[]>`select e.data from records r join entries e on e.record = r.record and e.n = 1 where r.app = ${app} and r.ask = 'create' and r.state = 'open'`
@@ -241,7 +241,7 @@ async function objectives({ pave, org, params }: Call): Promise<Answer> {
   const app = params[0]!, team = teamOf(org, app), cell = await cellOf(pave, app), live = cell?.environment === 'production', does = live ? await doesOf(pave, app, 'production') : undefined, note = await old(pave, does)
   const WHEN: Record<string, string> = { api: "at this pace a month's allowed failures are used up in 5 days, or no copy is ready", web: "at this pace a month's allowed failures are used up in 5 days, or it does not open from outside", worker: 'the oldest message waits longer than the goal', job: 'it has no good end by its time' }
   return { body: {
-    asOf: now(), days: 30, alarms: await alarmsOf(pave, app, team).then(all => all.map(({ page, ...one }) => one), error => { if (error instanceof Silent) return alarmsKept(pave, app); if (isMissing(error)) return []; throw error }), onCall: org.first ? { name: full(org, org.first) } : { waitsFor: 'a name in org/rota.yaml' },
+    asOf: now(), days: 30, alarms: await alarmsOf(pave, app, team).then(all => all.map(({ page, ...one }) => one), error => { if (error instanceof Silent) return alarmsKept(pave, app); if (isMissing(error)) return []; throw error }), onCall: org.first ? { name: full(org, org.first) } : { waitsFor: 'a name in company-org/rota.yaml' },
     parts: Object.entries(cell?.components ?? {}).map(([part, one]) => { const type = one.type.split(' ')[0]!; return { name: part, type, calledWhen: WHEN[type] ?? WHEN.api, goals: live && !does ? { waitsFor: 'the figures of this app' } : { goals: goalsOf(part, one, does), ...note } } }),
   } }
 }

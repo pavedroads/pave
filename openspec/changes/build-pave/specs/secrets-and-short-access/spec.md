@@ -17,7 +17,7 @@ How a secret gets to a program without anybody seeing it again, and how somebody
 - **THEN** exit 3: "refunds has no secret called CARD_KEY. Did you mean CARD_PROCESSOR_KEY?"
 
 ### Requirement: A production secret needs a second person
-Outside production one person is enough. For production the value SHALL be typed and sealed on the laptop first, and the command shows the first 16 letters of the sealed value's digest. Then another person who works on the app's code says yes, once both see the same letters. The permit names the app, the secret and this digest (`specs/evidence`), and production SHALL take no other. Pave carries value and permit, and can neither read nor exchange the value. The permit never goes into our store.
+Outside production one person is enough. For production the value SHALL be typed and sealed on the laptop, and the command shows the first 16 letters of the sealed value's digest. Then another person who works on the app's code says yes, once both see the same letters. The permit names the app, the secret and this digest (`company-specs/evidence`), and production SHALL take no other. Pave carries value and permit, and can neither read nor exchange the value. The permit never enters our store.
 
 #### Scenario: A new key from the card processor
 - **WHEN** Leila types the value of CARD_PROCESSOR_KEY for production, and Owen sees the same 16 letters and agrees

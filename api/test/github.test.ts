@@ -129,7 +129,7 @@ test('what a run left comes from GitHub\'s store, and our token does not go ther
   assert.equal(packed!.subarray(0, 2).toString(), 'PK')
 })
 
-/** What `org` says about payments, as this Pave has it and as it is on main by now. */
+/** What `company-org` says about payments, as this Pave has it and as it is on main by now. */
 async function renamed(t: TestContext) {
   const s = await scene(t), { world, github } = s, org = { known: ['app-api-payments'], newest: ['app-api-payments'], looks: 0 }
   world.addRepo('app-api-payments', { 'app.yaml': 'name: payments\n' })
@@ -140,7 +140,7 @@ async function renamed(t: TestContext) {
   return { ...s, org, both, later, repo: github.with('payments', { contents: 'write', pull_requests: 'write', issues: 'write' }) }
 }
 
-test('payments gets its new repository name: org says it a minute before GitHub does, and nothing is refused in between', async t => {
+test('payments gets its new repository name: company-org says it a minute before GitHub does, and nothing is refused in between', async t => {
   const { world, github, org, both, later, repo, asked } = await renamed(t)
   assert.equal((await repo.get('')).name, 'app-api-payments')
   org.known = org.newest = both; later()
@@ -153,7 +153,7 @@ test('payments gets its new repository name: org says it a minute before GitHub 
   assert.equal((await github.with('payments', { issues: 'read' }).get('')).name, 'product-api-payments', 'a new pass is made for the new name')
 })
 
-test('payments has its new name, and Pave reads that in org only later: the pass from before stays good, a question goes on, and a change is done once', async t => {
+test('payments has its new name, and Pave reads that in company-org only later: the pass from before stays good, a question goes on, and a change is done once', async t => {
   const { world, org, both, repo, asked } = await renamed(t)
   await repo.get('')
   org.newest = both; world.rename('app-api-payments', 'product-api-payments')
@@ -164,7 +164,7 @@ test('payments has its new name, and Pave reads that in org only later: the pass
   assert.deepEqual([asked('POST', /issues/).map(one => one.status), org.looks], [[307, 201], 0])
 })
 
-test('A new pass under the old name is refused: Pave looks into org once more before it believes a no, and a repository that nobody has stays a no', async t => {
+test('A new pass under the old name is refused: Pave looks into company-org once more before it believes a no, and a repository that nobody has stays a no', async t => {
   const { world, github, org, both, repo } = await renamed(t)
   org.newest = both; world.rename('app-api-payments', 'product-api-payments')
   assert.equal((await repo.get('')).name, 'product-api-payments')

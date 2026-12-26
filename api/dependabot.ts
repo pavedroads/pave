@@ -1,4 +1,4 @@
-// New versions of what others make. One file in `org` says where Dependabot looks and when. Pave copies the blocks that fit a repository into its own file, by pull request, and puts a changed copy right.
+// New versions of what others make. One file in `company-org` says where Dependabot looks and when. Pave copies the blocks that fit a repository into its own file, by pull request, and puts a changed copy right.
 // When there is a new copy of a base image, Pave makes Dependabot look at once in each repository that stands on it.
 import { basename, dirname } from 'node:path/posix'
 import { parse, parseDocument, type YAMLMap, type YAMLSeq } from 'yaml'
@@ -36,7 +36,7 @@ export function copyFor(ours: string, repository: string, paths: string[]): stri
   if (best.size === 0) return undefined
   const kept = new Set([...best.values()].map(one => one.block)), list = doc.get('updates') as YAMLSeq
   list.items = list.items.filter((_, i) => kept.has(blocks[i]!))
-  doc.commentBefore = ` A copy of the blocks in org/${OURS} that fit this repository. Pave makes it, so change it there.`
+  doc.commentBefore = ` A copy of the blocks in company-org/${OURS} that fit this repository. Pave makes it, so change it there.`
   if (doc.contents) (doc.contents as YAMLMap).spaceBefore = false
   return doc.toString({ lineWidth: 0, flowCollectionPadding: false })
 }
@@ -48,7 +48,7 @@ export function same(a: string, b: string): boolean {
 
 /** A new app has its copy from its first commit on. */
 export async function withCopy(pave: Pave, app: string, files: Map<string, string>): Promise<Map<string, string>> {
-  const ours = await pave.ours.file('org', OURS), copy = ours && copyFor(ours, app, [...files.keys()])
+  const ours = await pave.ours.file('company-org', OURS), copy = ours && copyFor(ours, app, [...files.keys()])
   return copy ? new Map([...files, [COPY, copy]]) : files
 }
 
@@ -58,7 +58,7 @@ export class Copies {
 
   /** One look at each repository. While nothing changed there, GitHub answers for nothing. It asks for one copy in each look, so GitHub's machines keep time for everybody else's checks. */
   async look(): Promise<void> {
-    const { pave } = this, org = await pave.org(), ours = await pave.ours.file('org', OURS)
+    const { pave } = this, org = await pave.org(), ours = await pave.ours.file('company-org', OURS)
     if (!ours) return
     for (const [repository, { team, retired }] of org.owned) {
       if (retired) continue
@@ -77,7 +77,7 @@ export class Copies {
     // Asked once for what stands there and what we want. When somebody closes the request, that is an answer. When somebody changes a finished copy, Pave asks again.
     const { sql } = pave.records, [had] = await sql<{ n: string }[]>`select count(*) as n from records r join entries e on e.record = r.record and e.n = 1 where r.ask = 'dependabot' and r.state = 'done' and e.data->>'repository' = ${repository}`
     const { record, joined } = await pave.records.begin({
-      ask: 'dependabot', team, person: 'pave', what: { repository, says: sha ? `${COPY} says something else than org` : `${COPY} is missing` }, caller: 'dependabot', key: digestOf({ repository, sha: sha ?? '', wanted, had: had?.n ?? '0' }),
+      ask: 'dependabot', team, person: 'pave', what: { repository, says: sha ? `${COPY} says something else than company-org` : `${COPY} is missing` }, caller: 'dependabot', key: digestOf({ repository, sha: sha ?? '', wanted, had: had?.n ?? '0' }),
       steps: [{ name: 'dependabot', input: { repository, text: wanted } }],
     })
     void pave.steps.go(record)
@@ -98,7 +98,7 @@ export function dependabotSteps(pave: Pave): Record<string, Handler> {
   const copy: Handler = async job => {
     const { repository, text } = job.input, turn = await bring(pave.github, job, {
       repository, title: 'Say where Dependabot looks for new versions', waits: 'the check of pave-approval', files: async () => ({ [COPY]: text }),
-      text: [`Dependabot looks here for new versions of ${(parse(text).updates as Block[]).map(block => block['package-ecosystem']).join(', ')}.`, '', `This is a copy. Where it looks and when stands in \`${OURS}\` of \`org\`, for all repositories in one place.`],
+      text: [`Dependabot looks here for new versions of ${(parse(text).updates as Block[]).map(block => block['package-ecosystem']).join(', ')}.`, '', `This is a copy. Where it looks and when stands in \`${OURS}\` of \`company-org\`, for all repositories in one place.`],
     })
     if ('done' in turn) job.say('pave', 'copied', { repository, ...turn.done })
     return turn

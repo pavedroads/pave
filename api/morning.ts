@@ -35,7 +35,7 @@ export async function morningOf(pave: Pave, team: string, apps: string[]): Promi
         ...updates(closed.data).filter(pull => pull.merged_at && Date.parse(pull.merged_at) > since).map(pull => ({ kind: 'merged' as const, what: String(pull.title), app, link: pull.html_url })),
       ]
     }
-    // The repository of a new app comes a minute after its line in org. Until then it has no morning, and it holds up no other app.
+    // The repository of a new app comes a minute after its line in company-org. Until then it has no morning, and it holds up no other app.
     const all = await Promise.all([...apps.map(app => linesOf(app).catch(error => { if (!isMissing(error)) throw error; return [] })), findingsFor(pave, team).then(found => found.map(finding))])
     const order = ['alarm', 'put-aside', 'finding', 'update', 'merged']
     return { list: all.flat().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)) }

@@ -14,39 +14,39 @@ async function scene(t: TestContext, now: string) {
   t.mock.timers.enable({ apis: ['Date'], now: at(now) })      // before all else: a clock that jumps back in the middle of a test stops what waits for a later hour
   const w = await world(t)
   w.github.addRepo('platform-agents'); w.github.addRepo('platform-clusters')
-  const { pave } = w.pave(), hourly = TIMED.filter(one => one.repository === 'org'), events = (repository: string) => w.github.repo(repository).events.map(event => event.type)
+  const { pave } = w.pave(), hourly = TIMED.filter(one => one.repository === 'company-org'), events = (repository: string) => w.github.repo(repository).events.map(event => event.type)
   return { w, pave, hourly, events, go: (time: string) => t.mock.timers.setTime(at(time)) }
 }
 
-test('The hourly check in org runs before 14:01, and its run says that Pave started it', async t => {
+test('The hourly check in company-org runs before 14:01, and its run says that Pave started it', async t => {
   const { w, pave, hourly, events, go } = await scene(t, '2026-12-28T13:59:30Z')
   await turnClock(pave, [], hourly)
   go('2026-12-28T14:00:20Z')
   assert.deepEqual(await turnClock(pave, [], hourly), ['people', 'settings'])
   assert.deepEqual(await turnClock(pave, [], hourly), [], 'once, not each minute')
-  assert.deepEqual(events('org'), ['people', 'settings', 'people', 'settings'])
-  assert.deepEqual(w.github.repo('org').events.at(-1)!.payload, { startedBy: 'pave', due: '2026-12-28T14:00:00.000Z' })
+  assert.deepEqual(events('company-org'), ['people', 'settings', 'people', 'settings'])
+  assert.deepEqual(w.github.repo('company-org').events.at(-1)!.payload, { startedBy: 'pave', due: '2026-12-28T14:00:00.000Z' })
 })
 
 test('A night without Pave: each missed run once', async t => {
   const { pave, events, go } = await scene(t, '2026-12-27T21:59:00Z')
   await turnClock(pave)
-  const before = events('org').length
+  const before = events('company-org').length
   go('2026-12-28T06:00:10Z')
   assert.deepEqual((await turnClock(pave)).sort(), ['does anybody look from outside', 'people', 'porthos', 'settings', 'tests of agents'])
-  assert.equal(events('org').length, before + 2)
+  assert.equal(events('company-org').length, before + 2)
 })
 
 test("Pave was down at 14:00, and GitHub's timer began at 14:37: Pave starts the next one at 15:00", async t => {
   const { w, pave, hourly, events, go } = await scene(t, '2026-12-28T13:00:10Z')
   await turnClock(pave, [], hourly)
   go('2026-12-28T14:37:00Z')
-  for (const file of ['people', 'settings']) w.github.run('org', { path: `.github/workflows/${file}.yml`, event: 'schedule' })
+  for (const file of ['people', 'settings']) w.github.run('company-org', { path: `.github/workflows/${file}.yml`, event: 'schedule' })
   go('2026-12-28T14:50:00Z')
   assert.deepEqual(await turnClock(pave, [], hourly), [])
   go('2026-12-28T15:00:05Z')
   assert.deepEqual(await turnClock(pave, [], hourly), ['people', 'settings'])
-  assert.equal(events('org').length, 4)
+  assert.equal(events('company-org').length, 4)
 })
 
 test('Porthos hangs: at nine there is one message with a link, not one for each hour', async t => {
@@ -66,11 +66,11 @@ test('Porthos hangs: at nine there is one message with a link, not one for each 
 
 test('Pave starts a run, and GitHub makes none: ten minutes later it rings once, and it is over as soon as one begins', async t => {
   const { w, pave, go } = await scene(t, '2026-12-28T09:00:10Z'), settings = TIMED.filter(one => one.name === 'settings'), issues = () => w.github.repo('platform-clusters').issues
-  const turn = async (time: string) => { go(`2026-12-28T${time}:00Z`); await turnClock(pave, [], settings); await pave.steps.look(); await Promise.all(pave.steps.busy.values()) }, run = (event: string) => w.github.run('org', { path: '.github/workflows/settings.yml', event })
+  const turn = async (time: string) => { go(`2026-12-28T${time}:00Z`); await turnClock(pave, [], settings); await pave.steps.look(); await Promise.all(pave.steps.busy.values()) }, run = (event: string) => w.github.run('company-org', { path: '.github/workflows/settings.yml', event })
   await turn('09:01'); run('pull_request'); await turn('09:09')
   assert.equal(issues().length, 0, 'it has its ten minutes')
   for (const time of ['09:12', '09:40', '10:01', '10:15', '13:30']) await turn(time)
-  assert.deepEqual(issues().map(one => [one.title, one.state]), [['The run settings of org did not begin', 'open']], 'once, and a run of a pull request is not this one')
+  assert.deepEqual(issues().map(one => [one.title, one.state]), [['The run settings of company-org did not begin', 'open']], 'once, and a run of a pull request is not this one')
   assert.match(issues()[0]!.body, /Platform has to look\.[^]*actions\/workflows\/settings\.yml/)
   run('repository_dispatch'); await turn('13:31')
   assert.deepEqual([issues()[0]!.state, (await pave.records.row('INC-1'))!.state], ['closed', 'done'])
@@ -89,8 +89,8 @@ test('A timed run with a wrong word in it rings too, and does not only stay away
 
 test("GitHub's own timer started nothing of ours in its first night. So Pave starts every run that has a time, and a new one is found here", async t => {
   /** These may stay away: what they look at is looked at on each pull request too, and the daily `site` looks at every live page. */
-  const may = ['handbook/ci.yml', '.github/ci.yml'], packed = (name: string) => fetch(`https://codeload.github.com/pavedroads/${name}/tar.gz/refs/heads/main`).then(async answer => (answer.ok ? untar(Buffer.from(await answer.arrayBuffer())) : undefined), () => undefined)
-  const org = await packed('org')
+  const may = ['company-handbook/ci.yml', '.github/ci.yml'], packed = (name: string) => fetch(`https://codeload.github.com/pavedroads/${name}/tar.gz/refs/heads/main`).then(async answer => (answer.ok ? untar(Buffer.from(await answer.arrayBuffer())) : undefined), () => undefined)
+  const org = await packed('company-org')
   if (!org) return t.skip('GitHub does not answer')
   const ours = Object.entries(parse(org.get('repositories.yaml')!) as Record<string, any>).filter(([name, line]) => !name.startsWith('team-') && !line.retired && !line.visibility).map(([name]) => name), missing: string[] = []
   await Promise.all(ours.map(async name => {

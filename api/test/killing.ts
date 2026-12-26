@@ -39,8 +39,8 @@ export const ended = (w: World, records: Records, kinds: string[], many: number)
 export const what = async (records: Records, record: string) => { const entries = await records.entries(record); assert.equal(broken(entries), undefined); return entries.map(entry => entry.what) }
 /** Everything is there once: no second line, request, commit, page or word in the record. */
 export async function once(w: World, records: Records, { record, image }: Begun): Promise<void> {
-  assert.deepEqual([titles(w, 'org'), titles(w, 'platform-deployments')], [['refunds belongs to checkout'], ['Release refunds v1.0.0 to development', 'Release refunds v1.0.0 to staging']])
-  assert.equal(w.github.file('org', 'repositories.yaml')!.match(/^product-api-refunds:/gm)!.length, 1)
+  assert.deepEqual([titles(w, 'company-org'), titles(w, 'platform-deployments')], [['refunds belongs to checkout'], ['Release refunds v1.0.0 to development', 'Release refunds v1.0.0 to staging']])
+  assert.equal(w.github.file('company-org', 'repositories.yaml')!.match(/^product-api-refunds:/gm)!.length, 1)
   assert.equal(w.github.repo('product-api-refunds').commits.get(w.github.main('product-api-refunds').parents[0]!)!.parents.length, 0, 'one commit of starter code')
   assert.deepEqual(await what(records, record), ['asked', 'name-is-yours', 'repository-ready', 'first-files', 'runs', 'done'])
   // A number that was cut off in the middle is not used again, so there may be gaps. There is never a second record.

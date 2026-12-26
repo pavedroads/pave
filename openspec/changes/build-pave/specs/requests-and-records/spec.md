@@ -1,7 +1,7 @@
 # Spec Delta
 
 ## Purpose
-Every ask gets a number that tells its whole story. What a record holds: `specs/run-record`.
+Every ask gets a number that tells its whole story. What a record holds: `company-specs/run-record`.
 
 ## ADDED Requirements
 

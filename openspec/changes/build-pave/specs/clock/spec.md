@@ -6,11 +6,11 @@ Nearly everything timed on Paved Roads starts from Pave, because GitHub's own ti
 ## ADDED Requirements
 
 ### Requirement: Timed runs start on time
-Pave SHALL keep one list of all timed runs, and start each within a minute of its time. Every hour: the two checks in `org`. Every night: the paths, the whole site, the handbook's examples, the records, the copy of repositories and boards (`org/boards`). Every day: Porthos, the rules (`security-guardrails/rules`), on working days our own base. Every week: the tests of agents. Every month: `upkeep`, the ends of our bases, and each copy of data brought back (`platform-clusters/three-clusters`).
+Pave SHALL keep one list of timed runs, and start each within a minute of its time. Every hour: two checks in `company-org`. Every night: the paths, the whole site, the handbook's examples, the records, a copy of repositories and boards (`company-org/boards`). Every day: Porthos, the rules (`security-guardrails/rules`), on working days our own base. Every week: the tests of agents. Every month: `upkeep`, the ends of our bases, each copy of data brought back (`platform-clusters/three-clusters`).
 
-#### Scenario: The hourly check in org
+#### Scenario: The hourly check in company-org
 - **WHEN** it is 14:00
-- **THEN** the check in `org` runs before 14:01, on `main`, and its run says that Pave started it
+- **THEN** the check in `company-org` runs before 14:01, on `main`, and its run says that Pave started it
 
 ### Requirement: A run without a good end is told
 Pave SHALL ask how each of these runs ended. After two hours without a good end, Platform hears of it, in working hours. The check on the approval machine asks GitHub by itself, so a break-in at Pave can't hide the silence. It also looks for the hourly test that production runs by itself (`platform-clusters/last-check`).
@@ -21,9 +21,9 @@ Pave SHALL ask how each of these runs ended. After two hours without a good end,
 - **THEN** at nine Tom finds one message with a link to the run, not one for each hour
 
 #### Scenario: A run that never began
-- **GIVEN** Pave asked GitHub at 14:00 to start the check of the settings in `org`
+- **GIVEN** Pave asked GitHub at 14:00 to start the check of the settings in `company-org`
 - **WHEN** GitHub has no run of it at 14:10, or knows no such workflow
-- **THEN** Tom finds one message, "The run settings of org did not begin", and it closes itself when a run begins
+- **THEN** Tom finds one message, "The run settings of company-org did not begin", and it closes itself when a run begins
 
 ### Requirement: GitHub's timer is the second way in
 Every timed workflow SHALL also have GitHub's own timer, and Pave SHALL not start a run that the timer already began for the same time.
@@ -47,7 +47,7 @@ Pave SHALL retire a practice app that nobody changed or called for 7 days, and t
 - **THEN** it runs nowhere any more, its repository is closed, and Owen can read why
 
 ### Requirement: What ends is asked about before it ends
-Pave SHALL look daily at each end that is written down, and act 90 days before for a base (`platform-images/end-of-life`), 60 for a partner (`security-guardrails/partners`), 30 for Platform's calendar (`org/wikis`), 14 for an agent (`platform-agents/identity-and-limits`), 7 for an exception (`security-guardrails/exceptions`). Twice a year it asks each lead if the team file is right (`org/strong-accounts`). A new copy of a base starts Dependabot in each app on it (`platform-images/copies`).
+Pave SHALL look daily at each end in our files, and act 90 days before for a base (`platform-images/end-of-life`), 60 for a partner (`security-guardrails/partners`), 30 for Platform's calendar (`company-org/wikis`), 14 for an agent (`platform-agents/identity-and-limits`), 7 for an exception (`security-guardrails/exceptions`). Twice a year it asks each lead to check the team file (`company-org/strong-accounts`). A new copy of a base starts Dependabot in each app on it (`platform-images/copies`).
 
 #### Scenario: The end of java-25
 - **WHEN** the end of java-25 is 90 days away

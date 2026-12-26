@@ -40,7 +40,7 @@ export const digestOf = (value: unknown): string => `sha256:${createHash('sha256
 
 export class Records {
   readonly sql: Sql
-  /** What an entry calls whoever did it. Only `org` knows which names are real accounts, so Pave sets this. */
+  /** What an entry calls whoever did it. Only `company-org` knows which names are real accounts, so Pave sets this. */
   named: (who: string) => string = called
   constructor(sql: Sql) { this.sql = sql }
 

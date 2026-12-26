@@ -15,7 +15,7 @@ const cell = (version: string, digit: number) => cellText(cellOf({ app: readApp(
 /** refunds in production: all but the last of these versions came out well, and the last one is on its way. */
 async function scene(t: TestContext, ...versions: string[]) {
   const w = await world(t), name = nameOf('refunds', 'production')
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() })
   let now = Date.now()
   const data = () => Object.fromEntries(Object.entries(w.kube.maps.get(name)!.data).map(([key, value]) => [key, JSON.parse(value)])) as any

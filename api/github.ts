@@ -16,7 +16,7 @@ export class Refused extends Error {
   readonly status: number
   constructor(message: string, status: number) { super(message); this.status = status }
 }
-/** The repository is not there, or not there yet: the one of a new app comes a minute after its line in `org`. */
+/** The repository is not there, or not there yet: the one of a new app comes a minute after its line in `company-org`. */
 export const isMissing = (error: unknown): boolean => error instanceof Refused && [404, 422].includes(error.status)
 
 const LONGEST = 20_000           // milliseconds for one answer
@@ -66,8 +66,8 @@ export class GitHub {
   hours: Hour[] = []
   private kept = 0
   /**
-   * Under which names GitHub may know a repository now, the likeliest first. Whoever uses this client says it, `newest` after one more look into `org`.
-   * The repository of an app gets another name once in its life, and `org` says it about a minute before GitHub does.
+   * Under which names GitHub may know a repository now, the likeliest first. Whoever uses this client says it, `newest` after one more look into `company-org`.
+   * The repository of an app gets another name once in its life, and `company-org` says it about a minute before GitHub does.
    */
   names: (repository: string, newest: boolean) => Promise<string[]> = async repository => [repository]
   /** The name that opened a repository just now. For a few seconds it is asked for first. */
@@ -83,7 +83,7 @@ export class GitHub {
   /** One repository, with the rights of one step, by the name that we use for it. */
   with(repository: string, rights: Rights): Repository { return new Repository(this, repository, rights) }
 
-  /** Asks under one name of a repository after the other, until one is right. When none is, `org` may have a newer one. When that is not right either, the first no counts. */
+  /** Asks under one name of a repository after the other, until one is right. When none is, `company-org` may have a newer one. When that is not right either, the first no counts. */
   async under<T>(repository: string, ask: (name: string) => Promise<T>, wrong: (error: any) => boolean = isMissing): Promise<T> {
     const tried = new Set<string>()
     let first: unknown

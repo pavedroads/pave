@@ -47,7 +47,7 @@ It is not you. Platform is on it: INC-212
 Done: repository, owner, pipeline
 Not yet: the first version
 Run the same command again. It carries on.`)
-  assert.equal(ran.page, 'https://pavedroads.github.io/handbook/no/our-turn/')
+  assert.equal(ran.page, 'https://pavedroads.github.io/company-handbook/no/our-turn/')
 })
 
 test('Every command has a line, an example that reads well, and its own help', async t => {
@@ -95,7 +95,7 @@ test('A command that is newer than Pave', async t => {
   await pave('login')
   it.says['GET /v1/apps/payments/logs'] = () => ({ status: 404, body: { message: 'There is no such address.', page: 'https://pavedroads.dev/no/not-found/' } })
   const ran = await pave('app logs payments')
-  assert.deepEqual([ran.exit, ran.err, ran.page], [9, "Pave can't do this yet. It is not you.\nNothing was changed. Ask Platform to do it, or when it comes.", 'https://pavedroads.github.io/handbook/no/our-turn/'])
+  assert.deepEqual([ran.exit, ran.err, ran.page], [9, "Pave can't do this yet. It is not you.\nNothing was changed. Ask Platform to do it, or when it comes.", 'https://pavedroads.github.io/company-handbook/no/our-turn/'])
 })
 
 test('The way to the platform is closed', async t => {

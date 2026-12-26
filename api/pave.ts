@@ -43,10 +43,10 @@ export class Pave {
     this.settings = parts.settings; this.records = parts.records; this.github = parts.github; this.maps = parts.maps; this.registry = parts.registry; this.proofs = parts.proofs
     this.figures = parts.figures; this.lines = parts.lines
     this.ours = parts.ours ?? new Ours(parts.github); this.log = parts.log ?? (line => console.log(JSON.stringify({ at: new Date().toISOString(), ...line })))
-    // Only an app has two names. Whatever is ours has one, and `org` itself is read under it.
+    // Only an app has two names. Whatever is ours has one, and `company-org` itself is read under it.
     this.github.names = async (name, newest) => {
       const names = isApp(name) ? namesOf(await this.owned(newest), name) : [name]
-      if (!names[0]) throw new Refused(`org has more than one line for ${name}`, 404)        // GitHub is not asked for a repository without a name
+      if (!names[0]) throw new Refused(`company-org has more than one line for ${name}`, 404)        // GitHub is not asked for a repository without a name
       return names
     }
   }
@@ -58,12 +58,12 @@ export class Pave {
   opensAt(cell: Opens, pullRequest?: number): string[] { return pagesOf(cell, placeOf(cell, pullRequest)).map(name => this.address(name)) }
 
   async org(newest = false): Promise<Org> {
-    const org = orgOf(await this.ours.main('org', newest))
+    const org = orgOf(await this.ours.main('company-org', newest))
     this.records.named = who => full(org, who)
     return org
   }
   /** Every app and every repository of ours, with the name that GitHub has for it. */
-  async owned(newest = false): Promise<List> { return ownedIn(await this.ours.main('org', newest)) }
+  async owned(newest = false): Promise<List> { return ownedIn(await this.ours.main('company-org', newest)) }
   /** How GitHub calls the repository of an app now: product-api-payments. */
   async repositoryOf(app: string): Promise<string> { return namesOf(await this.owned(), app)[0]! }
   /** The same as a link, or a page of it: https://github.com/pavedroads/product-api-payments/pull/3. */

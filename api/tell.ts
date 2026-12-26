@@ -117,7 +117,7 @@ export function tellSteps(pave: Pave): Record<string, Handler> {
     return {
       title: `${app} ${version} is live`, what: `every call goes to it, since ${time(since)}`, why, now: `${version} in production`,
       todo: state && former(state) ? `nothing. If something is wrong, each of you can go back alone: \`pave release rollback ${app}\`` : `nothing. If something is wrong, each of you can stop it alone: \`pave app pause ${app}\``,
-      ...(over > 0 ? { more: [`Money: ${called(team!.name)} is £${over} over its budget of £${team!.budget} a month.${team!.lead ? ` ${called(team!.lead)} leads the team, and can ask for more in \`org/teams/${team!.name}.yaml\`` : ''}`], also: team!.lead ? [team!.lead] : [] } : {}),
+      ...(over > 0 ? { more: [`Money: ${called(team!.name)} is £${over} over its budget of £${team!.budget} a month.${team!.lead ? ` ${called(team!.lead)} leads the team, and can ask for more in \`company-org/teams/${team!.name}.yaml\`` : ''}`], also: team!.lead ? [team!.lead] : [] } : {}),
       pull: { record: job.record, title: toProduction }, page: { version, line: `Every customer has it since ${day(since)}, ${time(since)}. Who asked and who agreed` }, data: { version, ...(over > 0 ? { over, budget: team!.budget, lead: team!.lead } : {}) },
     }
   }

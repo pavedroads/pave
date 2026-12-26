@@ -2,7 +2,7 @@
 import type { App, Apps, Finding, Goal, Images, Pounds, Reason, Version } from '../plugin/src/answers.ts'
 
 const github = 'https://github.com/pavedroads'
-/** Whose code lies where, as the list in `org` says it. Pave reads it there, and gives these links. */
+/** Whose code lies where, as the list in `company-org` says it. Pave reads it there, and gives these links. */
 const repositories: Record<string, string> = { refunds: 'product-api-refunds', payments: 'product-api-payments', ledger: 'product-api-ledger', payouts: 'product-api-payouts', 'merchant-app': 'product-web-merchant-app', letters: 'product-worker-letters' }
 export const codeOf = (app: string, page = '') => `${github}/${repositories[app]}${page}`
 /** Whoever types the name of the repository means the app in it. */

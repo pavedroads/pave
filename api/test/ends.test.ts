@@ -12,7 +12,7 @@ async function scene(t: TestContext, day: string) {
   const w = await world(t), { github } = w
   // These tests play the days before an end, so the ends of the example company stand still here.
   const processor = 'partners/card-processor.yaml', guest = 'an-auditor: {reason: yearly audit, until: 2027-01-20}\n'
-  github.commit('org', { 'guests.yaml': guest, 'repositories.yaml': `${github.file('org', 'repositories.yaml')}platform-images: platform\nplatform-agents: platform\nteam-platform: platform\n` })
+  github.commit('company-org', { 'guests.yaml': guest, 'repositories.yaml': `${github.file('company-org', 'repositories.yaml')}platform-images: platform\nplatform-agents: platform\nteam-platform: platform\n` })
   github.commit('security-guardrails', { [processor]: github.file('security-guardrails', processor)!.replace(PARTNER_ENDS, '2027-12-24') })
   github.addRepo('platform-images', { 'java-25.yaml': IMAGE('java-25', 'base', '2027-09'), 'node-26.yaml': IMAGE('node-26', 'base', '2028-04'), 'nats.yaml': IMAGE('nats', 'server', '2027-09'), 'tests.yaml': 'nothing: {to: do, with: us' })
   github.addRepo('platform-agents'); github.addRepo('team-platform', { 'org/calendar.yaml': '# Nothing yet\n' })
@@ -39,7 +39,7 @@ test('An exception ends in seven days, a partner in sixty: the team of the app h
   await look('2027-01-12')
   assert.deepEqual(all(), [])
   await look('2027-01-13'); await look('2027-01-14')
-  assert.deepEqual(all(), [['org', 'The visit of an-auditor ends on 20 January 2027'], ['product-api-payouts', 'The exception from SEC-04 ends on 20 January 2027']])
+  assert.deepEqual(all(), [['company-org', 'The visit of an-auditor ends on 20 January 2027'], ['product-api-payouts', 'The exception from SEC-04 ends on 20 January 2027']])
   assert.doesNotMatch(JSON.stringify(github.repo('product-api-payouts').issues), /library|Nobody can call/, 'the page is public: no reason, and not what protects us')
   assert.equal((await pave.records.sql<any[]>`select team from records where reason like 'The exception%'`)[0].team, 'settlement')
   github.commit('security-guardrails', file('2027-02-10'))
@@ -52,9 +52,9 @@ test('An exception ends in seven days, a partner in sixty: the team of the app h
   assert.deepEqual(BEFORE, { base: 90, partner: 60, calendar: 30, often: 7, exception: 7, guest: 7 })
 })
 
-test('Owen forgot a practice app: after seven quiet days his team is asked, once, and a change begins the days anew', async t => {
+test('Owen forgot a practice app: after seven quiet days the team is asked, once, and a change begins the days anew', async t => {
   const { github, pave, all, look } = await scene(t, '2026-12-28'), changed = (day: string) => pave.records.sql`insert into records (record, ask, app, team, person, asked_at) values (${`R-9${day.slice(8)}`}, 'image', 'practice-owen', 'checkout', 'owen-price', ${new Date(at(day))})`
-  github.commit('org', { 'repositories.yaml': `${github.file('org', 'repositories.yaml')}product-api-practice-owen: checkout\n` })
+  github.commit('company-org', { 'repositories.yaml': `${github.file('company-org', 'repositories.yaml')}product-api-practice-owen: checkout\n` })
   github.addRepo('product-api-practice-owen')
   await changed('2026-12-28')
   await look('2027-01-03')
@@ -96,9 +96,9 @@ test('What comes back sooner than every two months is told seven days before, an
   await look('2027-02-28')
   assert.deepEqual(heard(), [])
   await look('2027-03-01'); await look('2027-03-23')
-  assert.deepEqual(heard(), ['org 1 year', 'org 2 months', 'org now and then', 'org once'], 'Security has its cards in org. Words that nobody can read are no reason to be late')
+  assert.deepEqual(heard(), ['company-org 1 year', 'company-org 2 months', 'company-org now and then', 'company-org once'], 'Security has its cards in company-org. Words that nobody can read are no reason to be late')
   await look('2027-03-24')
-  assert.deepEqual(heard(), ['org 1 month', 'org 1 year', 'org 2 months', 'org 2 weeks', 'org 8 weeks', 'org now and then', 'org once'])
+  assert.deepEqual(heard(), ['company-org 1 month', 'company-org 1 year', 'company-org 2 months', 'company-org 2 weeks', 'company-org 8 weeks', 'company-org now and then', 'company-org once'])
 })
 
 test('A broken line of the calendar is named in the log, and every other one has its card', async t => {
@@ -121,10 +121,10 @@ test('`team-platform` is silent: every other end is told, the look comes again, 
   Object.assign(pave.ours, { main: away })
   await assert.rejects(look('2027-01-13'), Silent, 'the clock does not count this look, and asks again a minute later')
   await Promise.all(pave.steps.busy.values())
-  assert.deepEqual(all(), [['org', 'The visit of an-auditor ends on 20 January 2027']])
+  assert.deepEqual(all(), [['company-org', 'The visit of an-auditor ends on 20 January 2027']])
   Object.assign(pave.ours, { main })
   await look('2027-01-13')
-  assert.deepEqual(all(), [['org', 'The visit of an-auditor ends on 20 January 2027'], ['team-platform', 'Due on 30 January 2027: pavedroads.dev ends']])
+  assert.deepEqual(all(), [['company-org', 'The visit of an-auditor ends on 20 January 2027'], ['team-platform', 'Due on 30 January 2027: pavedroads.dev ends']])
 })
 
 test('A line goes to another team: it has a card of its own, and nothing after it waits', async t => {
@@ -133,7 +133,7 @@ test('A line goes to another team: it has a card of its own, and nothing after i
   await look('2027-01-05')
   calendar(github, LINE('kyverno', 'Kyverno 1.20', '2027-01-20', 'who: security'), LINE('next', 'The next one', '2027-01-21'))
   await look('2027-01-06'); await look('2027-01-07')
-  assert.deepEqual(all(), [['org', 'Due on 20 January 2027: Kyverno 1.20'], ['team-platform', 'Due on 20 January 2027: Kyverno 1.20'], ['team-platform', 'Due on 21 January 2027: The next one']])
+  assert.deepEqual(all(), [['company-org', 'Due on 20 January 2027: Kyverno 1.20'], ['team-platform', 'Due on 20 January 2027: Kyverno 1.20'], ['team-platform', 'Due on 21 January 2027: The next one']])
 })
 
 test('An app goes to another team while one of its ends is near: its card goes along, and no other end waits for it', async t => {
@@ -141,9 +141,9 @@ test('An app goes to another team while one of its ends is near: its card goes a
   github.commit('security-guardrails', { 'exceptions/sec-04-payouts.yaml': 'rule: SEC-04\napp: payouts\nreason: The new library breaks our file\nprotects: Nobody can call the job\nends: 2027-01-20\nrecord: R-1040\n' })
   calendar(github, LINE('kubernetes-1.35', 'Kubernetes 1.35 gets no more mends', '2027-02-13'))
   await look('2027-01-13')
-  const teams = github.file('org', 'repositories.yaml')!, moved = teams.replace('product-api-payouts: settlement', 'product-api-payouts: checkout')
+  const teams = github.file('company-org', 'repositories.yaml')!, moved = teams.replace('product-api-payouts: settlement', 'product-api-payouts: checkout')
   assert.notEqual(moved, teams)
-  github.commit('org', { 'repositories.yaml': moved })
+  github.commit('company-org', { 'repositories.yaml': moved })
   await look('2027-01-14')
-  assert.deepEqual(all().filter(([where]) => where !== 'org').sort(), [['product-api-payouts', 'The exception from SEC-04 ends on 20 January 2027'], ['team-platform', 'Due on 13 February 2027: Kubernetes 1.35 gets no more mends']], 'the card is an issue of the app, so it is told once')
+  assert.deepEqual(all().filter(([where]) => where !== 'company-org').sort(), [['product-api-payouts', 'The exception from SEC-04 ends on 20 January 2027'], ['team-platform', 'Due on 13 February 2027: Kubernetes 1.35 gets no more mends']], 'the card is an issue of the app, so it is told once')
 })

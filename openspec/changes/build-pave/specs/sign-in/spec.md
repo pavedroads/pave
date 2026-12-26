@@ -17,10 +17,10 @@ Who somebody is, and for how long Pave believes it.
 - **THEN** nothing stops until Chloe gives the second factor again
 
 ### Requirement: Real people come in with their GitHub account
-The sign-in SHALL ask GitHub who a real person is, then ask for their second factor, and let in only an account whose number stands in `org` (`org/people`). Invented people have accounts of the sign-in's own, with stand-in second factors.
+The sign-in SHALL ask GitHub who a real person is, then ask for their second factor, and let in only an account whose number stands in `company-org` (`company-org/people`). Invented people have accounts of the sign-in's own, with stand-in second factors.
 
 #### Scenario: A stranger tries it
-- **WHEN** somebody signs in with a GitHub account whose number `org` does not know
+- **WHEN** somebody signs in with a GitHub account whose number `company-org` does not know
 - **THEN** nothing opens, and the page says whom to ask
 
 ### Requirement: Nobody stays in after they are out
@@ -31,21 +31,21 @@ Every pass that a sign-in gives SHALL last a few minutes, and be renewed only wh
 - **THEN** by 17:30 no door opens for that laptop, and Owen's next sign-in needs a new second factor
 
 ### Requirement: Rights come from the merged file
-What somebody may do SHALL come from the files on `main` in `org`, and never from a pull request, the sign-in or their own word.
+What somebody may do SHALL come from the files on `main` in `company-org`, and never from a pull request, the sign-in or their own word.
 
 #### Scenario: Somebody makes themselves an approver
-- **WHEN** Owen writes `role: approver` for themselves in a branch of `org`
+- **WHEN** Owen writes `role: approver` for themselves in a branch of `company-org`
 - **THEN** nothing changes until Security has agreed and it is merged
 
 ### Requirement: A guest reads, and is out by itself
-A guest (`org/people`) SHALL read every run record, every rule and the page of every app, but no log and no open flaw, and change nothing. After their last day every door is closed.
+A guest (`company-org/people`) SHALL read every run record, every rule and the page of every app, but no log and no open flaw, and change nothing. After their last day every door is closed.
 
 #### Scenario: The day after
-- **WHEN** the auditor types `pave why refunds/db` on 1 December, a day after the end in `org/guests.yaml`
+- **WHEN** the auditor types `pave why refunds/db` on 1 December, a day after the end in `company-org/guests.yaml`
 - **THEN** exit 4: "Your time as a guest ended on 30 November. Ask Security"
 
 ### Requirement: People are counted, never accounts
-Pave SHALL count the accounts of one person (`org/accounts.yaml`) as one, and an account that never signed in as nobody.
+Pave SHALL count the accounts of one person (`company-org/accounts.yaml`) as one, and an account that never signed in as nobody.
 
 #### Scenario: Two accounts of one person
 - **WHEN** somebody asks for a look inside refunds, and says yes to it with their other account

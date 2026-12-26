@@ -29,7 +29,7 @@ import { pageOfTask } from './tasks-say.ts'
 export function teamOf(org: Org, app: string): string {
   const had = org.owned.get(app)
   if (had?.retired) throw notThere(`${app} was retired on ${had.retired}. Its name is never given again`)
-  if (had && !had.team) throw notThere(`org has more than one line for ${app}. Until only one is left, nobody can say whose it is, and nothing of it changes`)
+  if (had && !had.team) throw notThere(`company-org has more than one line for ${app}. Until only one is left, nobody can say whose it is, and nothing of it changes`)
   if (had) return had.team
   const close = meant(app, [...org.owned.keys()])
   throw notThere(`There is no app called ${app}.${close ? ` Did you mean ${close}?` : ''}`)

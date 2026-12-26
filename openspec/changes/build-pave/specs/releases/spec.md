@@ -20,7 +20,7 @@ Pave SHALL start each image built from `main` in development and, once it is hea
 - **THEN** they see "copies 2 to 3, REFUND_WINDOW_DAYS 90 to 120, read by Sofia, error budget 82% left", and Sofia and Yuki are asked
 
 ### Requirement: The tag stands on what was agreed
-After the yes Pave SHALL publish the version (`specs/release`), a tool's once it is built (`platform-workflows/tool-release`). The tag SHALL stand on the commit that was agreed to and built, whatever the draft says.
+After the yes Pave SHALL publish the version (`company-specs/release`), a tool's once it is built (`platform-workflows/tool-release`). The tag SHALL stand on the commit that was agreed to and built, whatever the draft says.
 
 #### Scenario: Something moves after the question
 - **WHEN** Owen merges a `minor` while Sofia reads R-1077, and a thief points the draft to a branch

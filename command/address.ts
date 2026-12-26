@@ -11,7 +11,7 @@ export const isHere = scheme === 'http'
 /** Where our repositories are. PAVE_GITHUB names another place, for the tests. */
 export const github = process.env.PAVE_GITHUB || 'https://github.com/pavedroads'
 /** Our handbook. On the day https://pavedroads.dev leads there, this line says so. */
-const handbook = 'https://pavedroads.github.io/handbook'
+const handbook = 'https://pavedroads.github.io/company-handbook'
 /** Where a page of the handbook can be read today. */
 export const pageAt = (page: string) => page.replace(/^https:\/\/pavedroads\.dev(?=\/)/, handbook)
 /** The page about running an app on a laptop. */

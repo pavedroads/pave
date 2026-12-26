@@ -6,7 +6,7 @@ import { workflow } from '../proofs.ts'
 import { appFile } from './company.ts'
 import { world, type World } from './world.ts'
 
-const withRefunds = (w: World) => { w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` }); w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }) }
+const withRefunds = (w: World) => { w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` }); w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }) }
 const turn = (w: World) => () => { w.approve(); w.deploy(); w.porthos() }
 const image = (w: World, environment: string) => parse(w.github.file('platform-deployments', `apps/refunds/${environment}.yaml`) ?? 'null')?.image
 

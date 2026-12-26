@@ -55,7 +55,7 @@ export class StandIn {
   /** A folder that plays GitHub: each new app gets its repository there, with the files that `starter` makes from the answers. */
   repositories = ''
   starter: (answers: any) => Iterable<[string, string]> = () => []
-  /** The stand-in of `specs`: it answers in place of the short stories below, and refuses what the contract does not know. */
+  /** The stand-in of `company-specs`: it answers in place of the short stories below, and refuses what the contract does not know. */
   contract?: Contract
   private signedInAt = 0
   private apps: Record<string, { team: string, purpose: string, repository?: string }> = { ...apps }
@@ -188,7 +188,7 @@ export class StandIn {
     return this.tell(what === 'partners' ? 'P-17' : what === 'exceptions' ? 'E-9' : 'R-1090', verb ?? what, person, { app: name ?? body.app, owner: 'Security', until: ago(-60 * minute) }, [[1, 'asked'], [2, 'done']])
   }
 
-  /** What the command asks GitHub: the versions of itself, and the files of others on main. They are those of the example company in specs. */
+  /** What the command asks GitHub: the versions of itself, and the files of others on main. They are those of the example company in `company-specs`. */
   private gitHubSays(path: string): { status: number, body: any } {
     const company = join(import.meta.dirname, '../../node_modules/@pavedroads/specs/company'), [repository, what, commit] = path.split('/')
     const mine = join(this.repositories, `${repository}.git`), main = createHash('sha1').update(repository).digest('hex')
@@ -197,7 +197,7 @@ export class StandIn {
     if (what !== 'tar.gz' || commit !== main || !existsSync(join(company, repository))) return { status: 404, body: `${path} is not here` }
     const work = mkdtempSync(join(tmpdir(), 'pave-company-'))
     cpSync(join(company, repository), join(work, repository), { recursive: true })
-    if (repository === 'org') { const file = join(work, 'org/repositories.yaml'); writeFileSync(file, Object.values(this.apps).reduce((text, app) => (app.repository ? withLine(text, app.repository, app.team) : text), readFileSync(file, 'utf8'))) }
+    if (repository === 'company-org') { const file = join(work, 'company-org/repositories.yaml'); writeFileSync(file, Object.values(this.apps).reduce((text, app) => (app.repository ? withLine(text, app.repository, app.team) : text), readFileSync(file, 'utf8'))) }
     const packed = execFileSync('tar', ['-cz', '-C', work, repository])
     rmSync(work, { recursive: true, force: true })
     return { status: 200, body: packed }

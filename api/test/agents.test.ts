@@ -131,7 +131,7 @@ test('One person is enough: Chloe calls a mistake serious, and upkeep is at 0 in
   const said = await button('chloe-dubois', 'upkeep', 'pause', { reason: 'payouts went back because of it', serious: true }), [one] = await agents()
   assert.deepEqual([one.level, one.levels, one.paused], [0, { 'update-dependencies': { checkout: 0, settlement: 0 } }, said.body.record])
   assert.equal((await records.entries(said.body.record))[0]!.data.serious, true)
-  // Tom Fischer answers for it, so his team hears of it, until it goes on.
+  // Tom Fischer answers for it, so that team hears of it, until it goes on.
   const alarms = () => records.sql<{ state: string; team: string; lines: string[] }[]>`select r.state, r.team, s.input->'lines' as lines from records r join steps s using (record) where r.ask = 'alarm' and s.name = 'alarm' and s.input->>'text' = 'upkeep made a serious mistake'`
   await w.until('the team hears it', async () => (await alarms()).length)
   assert.deepEqual((await alarms()).map(one => [one.state, one.team, one.lines[0]]), [['open', 'platform', 'Tom Fischer answers for upkeep']])

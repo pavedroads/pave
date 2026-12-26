@@ -14,7 +14,7 @@ const ci = (w: World, repository: string, head: string, conclusion: string | nul
 export async function scene(t: TestContext) {
   const w = await world(t)
   w.github.addRepo('platform-agents', AGENTS)
-  w.github.commit('org', { 'repositories.yaml': `${ORG['repositories.yaml']}${REPO}: {team: checkout}\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${ORG['repositories.yaml']}${REPO}: {team: checkout}\n` })
   w.github.addRepo(REPO, FILES); w.github.addRepo('product-api-payments', FILES); w.github.addRepo('product-api-payouts', FILES)
   return { w, ...helpers(w) }
 }

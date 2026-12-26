@@ -13,7 +13,7 @@ const shown = (w: World, environment: string) => w.github.repo('product-api-refu
 /** refunds with a hand on every state: each version has a build that Pave knows, and the test says what the release controller says. */
 async function scene(t: TestContext) {
   const w = await world(t), { pave } = w.pave(), look = () => new Where(pave).look(), images = new Map<string, string>()
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() })
   return {
     w, pave, look,
@@ -33,7 +33,7 @@ async function scene(t: TestContext) {
   }
 }
 
-test('Ben wants to know: while v1.1.0 of refunds has half the calls, his page on GitHub says that it is under way, and that v1.0.0 is live', async t => {
+test('Ben wants to know: while v1.1.0 of refunds has half the calls, the page of that request on GitHub says that it is under way, and that v1.0.0 is live', async t => {
   const { w, look, names, asks, at, pave } = await scene(t)
   await names('development', 'v1.0.0'); await names('staging', 'v1.0.0'); await names('production', 'v1.0.0')
   at('closed', (_, main) => ({ main })); await look()

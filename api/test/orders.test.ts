@@ -161,7 +161,7 @@ test('A secret or one more run needs somebody else of the team, not only an appr
   assert.match(said.body.waitsFor, /^a yes from /)
   const names = [...said.body.waitsFor.matchAll(/[A-Z][a-z]+/g)].map(([name]: string[]) => name)
   assert.ok(names.length > 1 && !names.includes('Ravi'), said.body.waitsFor)
-  const others = Object.entries<any>(parse(w.github.file('org', 'teams/settlement.yaml')!).members).filter(([name, line]) => name !== 'ravi-shah' && ['engineer', 'approver'].includes(line.role ?? line)).map(([name]) => name)
+  const others = Object.entries<any>(parse(w.github.file('company-org', 'teams/settlement.yaml')!).members).filter(([name, line]) => name !== 'ravi-shah' && ['engineer', 'approver'].includes(line.role ?? line)).map(([name]) => name)
   for (const who of others) assert.ok((await w.call(program, who, 'GET', '/v1/waiting')).body.waits.some((one: any) => one.record === said.body.record), `${who} sees that it waits`)
 
   // The one who asked changes their mind: that is no "no" of somebody else.

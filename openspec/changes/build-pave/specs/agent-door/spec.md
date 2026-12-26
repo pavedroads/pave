@@ -1,7 +1,7 @@
 # Spec Delta
 
 ## Purpose
-How an agent reaches Paved Roads: through the same API as people, over MCP, with its own identity and fewer rights. What an agent may do at all is on its card (`specs/agent-card`).
+How an agent reaches Paved Roads: through the same API as people, over MCP, with its own identity and fewer rights. What an agent may do at all is on its card (`company-specs/agent-card`).
 
 ## ADDED Requirements
 

@@ -41,7 +41,7 @@ Each team SHALL have a page with its apps, people, budget, cost, board and wiki,
 - **THEN** they see "£392 of £400", one change that waits for an approver, and a message that failed five times
 
 ### Requirement: One map, and one list of images
-The portal SHALL draw one map of all apps and partners from `openTo` and `calls` (`specs/app-file`). Another page SHALL list each approved image with its end, the next base, and the apps on it with their teams (`platform-images/end-of-life`), and what we turned down and why (`platform-images/approved-list`).
+The portal SHALL draw one map of all apps and partners from `openTo` and `calls` (`company-specs/app-file`). Another page SHALL list each approved image with its end, the next base, and the apps on it with their teams (`platform-images/end-of-life`), and what we turned down and why (`platform-images/approved-list`).
 
 #### Scenario: Before payments changes
 - **WHEN** Leila opens the map at payments
