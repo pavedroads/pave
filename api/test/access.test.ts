@@ -7,8 +7,8 @@ import { world } from './world.ts'
 const NIGHT = '  night:\n    type: job\n    schedule: "0 2 * * *"\n', permit = { mediaType: 'application/vnd.dev.sigstore.bundle.v0.3+json', dsseEnvelope: { payload: 'e30=' } }
 async function scene(t: TestContext) {
   const w = await world(t), file = appFile()
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': file })
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.addRepo('product-api-refunds', { 'app.yaml': file })
   for (const environment of ['staging', 'production']) { w.kube.wish({ apiVersion: 'pavedroads.dev/v1', kind: 'Cell', app: 'refunds', environment, version: 'v1.4.0', image: `sha256:${'a'.repeat(64)}`, record: 'R-1', components: { ...parse(file).components, ...parse(`x:\n${NIGHT}`).x } } as any); w.kube.healthy('refunds', environment) }
   const program = await w.start(), as = (who: string) => ({
     ask: (body: object = {}, plan = '') => w.call(program, who, 'POST', `/v1/access${plan}`, { app: 'refunds', reason: 'INC-209, stuck refunds', ...body }),
@@ -80,10 +80,10 @@ test('Who may agree to a look finds it on their page, and an open look says only
 test('In a team of one, somebody of the buddy team agrees, and is asked', async t => {
   const { w, program } = await scene(t), file = appFile('merchant-app', 'merchants', '')
   w.github.commit('org', {
-    'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}merchant-app: merchants\n`,
+    'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-web-merchant-app: merchants\n`,
     'teams/merchants.yaml': 'apiVersion: pavedroads.dev/v1\nkind: Team\nname: merchants\npurpose: Helps businesses start\nlead: ines-carvalho\nbuddy: checkout\nbudget: £400 a month\ninvented: true\nmembers: {ines-carvalho: approver}\n',
   })
-  w.github.addRepo('merchant-app', { 'app.yaml': file })
+  w.github.addRepo('product-web-merchant-app', { 'app.yaml': file })
   w.kube.wish({ apiVersion: 'pavedroads.dev/v1', kind: 'Cell', app: 'merchant-app', environment: 'production', version: 'v1.0.0', image: `sha256:${'b'.repeat(64)}`, record: 'R-2', components: parse(file).components } as any); w.kube.healthy('merchant-app', 'production')
   const said = await w.call(program, 'ines-carvalho', 'POST', '/v1/access', { app: 'merchant-app', reason: 'INC-210, no page opens' })
   assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from Sofia, Yuki, Leila or Owen of Checkout'], JSON.stringify(said.body))

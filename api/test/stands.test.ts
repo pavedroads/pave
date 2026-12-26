@@ -21,13 +21,13 @@ const seen = new Set<string>()
 /** refunds in one place, with the real release controller. Its clock ends at this moment, so what it wrote ten minutes ago is ten minutes old. */
 async function scene(t: TestContext, environment: 'production' | 'staging' = 'production', figures?: string) {
   const w = await world(t), cell = (version: string, letter: string): Cell => cellOf({ app: readApp(appFile('refunds', 'checkout', '    openTo: [public]\n')), environment, version, image: image(letter), record: 'R-1', versions: { api: '3.1.0' } } as any)
-  const v100 = cell('v1.0.0', 'a'), v110 = cell('v1.1.0', 'b'), page = (version: string, letter: string, prerelease: boolean) => ({ id: ++w.github.count, tag_name: version, name: version, body: `A change\n\nImage: ghcr.io/pavedroads/refunds@${image(letter)}\nCommit: ${w.github.main('refunds').sha}\nRun record: R-1\n`, draft: false, prerelease, target_commitish: 'main', published_at: '2026-12-25T05:00:00Z' })
+  const v100 = cell('v1.0.0', 'a'), v110 = cell('v1.1.0', 'b'), page = (version: string, letter: string, prerelease: boolean) => ({ id: ++w.github.count, tag_name: version, name: version, body: `A change\n\nImage: ghcr.io/pavedroads/refunds@${image(letter)}\nCommit: ${w.github.main('product-api-refunds').sha}\nRun record: R-1\n`, draft: false, prerelease, target_commitish: 'main', published_at: '2026-12-25T05:00:00Z' })
   if (figures) w.parts.figures = figures
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {})
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {})
   const old = page('v1.0.0', 'a', false)
-  w.github.commit('refunds', { 'src/more.ts': 'later' }, 'A change')
-  w.github.repo('refunds').releases.push(page('v1.1.0', 'b', true), old)
+  w.github.commit('product-api-refunds', { 'src/more.ts': 'later' }, 'A change')
+  w.github.repo('product-api-refunds').releases.push(page('v1.1.0', 'b', true), old)
   const program = await w.start(), map = () => w.kube.maps.get(nameOf('refunds', environment))!.data
   let state = firstState(new Date(Date.now()).toISOString()), now = Date.now(), facts: Partial<Facts> = {}
   const it = {
@@ -104,7 +104,7 @@ test('Every step of a release: who has the calls, how each version is, and what 
     await row(step, [over[0]], over[0], [over[1]], TAB(100, 0))
     s.look({}, 1); s.look({}, step === 'all' ? 31 : 0)
   }
-  s.w.github.repo('refunds').releases[0]!.prerelease = false
+  s.w.github.repo('product-api-refunds').releases[0]!.prerelease = false
   await row('latest', [over[0]], over[0], [over[1]], 'v1.1.0 Latest 100, v1.0.0 Older 0')
   s.look({ mainReady: false }); s.look({}, 2)
   await row('latest', ['v1.1.0 100 ILL'], 'v1.1.0 100 ILL', ['v1.1.0 not healthy'], 'v1.1.0 Latest 100, v1.0.0 Older 0')
@@ -139,7 +139,7 @@ test('Every step of going back: who has the calls, and what was taken back', asy
   s.look({ shared: true }); s.wish(s.v100); s.look()
 
   // Hours after the release had ended. The handbook sends whoever is on call to exactly these pages.
-  latest(s.v110); s.w.github.repo('refunds').releases[0]!.prerelease = false
+  latest(s.v110); s.w.github.repo('product-api-refunds').releases[0]!.prerelease = false
   s.asks('rollback')
   const begins = 'v1.0.0 starts beside v1.1.0, then every call goes to it (chloe-dubois)'
   await row('returning', ['v1.1.0 100', `v1.0.0 0 "${begins}"`], `v1.1.0 100 "${begins}"`, ['v1.1.0 has every call', `${begins}, 0 of 100 calls`], 'v1.1.0 Latest 100, v1.0.0 Older 0')
@@ -211,7 +211,7 @@ test('How a release goes: since when it has its calls, how both versions do, and
   t.after(() => store.close())
   s.wish(s.v100); for (const minutes of [0, 0, 11, 0]) s.look({}, minutes)
   s.wish(s.v110); for (const minutes of [0, 0, 0, 0, 4]) s.look({}, minutes)          // its time begins when everything is up
-  const { record } = await s.program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.1.0', image: image('b'), commit: s.w.github.main('refunds').sha }, caller: 'leila-haddad', key: 'k', steps: [{ name: 'calls', input: {} }] } as any)
+  const { record } = await s.program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.1.0', image: image('b'), commit: s.w.github.main('product-api-refunds').sha }, caller: 'leila-haddad', key: 'k', steps: [{ name: 'calls', input: {} }] } as any)
   const map = () => s.w.kube.maps.get(nameOf('refunds', 'production'))!.data, state = (): State => JSON.parse(map().state!), at = (minutes: number) => clock(Date.parse(state().since) + minutes * MINUTE)
   const next = async (): Promise<string> => {
     await sql`update steps set state = 'waiting', not_before = now() + interval '1 hour', result = ${sql.json({ for: JSON.parse(map().says!).text })} where record = ${record}`

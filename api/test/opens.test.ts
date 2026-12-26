@@ -23,15 +23,15 @@ const pages = (one: Opens, number?: number): string[] => pagesOf(one, placeOf(on
 /** All five run everywhere, each with a build that Pave knows. */
 async function company(t: TestContext) {
   const w = await world(t), { pave } = w.pave()
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')!.replace(/^(payments|payouts): .*\n/gm, '')}${Object.entries(APPS).map(([app, team]) => `${app}: ${team}\n`).join('')}` })
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')!.replace(/^product-api-(payments|payouts): .*\n/gm, '')}${Object.entries(APPS).map(([app, team]) => `product-api-${app}: ${team}\n`).join('')}` })
   for (const [app, team] of Object.entries(APPS)) {
-    w.github.addRepo(app, { 'app.yaml': file(app) })
-    await pave.records.begin({ ask: 'image', app, team, person: 'leila-haddad', what: { image: image(app) }, caller: 'test', key: app, steps: [{ name: 'proofs', input: { image: image(app), commit: w.github.main(app).sha, build: 'v1.3.0' } }] })
+    w.github.addRepo(`product-api-${app}`, { 'app.yaml': file(app) })
+    await pave.records.begin({ ask: 'image', app, team, person: 'leila-haddad', what: { image: image(app) }, caller: 'test', key: app, steps: [{ name: 'proofs', input: { image: image(app), commit: w.github.main(`product-api-${app}`).sha, build: 'v1.3.0' } }] })
   }
   w.github.commit('platform-deployments', Object.fromEntries(Object.keys(APPS).flatMap(app => PLACES.map(place => [`apps/${app}/${place}.yaml`, cellText(cell(app, place))]))))
   w.deploy()
   for (const app of Object.keys(APPS)) w.kube.healthy(app, 'production')
-  const shown = (app: string, place: string) => w.github.repo(app).deployments.find(one => one.environment === place)!.statuses
+  const shown = (app: string, place: string) => w.github.repo(`product-api-${app}`).deployments.find(one => one.environment === place)!.statuses
   return { w, pave, shown, look: () => new Where(pave).look() }
 }
 
@@ -81,7 +81,7 @@ test('GitHub was told a wrong address before: Pave puts it right by itself, once
 
 test('The record of a version names the page of the app, also when one team alone may open it', async t => {
   const w = await world(t), { pave } = await w.start()
-  w.github.addRepo('payouts', { 'app.yaml': file('payouts') }); w.build('payouts')
+  w.github.addRepo('product-api-payouts', { 'app.yaml': file('payouts') }); w.build('payouts')
   const record = await w.until('it is healthy in staging', async () => (await pave.records.sql<{ record: string }[]>`select record from records join entries using (record) where ask = 'image' and what = 'healthy' group by record having count(*) = 2`)[0]?.record, () => { w.approve(); w.deploy() })
   assert.deepEqual((await pave.records.entries(record)).filter(entry => entry.what === 'healthy').map(entry => entry.data.address), [at('desk-payouts.staff.development'), at('desk-payouts.staff.staging')])
 })

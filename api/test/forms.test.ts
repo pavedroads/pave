@@ -10,17 +10,17 @@ const day = (days: number) => new Date(Date.now() + days * 24 * 3600_000).toISOS
 const app = (name: string, owner: string, calls: string[] = []) => `apiVersion: pavedroads.dev/v1\nkind: App\nname: ${name}\nowner: ${owner}\npurpose: Does its work\ntier: standard\ndata: internal\ncomponents:\n  api:\n    type: api\n${calls.length ? `    calls: [${calls.join(', ')}]\n` : ''}${name === 'fees' ? '    uses: [db]\nresources:\n  db: {type: database, purpose: Remembers every fee, keep: 5 years}\n' : ''}`
 async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}fees: settlement\npractice-owen: checkout\nrefunds: checkout\n` })
-  const put = (name: string, text: string, environment = 'production') => { if (!w.github.repos.has(name)) w.github.addRepo(name, { 'app.yaml': text }); w.github.commit('platform-deployments', { [`apps/${name}/${environment}.yaml`]: cellText(cellOf({ app: readApp(text), environment, version: 'v1.0.0', image: `sha256:${'1'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] })) }) }
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-fees: settlement\nproduct-api-practice-owen: checkout\nproduct-api-refunds: checkout\n` })
+  const put = (name: string, text: string, environment = 'production') => { if (!w.github.repos.has(`product-api-${name}`)) w.github.addRepo(`product-api-${name}`, { 'app.yaml': text }); w.github.commit('platform-deployments', { [`apps/${name}/${environment}.yaml`]: cellText(cellOf({ app: readApp(text), environment, version: 'v1.0.0', image: `sha256:${'1'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] })) }) }
   put('payouts', app('payouts', 'settlement', ['fees'])); put('fees', app('fees', 'settlement')); put('practice-owen', app('practice-owen', 'checkout'), 'development')
-  w.github.addRepo('refunds', { 'app.yaml': appFile() })
+  w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() })
   w.deploy()
   const program = await w.start(), ended = (record: string, turn: () => void = () => w.approve()) => w.until(`${record} ends`, async () => { const { state } = (await program.pave.records.row(record))!; return state !== 'open' && state }, turn)
   return { w, program, ended }
 }
 /** The program of specs reads the file that Pave wrote, as the check on a pull request does. */
-/** What Pave writes is right for the check of `org` too. The played list has apps that are called like their repository, which is shorter to read here: those lines are not Pave's. */
-const fits = (w: World, repository: string, path: string) => { const said = checkFile(`${repository}/${path}`, w.github.file(repository, path)!); assert.deepEqual(said.problems.filter(one => !/There is no (app|partner|team)|the repository of an app has product- /.test(one.message)), [], w.github.file(repository, path)) }
+/** What Pave writes is right for the check of `org` too. */
+const fits = (w: World, repository: string, path: string) => { const said = checkFile(`${repository}/${path}`, w.github.file(repository, path)!); assert.deepEqual(said.problems.filter(one => !/There is no (app|partner|team)/.test(one.message)), [], w.github.file(repository, path)) }
 
 test('refunds wants the card processor: one line in security-guardrails, with what leaves us and until when', async t => {
   const { w, program, ended } = await scene(t), said = await w.call(program, 'leila-haddad', 'POST', '/v1/partners', { partner: 'card-processor', app: 'refunds', reason: 'Give the money back', sends: ['amount', 'token'] })
@@ -209,37 +209,37 @@ test('fees is still called: nothing goes. Then the line is gone, a second person
   assert.equal(await ended(said.body.record, obey), 'done')
   assert.equal(w.kube.order('fees', 'production').do, 'retire')
   assert.equal(w.github.file('platform-deployments', 'apps/fees/production.yaml'), undefined)
-  assert.deepEqual(parse(w.github.file('org', 'repositories.yaml')!).fees, { team: 'settlement', retired: day(0) })
+  assert.deepEqual(parse(w.github.file('org', 'repositories.yaml')!)['product-api-fees'], { team: 'settlement', retired: day(0) })
   assert.match((await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name: 'fees', team: 'checkout', type: 'api', purpose: 'Something new', tier: 'low', data: 'internal' })).body.message, /never given twice/)
 })
 
 test('A repository with its new name: its app goes to another team and ends, and its line keeps the name from before', async t => {
   const { w, program, ended } = await scene(t), lines = () => w.github.file('org', 'repositories.yaml')!
-  w.github.commit('org', { 'repositories.yaml': lines().replace('fees: settlement', 'product-api-fees: {team: settlement, was: fees}') }); w.people()
+  w.github.commit('org', { 'repositories.yaml': lines().replace('product-api-fees: settlement', 'product-api-fees: {team: settlement, was: app-api-fees}') })
   const move = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'checkout' })
   assert.equal(await ended(move.body.record), 'done')
-  assert.match(lines(), /^product-api-fees: \{team: checkout, was: fees\}$/m)
+  assert.match(lines(), /^product-api-fees: \{team: checkout, was: app-api-fees\}$/m)
   assert.equal(parse(w.github.file('product-api-fees', 'app.yaml')!).owner, 'checkout')
   w.github.commit('platform-deployments', { 'apps/payouts/production.yaml': w.github.file('platform-deployments', 'apps/payouts/production.yaml')!.replace('    calls: [fees]\n', '') })
   const retire = await w.call(program, 'leila-haddad', 'POST', '/v1/apps/fees/retire', {})
   await w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record: retire.body.record, answer: 'yes', by: 'sofia-marques' })
   assert.equal(await ended(retire.body.record, () => { w.approve(); if (w.kube.order('fees', 'production')) w.kube.state('fees', 'production', { step: 'retired', asked: w.kube.order('fees', 'production').id }) }), 'done', JSON.stringify(retire.body))
-  assert.match(lines(), new RegExp(`^product-api-fees: \\{team: checkout, was: fees, retired: ${day(0)}\\}$`, 'm'))
-  for (const name of ['fees', 'product-api-fees']) assert.ok((await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name, team: 'checkout', type: 'api', purpose: 'Something new', tier: 'low', data: 'internal' })).status >= 400, name)
+  assert.match(lines(), new RegExp(`^product-api-fees: \\{team: checkout, was: app-api-fees, retired: ${day(0)}\\}$`, 'm'))
+  for (const name of ['fees', 'app-api-fees', 'product-api-fees']) assert.ok((await w.call(program, 'leila-haddad', 'POST', '/v1/apps', { name, team: 'checkout', type: 'api', purpose: 'Something new', tier: 'low', data: 'internal' })).status >= 400, name)
 })
 
 test('reports goes to Checkout: the line in org first, and then app.yaml, whose check reads it', async t => {
-  const { w, program, ended } = await scene(t), said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'checkout' }), pulls = () => w.github.repo('fees').pulls
+  const { w, program, ended } = await scene(t), said = await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'checkout' }), pulls = () => w.github.repo('product-api-fees').pulls
   assert.deepEqual([said.status, said.body.waitsFor], [202, 'a yes from an approver of Settlement and one of Checkout'], JSON.stringify(said.body))
   await w.until('the first half', () => w.github.repo('org').pulls.length === 1)
   await new Promise(done => setTimeout(done, 200))
   assert.equal(pulls().length, 0, 'the second half waits for the first')
   // The check of the app reads org, and did not know the new line yet. That is no reason to wait for a person.
   await w.until('the second half', () => pulls().length === 1, () => w.approve(title => /^Fees belongs|^fees belongs/.test(title)))
-  assert.equal(parse(w.github.file('org', 'repositories.yaml')!).fees, 'checkout')
-  w.github.check('fees', w.github.headOf(w.github.repo('fees'), pulls()[0]!), 'app / check', 'failure')
+  assert.equal(parse(w.github.file('org', 'repositories.yaml')!)['product-api-fees'], 'checkout')
+  w.github.check('product-api-fees', w.github.headOf(w.github.repo('product-api-fees'), pulls()[0]!), 'app / check', 'failure')
   assert.equal(await ended(said.body.record, () => { if (pulls().length > 1) w.approve() }), 'done')
   assert.deepEqual(pulls().map(pull => pull.title), ['fees belongs to Checkout (a check was red)', 'fees belongs to Checkout'])
-  assert.equal(parse(w.github.file('fees', 'app.yaml')!).owner, 'checkout')
+  assert.equal(parse(w.github.file('product-api-fees', 'app.yaml')!).owner, 'checkout')
   assert.equal((await w.call(program, 'ravi-shah', 'POST', '/v1/apps/fees/move', { team: 'settlement' })).status, 403, 'Settlement can no longer change it')
 })

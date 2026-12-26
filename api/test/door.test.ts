@@ -10,7 +10,7 @@ import { world } from './world.ts'
 async function scene(t: TestContext) {
   const w = await world(t)
   w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
-  w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {})
+  w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {}); w.github.addRepo('platform-clusters', {})
   const program = await w.start(), image = w.build('refunds')
   await w.until('it is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], () => { w.approve(); w.deploy(); w.porthos() })
   return { w, program, image }

@@ -8,21 +8,21 @@ import { VERSIONS, appFile } from './company.ts'
 import { world, type World } from './world.ts'
 
 /** What stands in GitHub's list for one place, newest first: version, state and words. */
-const shown = (w: World, environment: string) => w.github.repo('refunds').deployments.filter(one => one.environment === environment).map(one => `${one.description} ${one.statuses[0]?.state}: ${one.statuses[0]?.description}`)
+const shown = (w: World, environment: string) => w.github.repo('product-api-refunds').deployments.filter(one => one.environment === environment).map(one => `${one.description} ${one.statuses[0]?.state}: ${one.statuses[0]?.description}`)
 
 /** refunds with a hand on every state: each version has a build that Pave knows, and the test says what the release controller says. */
 async function scene(t: TestContext) {
   const w = await world(t), { pave } = w.pave(), look = () => new Where(pave).look(), images = new Map<string, string>()
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': appFile() })
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() })
   return {
     w, pave, look,
     /** Git names this version in this place, and the cell maker read it. */
     names: async (environment: string, version: string) => {
       if (!images.has(version)) {
-        const image = `sha256:${String(images.size + 1).repeat(64)}`, commit = w.github.commit('refunds', { 'version.txt': version }) ?? w.github.main('refunds').sha
+        const image = `sha256:${String(images.size + 1).repeat(64)}`, commit = w.github.commit('product-api-refunds', { 'version.txt': version }) ?? w.github.main('product-api-refunds').sha
         images.set(version, image)
-        await pave.records.begin({ ask: 'image', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { image }, caller: 'test', key: version, steps: [{ name: 'proofs', input: { image, commit: w.github.main('refunds').sha || commit, build: 'v1.3.0' } }] })
+        await pave.records.begin({ ask: 'image', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { image }, caller: 'test', key: version, steps: [{ name: 'proofs', input: { image, commit: w.github.main('product-api-refunds').sha || commit, build: 'v1.3.0' } }] })
       }
       w.github.commit('platform-deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cellOf({ app: readApp(appFile()), environment, version, image: images.get(version)!, record: `R-${version.slice(1).replaceAll('.', '')}`, versions: parse(VERSIONS)['v1.3.0'] })) })
       w.deploy()
@@ -54,8 +54,8 @@ test('Ben wants to know: while v1.1.0 of refunds has half the calls, his page on
   assert.deepEqual(shown(w, 'production')[1], 'v1.0.0 success: Live')
   at('fifty', (_, next) => ({ next, share: 50 })); await look()
   assert.deepEqual(shown(w, 'production').slice(0, 1).concat(shown(w, 'production').at(-1)!), ['v1.1.0 in_progress: Gets 50 of 100 calls', 'v1.0.0 success: Live'])
-  const [top] = w.github.repo('refunds').deployments
-  assert.deepEqual([top.ref, top.auto_merge, top.required_contexts, top.production_environment], [w.github.main('refunds').sha, false, [], true], 'GitHub merges nothing and waits for nothing')
+  const [top] = w.github.repo('product-api-refunds').deployments
+  assert.deepEqual([top.ref, top.auto_merge, top.required_contexts, top.production_environment], [w.github.main('product-api-refunds').sha, false, [], true], 'GitHub merges nothing and waits for nothing')
   assert.deepEqual([top.statuses[0].environment_url, top.statuses[0].log_url, top.statuses[0].auto_inactive], [undefined, 'http://portal.pavedroads.localhost:7080/records/R-110', false], 'an api without a door has no address to open')
   w.kube.healthy('refunds', 'production'); await look()
   assert.deepEqual([shown(w, 'production')[0], shown(w, 'production').at(-1)], ['v1.1.0 success: Live', 'v1.0.0 inactive: v1.1.0 took its place'])
@@ -105,8 +105,8 @@ test('Every answer of GitHub is lost, and Pave starts anew each time: no entry a
   await names('production', 'v1.1.0'); at('back', (_, next) => ({ next, share: 0, held: true, refused: [next.id] })); await looks()
   assert.equal(shown(w, 'production')[0], 'v1.0.0 success: Live')
   assert.ok(shown(w, 'production').includes('v1.1.0 failure: Went back to v1.0.0'))
-  for (const one of w.github.repo('refunds').deployments) assert.equal(new Set(one.statuses.map((status: any) => `${status.state} ${status.description}`)).size, one.statuses.length, `${one.description}: ${JSON.stringify(one.statuses)}`)
-  assert.equal(new Set(w.github.repo('refunds').deployments.map(one => `${one.environment} ${one.payload.n}`)).size, w.github.repo('refunds').deployments.length)
+  for (const one of w.github.repo('product-api-refunds').deployments) assert.equal(new Set(one.statuses.map((status: any) => `${status.state} ${status.description}`)).size, one.statuses.length, `${one.description}: ${JSON.stringify(one.statuses)}`)
+  assert.equal(new Set(w.github.repo('product-api-refunds').deployments.map(one => `${one.environment} ${one.payload.n}`)).size, w.github.repo('product-api-refunds').deployments.length)
   assert.ok(lost.size >= 12, `${lost.size} answers were lost`)
 })
 
@@ -114,8 +114,8 @@ test('A version that somebody brought in by hand has no build that Pave knows: G
   const { w, look, names, pave } = await scene(t)
   await names('development', 'v1.0.0')
   const cell = cellText(cellOf({ app: readApp(appFile('payments')), environment: 'development', version: 'v9.9.9', image: `sha256:${'9'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] }))
-  w.github.addRepo('payments', { 'app.yaml': appFile('payments') }); w.github.commit('platform-deployments', { 'apps/payments/development.yaml': cell, 'apps/practice-app/development.yaml': cell.replaceAll('payments', 'practice-app') }); w.deploy()
+  w.github.addRepo('product-api-payments', { 'app.yaml': appFile('payments') }); w.github.commit('platform-deployments', { 'apps/payments/development.yaml': cell, 'apps/practice-app/development.yaml': cell.replaceAll('payments', 'practice-app') }); w.deploy()
   await look()
-  assert.deepEqual([w.github.repo('payments').deployments, shown(w, 'development')], [[], ['v1.0.0 success: Healthy']])
+  assert.deepEqual([w.github.repo('product-api-payments').deployments, shown(w, 'development')], [[], ['v1.0.0 success: Healthy']])
   assert.equal((await pave.records.sql`select 1 from seen where source like 'where:pra%'`).length, 0, 'an app without a repository is none of ours')
 })

@@ -9,8 +9,8 @@ import { world } from './world.ts'
 
 test('A release and the way back, killed after each change: one request, one tag, one page, one order, and the old version is there', async t => {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': appFile() })
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() })
   const life = await w.lives(), { records } = w.pave().pave, production = () => parse(w.github.file('platform-deployments', 'apps/refunds/production.yaml') ?? 'null'), killed: string[] = []
   const goes = async (version: string, kill: boolean): Promise<{ record: string; image: string }> => {
     w.github.changed = w.kube.changed = undefined
@@ -29,8 +29,8 @@ test('A release and the way back, killed after each change: one request, one tag
     return { record, image }
   }
   const one = await goes('v1.0.0', false)
-  w.github.commit('refunds', { 'app.yaml': appFile('refunds', 'checkout', '    settings: {REFUND_WINDOW_DAYS: 120}\n') }, 'Refunds up to 120 days')
-  const two = await goes('v1.1.0', true), repo = w.github.repo('refunds')
+  w.github.commit('product-api-refunds', { 'app.yaml': appFile('refunds', 'checkout', '    settings: {REFUND_WINDOW_DAYS: 120}\n') }, 'Refunds up to 120 days')
+  const two = await goes('v1.1.0', true), repo = w.github.repo('product-api-refunds')
   assert.deepEqual(await what(records, two.record), ['asked', 'agreed', 'agreed-and-merged', 'published', 'calls', 'latest', 'told', 'done'])
   assert.match(w.github.main('platform-deployments').message, new RegExp(`Read and approved by Sofia Marques \\(rehearsal\\)[^]*Run record ${two.record}`))
 
@@ -57,7 +57,7 @@ test('A release and the way back, killed after each change: one request, one tag
 
 test('Pave starts anew while GitHub is silent: Chloe still goes back, because what it needs is written down', async t => {
   const w = await world(t), cell = (version: string, digit: string) => cellText(cellOf({ app: readApp(appFile()), environment: 'production', version, image: `sha256:${digit.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] }))
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
   for (const [version, digit] of [['v1.0.0', '1'], ['v1.1.0', '2']] as const) { w.github.commit('platform-deployments', { 'apps/refunds/production.yaml': cell(version, digit) }); w.deploy(); w.kube.healthy('refunds', 'production') }
   const life = await w.lives(), plan = await w.call(life, 'chloe-dubois', 'POST', '/v1/apps/refunds/rollback?plan=yes', { reason: 'INC-209' })
   assert.deepEqual(plan.body.would, ['every call of refunds goes from v1.1.0 back to v1.0.0', 'the database stays as it is'], JSON.stringify(plan.body))

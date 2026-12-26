@@ -8,8 +8,8 @@ import { world } from './world.ts'
 const paper = (said: object): string => `a.${Buffer.from(JSON.stringify({ aud: 'pave', at: '2026-12-25T04:00:00.000Z', ...said })).toString('base64url')}.c`
 async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {})
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {}); w.github.addRepo('platform-clusters', {})
   const program = await w.start(), order = (said: object) => w.call(program, 'pave-approval', 'POST', '/v1/approval/orders', { paper: paper(said) })
   const ended = (record: string, turn: () => void = () => w.approve()) => w.until(`${record} ends`, async () => { const { state } = (await program.pave.records.row(record))!; return state !== 'open' && state }, turn)
   return { w, program, order, ended }

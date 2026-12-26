@@ -14,7 +14,7 @@ async function scene(t: TestContext) {
   const said: any[] = [], job = (record: string) => ({ record, say: (...one: any[]) => { said.push(one) } }) as unknown as Job
   const line = (name: string): Change => ({
     repository: 'org', title: `${name} belongs to checkout`, text: ['Asked by Leila Haddad.'],
-    files: async main => ({ 'repositories.yaml': `${(await main('repositories.yaml'))!.replace(new RegExp(`^${name}: .*\\n`, 'm'), '')}${name}: checkout\n` }),
+    files: async main => ({ 'repositories.yaml': `${(await main('repositories.yaml'))!.replace(new RegExp(`^product-api-${name}: .*\\n`, 'm'), '')}product-api-${name}: checkout\n` }),
   })
   const approve = () => { for (const pull of repo.pulls) if (pull.state === 'open') world.check('org', world.headOf(repo, pull), APPROVAL.check, 'success', APPROVAL.app) }
   return { world, github, repo, job, line, approve, said }
@@ -47,7 +47,7 @@ test('two asks change the same file: the second one is made again on top of the 
   assert.match((await two() as any).for, /moved on/)
   await two(); approve()
   assert.equal('done' in await two(), true)
-  assert.equal(world.file('org', 'repositories.yaml'), 'platform-pave: platform\nrefunds: checkout\nfees: checkout\n')
+  assert.equal(world.file('org', 'repositories.yaml'), 'platform-pave: platform\nproduct-api-refunds: checkout\nproduct-api-fees: checkout\n')
   assert.deepEqual(repo.pulls.map(p => [p.title, p.merged !== null]), [['refunds belongs to checkout', true], ['fees belongs to checkout (too old)', false], ['fees belongs to checkout', true]])
 })
 
@@ -119,7 +119,7 @@ test('A check found something and could not read the rest: the status says what 
 
 test('main has it already: nothing is opened. Somebody closed it: the ask ends', async t => {
   const { world, github, repo, job, line } = await scene(t)
-  world.commit('org', { 'repositories.yaml': 'platform-pave: platform\nrefunds: checkout\n' })
+  world.commit('org', { 'repositories.yaml': 'platform-pave: platform\nproduct-api-refunds: checkout\n' })
   assert.equal((await bring(github, job('R-1001'), line('refunds')) as any).done.nothing, true)
   assert.equal(repo.pulls.length, 0)
   await bring(github, job('R-1002'), line('fees'))
@@ -140,7 +140,7 @@ test('GitHub does the work and the answer gets lost, at each call: there is one 
     assert.equal(lost, 1, `${method} ${path}`)
     assert.ok(turn && 'done' in turn)
     assert.equal(repo.pulls.length, 1, `${method} ${path}`)
-    assert.equal(world.file('org', 'repositories.yaml'), 'platform-pave: platform\nrefunds: checkout\n')
+    assert.equal(world.file('org', 'repositories.yaml'), 'platform-pave: platform\nproduct-api-refunds: checkout\n')
     assert.deepEqual([...repo.refs.keys()], ['heads/main'])
     assert.equal(world.main('org').parents.length, 1)
   }

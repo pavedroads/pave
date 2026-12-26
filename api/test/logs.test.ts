@@ -36,7 +36,7 @@ async function scene(t: TestContext, more = '') {
   const store = await observer(t), w = await world(t), file = appFile('refunds', 'checkout', '    settings: {REFUND_WINDOW_DAYS: 90}\n  sender:\n    type: worker\n' + more), token = join(tmpdir(), `pave-token-${randomBytes(4).toString('hex')}`)
   writeFileSync(token, 'token-of-the-pod\n'); t.after(async () => (await import('node:fs/promises')).rm(token))
   w.parts.lines = { url: store.url, pass: passFrom(`${store.url}/realms/pavedroads`, token) }
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` }); w.github.addRepo('refunds', { 'app.yaml': file })
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` }); w.github.addRepo('product-api-refunds', { 'app.yaml': file })
   w.github.commit('platform-deployments', { 'apps/refunds/staging.yaml': cellText(cellOf({ app: readApp(file), environment: 'staging', version: 'v1.0.0', image: `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, record: 'R-1', versions: { api: '3.1.0', worker: '2.0.4', database: '1.0.0' } })) })
   const program = await w.start(), read = (path: string, who = 'leila-haddad') => w.call(program, who, 'GET', `/v1/apps/refunds/logs${path}`)
   store.lines = [

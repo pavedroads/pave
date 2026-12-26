@@ -12,8 +12,8 @@ type Patience = { long: number; short: number }
 async function ready(t: TestContext, patience?: Patience) {
   const w = await world(t)
   if (patience) w.parts.github.patience = patience
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': appFile() })
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() })
   const program = await w.start(), turn = () => { w.approve(title => /production/.test(title)); w.deploy(); w.porthos() }
   const first = w.build('refunds', 'v1.0.0')
   await w.until('v1.0.0 is in staging', async () => (await program.pave.records.sql`select 1 from records where ask = 'image' and state = 'done'`)[0], turn)
@@ -25,7 +25,7 @@ const say = (w: World, program: Program, answer: 'yes' | 'no', record: string, b
 /** pave-approval: Sofia agreed. The check first, then the answer, as it does it. */
 const sofia = async (w: World, program: Program, record: string) => { w.approve(); await say(w, program, 'yes', record, 'sofia-marques', { note: 'rehearsal' }) }
 const production = (w: World) => parse(w.github.file('platform-deployments', 'apps/refunds/production.yaml') ?? 'null')
-const page = (w: World, version: string) => w.github.repo('refunds').releases.find(one => one.tag_name === version)!
+const page = (w: World, version: string) => w.github.repo('product-api-refunds').releases.find(one => one.tag_name === version)!
 /** The record as people read it, line by line. */
 const lines = async (program: Program, record: string): Promise<string[]> => (await program.pave.records.entries(record)).map(({ data }) => data.says ?? data.text)
 
@@ -36,7 +36,7 @@ async function second(t: TestContext, patience?: Patience) {
   await w.until('v1.0.0 is on its way', () => production(w), () => { w.approve(); w.deploy() })
   w.deploy(); w.kube.healthy('refunds', 'production')
   await w.until('v1.0.0 is Latest', async () => (await program.pave.records.row(one.body.record))!.state === 'done')
-  w.github.commit('refunds', { 'app.yaml': appFile('refunds', 'checkout', '    settings: {REFUND_WINDOW_DAYS: 120}\n    environments: {production: {copies: 3}}\n') }, 'Refunds up to 120 days')
+  w.github.commit('product-api-refunds', { 'app.yaml': appFile('refunds', 'checkout', '    settings: {REFUND_WINDOW_DAYS: 120}\n    environments: {production: {copies: 3}}\n') }, 'Refunds up to 120 days')
   const next = w.build('refunds', 'v1.1.0')
   await w.until('v1.1.0 is in staging', async () => Number((await program.pave.records.sql`select count(*) as n from records where ask = 'image' and state = 'done'`)[0]!.n) === 2, turn)
   w.kube.healthy('refunds', 'staging', 31)
@@ -55,14 +55,14 @@ test('Leila asks, Sofia agrees: draft frozen, one line in Git, the tag on what w
   assert.deepEqual(await todo(), [true, true])
 
   // Something moves after the question: Owen merges, and a thief points the draft to a branch.
-  w.github.commit('refunds', { 'src/more.ts': 'later' }, 'One more')
+  w.github.commit('product-api-refunds', { 'src/more.ts': 'later' }, 'One more')
   page(w, 'v1.1.0').target_commitish = 'main'
   await sofia(w, program, record)
   await w.until('Git names it', () => production(w).version === 'v1.1.0')
   assert.deepEqual([production(w).image, production(w).record, production(w).components.api.copies], [next.image, record, 3])
   assert.match(w.github.main('platform-deployments').message, new RegExp(`Asked by Leila Haddad\\. Read and approved by Sofia Marques \\(rehearsal\\)\\. Image ${next.image}\\. Run record ${record}\\.`))
   await w.until('the tag', () => page(w, 'v1.1.0').draft === false)
-  assert.deepEqual([w.github.repo('refunds').refs.get('tags/v1.1.0'), page(w, 'v1.1.0').prerelease], [next.commit, true], 'the tag stands on what was built')
+  assert.deepEqual([w.github.repo('product-api-refunds').refs.get('tags/v1.1.0'), page(w, 'v1.1.0').prerelease], [next.commit, true], 'the tag stands on what was built')
 
   // The release program still speaks of the version before. Nobody wants to hear that now.
   w.kube.state('refunds', 'production', {}, 'v1.0.0 was healthy for ten minutes. It is open now')
@@ -95,7 +95,9 @@ test('Pave was away while a version got half of the calls: the record says since
   await w.until('the first step', async () => (await steps()).some(says => /^10 of/.test(says)))
   w.kube.state('refunds', 'production', (_, wish) => ({ step: 'fifty', share: 50, next: wish, since: new Date(then).toISOString() }), 'v1.1.0 waits for calls: it got 40 of the 200 that a step needs')
   await w.until('the second step', async () => (await steps()).some(says => /^50 of/.test(says)))
-  assert.deepEqual((await steps()).slice(-2), ['10 of 100 calls', `50 of 100 calls, since ${clock(then)}`])
+  const [ten, fifty] = (await steps()).slice(-2)
+  assert.equal(ten, '10 of 100 calls')
+  assert.match(fifty!, new RegExp(`^50 of 100 calls, since ${clock(then)}(?: on \\d+ \\w+)?$`), 'shortly after midnight the day stands there too')
 })
 
 test('The first version is closed for ten minutes: no call gets to it, and its page says since when it starts', async t => {
@@ -189,7 +191,7 @@ test('A first version: closed until it was healthy for ten minutes, and a word b
   assert.match(place.says, /^nobody can call it yet\. It opens at \d\d:\d\d, after ten healthy minutes$/)
   w.kube.healthy('refunds', 'production')
   await w.until('Latest', async () => (await program.pave.records.row(record))!.state === 'done')
-  w.github.commit('refunds', { 'app.yaml': `${appFile()}  sender:\n    type: worker\n` }, 'A worker')
+  w.github.commit('product-api-refunds', { 'app.yaml': `${appFile()}  sender:\n    type: worker\n` }, 'A worker')
   w.build('refunds', 'v1.1.0')
   const early = (await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body
   assert.deepEqual([early.message, early.fix], ['refunds v1.0.0 is in production already, and v1.1.0 is on its way to staging.', 'Ask again when it has been healthy there for 30 minutes. See how far it is: pave app status refunds'])
@@ -428,7 +430,7 @@ test('A first version never comes up in production: its team reads where to look
   await w.until('it says so', async () => /^v1\.0\.0 does not come up in production\. Its lines: pave app logs refunds --env production/.test((await program.pave.steps.waitsFor(one))?.for ?? ''))
   assert.equal((await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).body.record, one, 'nothing newer is there yet')
 
-  w.github.commit('refunds', { 'src/main.ts': 'mended' }, 'Start without the key'); w.build('refunds', 'v1.0.1')
+  w.github.commit('product-api-refunds', { 'src/main.ts': 'mended' }, 'Start without the key'); w.build('refunds', 'v1.0.1')
   await w.until('v1.0.1 is in staging', async () => Number((await program.pave.records.sql`select count(*) as n from records where ask = 'image' and state = 'done'`)[0]!.n) === 2, turn)
   assert.deepEqual([(await w.call(program, 'leila-haddad', 'POST', '/v1/releases', { app: 'refunds' })).status, await row(one)], [422, 'open'], 'while the newer one may not go yet, nothing ends')
   w.kube.healthy('refunds', 'staging', 31)
