@@ -184,6 +184,21 @@ test('Somebody types the name of the repository where an app is wanted: Pave und
   assert.match((await call('POST', '/v1/apps', { name: 'product-api-fees', team: 'checkout', type: 'api', purpose: 'Works out fees', tier: 'low', data: 'internal' })).message, /Take fees/, 'the name of a new app stays as it was typed')
 })
 
+test('Our own repositories and the wikis of the teams are no apps: nobody ends one, gives one away or asks how it runs. Only a tool has versions', async t => {
+  const { w, program } = await scene(t), call = async (method: string, path: string, body?: object, who = 'mateo-ruiz') => { const { status, body: said } = await w.call(program, who, method, path, body); return [status, said.message, said.hint] }
+  w.github.commit('company-org', { 'repositories.yaml': `${w.github.file('company-org', 'repositories.yaml')}team-platform: platform\n` }); w.github.addRepo('platform-cli', {})
+  const own = [404, 'company-org is no app. It is one of our own repositories.', 'It is here: https://github.com/pavedroads/company-org'], tool = [404, 'platform-cli is no app. It is one of our own tools.', 'Its versions: pave release list platform-cli'], wiki = [404, 'team-platform is no app. It is the wiki of a team.', 'It is here: https://github.com/pavedroads/team-platform']
+  for (const [name, no] of [['company-org', own], ['platform-cli', tool], ['team-platform', wiki]] as const) {
+    for (const path of ['', '/cost', '/objectives', '/security', '/why', '/logs']) assert.deepEqual(await call('GET', `/v1/apps/${name}${path}`), no, path)
+    assert.deepEqual(await call('POST', `/v1/apps/${name}/retire`, {}), no); assert.deepEqual(await call('POST', `/v1/apps/${name}/move`, { team: 'checkout' }), no); assert.deepEqual(await call('POST', `/v1/apps/${name}/pause`, { reason: 'Nobody can pay, see INC-209.' }), no)
+    assert.deepEqual(await call('POST', '/v1/exceptions', { rule: 'SEC-04', app: name, reason: 'The fix is not out yet.', protects: 'Nobody reaches it from outside.' }), no)
+  }
+  for (const name of ['company-org', 'team-platform']) { const no = name === 'company-org' ? own : wiki; assert.deepEqual(await call('GET', `/v1/apps/${name}/releases`), no); assert.deepEqual(await call('POST', '/v1/releases', { app: name }), no) }
+  assert.equal((await call('GET', '/v1/apps/platform-cli/releases'))[0], 200, 'a tool has versions')
+  assert.deepEqual((await call('GET', '/v1/apps/org')).slice(0, 2), [404, 'There is no app called org.'], 'and nobody is sent to one of ours')
+  assert.equal(Number((await program.pave.records.sql`select count(*) as n from records where app = any(${['company-org', 'platform-cli', 'team-platform']})`)[0]!.n), 0)
+})
+
 test('A quiet connection stays open: the next question on it gets its answer, also after more than five seconds', async t => {
   const { program } = await scene(t), line = connect(program.port, '127.0.0.1').on('error', () => {}), closed = new Promise<string>(done => line.once('close', () => done('Pave closed the connection')))
   const ask = () => Promise.race([closed, new Promise<string>(done => { line.once('data', part => done(String(part))).write('GET /health HTTP/1.1\r\nhost: x\r\n\r\n') })])

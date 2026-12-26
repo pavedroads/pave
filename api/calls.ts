@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { parse } from 'yaml'
 import { access, answerLook, look, looks, word } from './access.ts'
-import { newRepository } from './apps.ts'
+import { isApp, newRepository, onGitHub } from './apps.ts'
 import { alarm } from './clock.ts'
 import { costLine, mayCreate, newApp, startsWith } from './create.ts'
 import { dayIn, numberFor, readException, readMember, readPartner, readTeam, sentence, stillCalled, wouldBeLost } from './forms.ts'
@@ -25,13 +25,14 @@ import { isTool, newVersion, versionAsks } from './tools.ts'
 import { meant } from './words.ts'
 import { pageOfTask } from './tasks-say.ts'
 
-/** The team of an app, or a no that helps. */
-export function teamOf(org: Org, app: string): string {
-  const had = org.owned.get(app)
+/** The team of an app, or a no that helps. Our own repositories and the wikis of the teams stand in the same list, and no word about an app is for them. `tools`: this word is for our own tools too, because they have versions. */
+export function teamOf(org: Org, app: string, { tools = false } = {}): string {
+  const had = org.owned.get(app), counts = (name: string): boolean => isApp(name) || (tools && isTool(name))
+  if (had && !counts(app)) throw new No(404, `${app} is no app. It is ${isTool(app) ? 'one of our own tools' : app.startsWith('team-') ? 'the wiki of a team' : 'one of our own repositories'}`, '/no/not-found/', { hint: isTool(app) ? `Its versions: pave release list ${app}` : `It is here: ${onGitHub(org.owned, app)}` })
   if (had?.retired) throw notThere(`${app} was retired on ${had.retired}. Its name is never given again`)
   if (had && !had.team) throw notThere(`company-org has more than one line for ${app}. Until only one is left, nobody can say whose it is, and nothing of it changes`)
   if (had) return had.team
-  const close = meant(app, [...org.owned.keys()])
+  const close = meant(app, [...org.owned.keys()].filter(counts))
   throw notThere(`There is no app called ${app}.${close ? ` Did you mean ${close}?` : ''}`)
 }
 const nameOfTeam = (org: Org, name: unknown): string => { if (typeof name !== 'string' || !org.teams.has(name)) throw notThere(`There is no team called ${name}. There is ${list([...org.teams.keys()])}`); return name }
@@ -141,7 +142,7 @@ async function meantResume({ pave, body, params: [app = ''] }: Call): Promise<No
 }
 
 async function rollback(call: Call): Promise<Answer> {
-  const { pave, org, body } = call, [app = ''] = call.params, team = teamOf(org, app)
+  const { pave, org, body } = call, [app = ''] = call.params, team = teamOf(org, app, { tools: true })
   mine(call, team, app, { onCall: true })
   // What others installed can't be taken away from them. They name the version before again, and Pave has nothing to do.
   if (isTool(app)) throw limit(`What came out of ${app} stays, and Pave runs none of it`, '/no/too-old-to-go-back-to/', { fix: 'name the version before again where you use it. A newer version mends it', owner: team })
@@ -155,7 +156,7 @@ async function rollback(call: Call): Promise<Answer> {
 }
 
 async function promote(call: Call): Promise<Answer> {
-  const { pave, org, who } = call, app = String(call.body.app ?? ''), team = teamOf(org, app)
+  const { pave, org, who } = call, app = String(call.body.app ?? ''), team = teamOf(org, app, { tools: true })
   mine(call, team, app)
   if (isTool(app)) return begin(call, { reason: why(call.body), ...await newVersion(pave, org, app, who.name) })
   const [open] = await pave.records.sql<{ record: string; person: string }[]>`select record, person from records where ask = 'release' and app = ${app} and state = 'open'`, state = (await pave.maps.read(app, 'production'))?.state

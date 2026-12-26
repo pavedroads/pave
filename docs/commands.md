@@ -34,7 +34,7 @@ pave app create refunds --type api --plan
 | | |
 |---|---|
 | `name` | lower case, digits and hyphens, at most 20. It is for good |
-| `--type TYPE` | who starts the work: another program (api), a person in a browser (web), a message (worker), the clock or one of us (job). One of: api, web, worker, job, custom |
+| `--type TYPE` | who starts the work: another program (api), a person in a browser (web), a message (worker), the clock or one of us (job). One of: api, web, worker, job |
 | `--language LANGUAGE` | the language of the starter code. Without it: node. One of: node, java |
 | `--team TEAM` | who owns it. Needed only when you are in several teams |
 | `--purpose TEXT` | what it is for, in one sentence |
