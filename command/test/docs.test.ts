@@ -29,7 +29,5 @@ test('Every page that a no names is there', async t => {
   const named = [...words.map(word => pageAt(`https://pavedroads.dev/no/${word}/`)), ...([3, 4, 5, 6, 9, 10] as const).map(exit => new End(exit, 'x').refusal.page!)]
   const answers = await Promise.all(named.map(async page => ({ page, status: await fetch(page, { signal: AbortSignal.timeout(10_000) }).then(answer => answer.status, () => 0) })))
   if (answers.some(({ status }) => !status || status >= 500)) return t.skip('the handbook does not answer now')
-  // Until company-handbook has its name on GitHub, no page is at the new address. The change after this one takes this line out.
-  if (answers.every(({ status }) => status === 404)) return t.skip('the handbook has not moved to this address yet')
   assert.deepEqual(answers.filter(({ status }) => status !== 200), [])
 })
