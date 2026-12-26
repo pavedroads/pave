@@ -27,7 +27,7 @@ test('The pass of one platform never goes to another', async t => {
   t.after(() => other.stop())
   await pave('login')
   const there = { more: { PAVE_ADDRESS: other.address } }
-  for (const typed of ['whoami', 'app list', 'app pause refunds --reason x', 'logout']) {
+  for (const typed of ['whoami', 'app list', 'app create meals --type worker --plan', 'app pause refunds --reason x', 'logout']) {
     const ran = await pave(typed, there)
     assert.deepEqual([ran.exit, ran.err], [4, `You are not signed in at ${other.address}.\nType: pave login`], typed)
   }
