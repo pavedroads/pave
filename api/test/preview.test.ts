@@ -116,6 +116,17 @@ test('A quick one: it is merged before its copy is up, so the pull request never
   assert.deepEqual(comments(), [])
 })
 
+test('Two of us speak at the same moment: still one comment', async t => {
+  const { w, pull, comments, map } = await scene(t), { pave, news } = w.pave()
+  w.build('refunds', '', { pull })
+  await news.one('refunds', await pave.org())
+  for (let i = 0; i < 4 && !map(); i++) { await pave.steps.look(); await Promise.all(pave.steps.busy.values()) }
+  clusters(w)
+  assert.deepEqual(comments(), [], 'it runs, and nobody has said so yet')
+  await Promise.all([comparePreviews(pave), comparePreviews(pave)])
+  assert.equal(comments().length, 1)
+})
+
 test('No room for one more: the pull request says so, nothing else waits, and it starts by itself when there is room', async t => {
   const { w, pull, comments, map } = await scene(t), { pave, news } = w.pave(), kept = pave.steps.handlers['preview-room']!, need = 64 + 128
   w.build('refunds', '', { pull })
