@@ -6,7 +6,7 @@ Paved Roads is an invented payments firm on a real platform. Everything here is 
 
 ## Who it is for
 
-- **Teams** use the command `pave` or the portal. Both ask the same API.
+- **Teams** use the command `pave` or the portal. Both ask the same API. The command is [one file to download](docs/install.md).
 - **Platform** runs the three programs in this repository and changes them here.
 
 ## What is in it
@@ -37,7 +37,7 @@ Outside a cluster it says what it misses. Ctrl C stops it.
 
 ## Try it in five minutes
 
-You need Node 26, and Docker for one small database that the tests of `api/` start and stop.
+You need Node 26, and Docker for one small database that the tests of `api/` start. It ends by itself ten minutes after the last test.
 
 ```
 npm ci --ignore-scripts
@@ -57,7 +57,7 @@ node cells/show.ts ../parts refunds production
 
 ## What it can't do yet
 
-- There is no version of the command to download. [Take it from the source](docs/install.md#from-the-source).
+- Nothing of ours answers on the internet. With the command alone you can run an app on your laptop, with `pave app run`, but there is no platform to sign in to.
 - A message that was put aside can't be sent again from here.
 - An app that already has code, and one in Java, were never brought in for real. All five of today are in Node and began with our starter code.
 - Nobody has moved an app to another team, or ended one with a database.
@@ -84,7 +84,7 @@ What `freeze` in `cells/cells.ts` writes is the content of a release. When you c
 
 ## How it is released
 
-Only Pave makes a version, from `main`, after a yes. The image `ghcr.io/pavedroads/pave` is built and signed by the shared build in [`platform-workflows`](https://github.com/pavedroads/platform-workflows), and `platform-clusters` names it by its digest.
+A person brought out the first version by hand. Every later one is made by Pave, from `main`, after a yes. The image `ghcr.io/pavedroads/pave` is built and signed by the shared build in [`platform-workflows`](https://github.com/pavedroads/platform-workflows), and `platform-clusters` names it by its digest.
 
 ## Where the rest is written
 
