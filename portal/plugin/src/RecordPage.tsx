@@ -8,7 +8,7 @@ import type { RunRecord, Somebody } from './answers'
 import { usePave } from './ask'
 import { appPage } from './entity'
 import { Answered, Big, Card, Cards, Facts, Note, Quiet, RecordLink, Rows } from './look'
-import { moment, person, program, silence, title, waiting } from './words'
+import { isOurs, moment, person, program, silence, title, waiting } from './words'
 
 export const RecordPages = () => (
   <Routes>
@@ -69,7 +69,8 @@ function Story({ answer, now }: { answer: RunRecord; now: string }) {
     ['Read it', people(answer.read)],
     ['Agreed', people(answer.agreed)],
     ['Incident', answer.incident && answer.incident !== answer.record && <RecordLink record={answer.incident} />],
-    ['App', answer.app && <Link to={appPage(answer.app)}>{answer.app}</Link>],
+    ['App', answer.app && !isOurs(answer.app) && <Link to={appPage(answer.app)}>{answer.app}</Link>],
+    ['About', answer.app && isOurs(answer.app) && answer.app],
   ]
   return (
     <>

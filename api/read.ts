@@ -281,12 +281,14 @@ async function madeAt(pave: Pave, app: string): Promise<string> {
 }
 /** Why something is here: who asked and agreed, what it costs, and its run records. */
 async function why({ pave, org }: Call, app: string, part?: string): Promise<object> {
-  teamOf(org, app)
+  // Our own repositories are no apps, and still have run records: one for each alarm, and a tool one for each version. Nothing else finds them by name.
+  const ours = !isApp(app) && org.owned.has(app) && (await pave.records.sql`select 1 from records where app = ${app} limit 1`).length > 0
+  if (!ours) teamOf(org, app)
   const [file, cell, rows] = await Promise.all([pave.appFile(app, 'main').catch(() => undefined), cellOf(pave, app), pave.records.sql<Row[]>`select * from records where app = ${app} order by asked_at`])
   const made = rows.find(row => row.ask === 'create'), live = rows.findLast(row => row.ask === 'release' && row.state === 'done'), bill = cell && costOf(cell), entries = live ? await pave.records.entries(live.record) : []
   const asked = made ? { by: full(org, made.person), at: made.asked_at.toISOString() } : { by: 'before Pave', at: await madeAt(pave, app) }
   const all = [
-    { name: app, what: 'The app', why: file?.purpose ?? '', cost: bill?.total }, ...Object.entries(file?.components ?? {}).map(([name, one]) => ({ name, what: `A component of the type ${one.type}`, why: file!.purpose, cost: bill?.parts.find(line => line.name === name)?.pounds })),
+    { name: app, what: ours ? 'One of our own repositories' : 'The app', why: file?.purpose ?? '', cost: bill?.total }, ...Object.entries(file?.components ?? {}).map(([name, one]) => ({ name, what: `A component of the type ${one.type}`, why: file!.purpose, cost: bill?.parts.find(line => line.name === name)?.pounds })),
     ...Object.entries(file?.resources ?? {}).map(([name, one]) => ({ name, what: `${one.type}${one.keep ? `, kept for ${one.keep}` : ''}`, why: one.purpose ?? 'It is called after what happened', cost: bill?.parts.find(line => line.name === name)?.pounds })),
   ]
   if (part && !all.some(one => one.name === part)) throw notThere(`${app} has nothing called ${part}`)

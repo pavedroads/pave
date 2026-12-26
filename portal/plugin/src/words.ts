@@ -93,6 +93,9 @@ export const program = (who: string) =>
 /** "partner/card-processor" is "card processor". */
 export const plain = (name: string) => (name.startsWith('partner/') ? name.slice(8).replace(/-/g, ' ') : name)
 
+/** No app may be called like this. So a run record with such a name is about one of our own repositories, and that has no page here. */
+export const isOurs = (name: string) => /^(company|platform|security|team)-|^\.github$/.test(name)
+
 /** "a", "a and b", "a, b and c". */
 export const list = (names: string[], word = 'and') =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${word} ${names[names.length - 1]}`

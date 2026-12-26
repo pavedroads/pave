@@ -49,7 +49,7 @@ function changeOf(pave: Pave, person: string, { tool, version, repository, image
     files: async main => ({ [TYPES]: withTypes(await main(TYPES) ?? '', version) }),
   }
   return {
-    repository, title: `Take ${tool} ${version}`, waits, text: [...text, ...images.map(({ name, digest }) => `- ${name}: ${digest}`)],
+    repository, title: `Take ${tool} ${version}`, waits, text: [...text, ...images.map(({ name, digest }) => `- ${name}: ${digest}`), ...(images.some(({ name }) => name === 'look') ? ['The approval machine names the image `look` too: `lookTool` in `approval/settings.json` of `security-guardrails`. Pave never touches that machine. Until a person has brought the same digest there, every look into an app is refused.'] : [])],
     files: async main => {
       const { files } = await pave.ours.main(repository), found: Record<string, string> = {}
       for (const [path, old] of files) {

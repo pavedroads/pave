@@ -64,7 +64,7 @@ test('Limits come first: a taken name, a clash, a wrong word, a full budget and 
   // An app's name is given once, whatever the type, and also the name that its repository had before.
   w.github.commit('company-org', { 'repositories.yaml': w.github.file('company-org', 'repositories.yaml')!.replace('product-api-payments: checkout', 'product-api-payments: {team: checkout, was: app-api-payments}') })
   for (const type of ['api', 'web', 'worker']) assert.deepEqual(await ask('leila-haddad', { name: 'payments', type }), [409, 'payments belongs to Checkout. A name is never given twice.', '/no/name-is-taken/'], type)
-  assert.equal((await ask('leila-haddad', { type: 'custom' }))[1], 'A new app begins with api, web, worker or job. A custom component comes after that, with pave app add.')
+  assert.equal((await ask('leila-haddad', { type: 'custom' }))[1], 'The type custom, with a Dockerfile of your own, is not built yet. Until then an app begins with api, web, worker or job.')
   assert.deepEqual(await ask('leila-haddad', { name: 'a-name-that-is-far-too-long' }), [400, 'name: use lower case, digits and hyphens, at most 20.', '/no/not-a-word/'])
   // `people` and `portal` are programs of ours: in our own store the image of such an app would lie in their place.
   for (const name of ['Refunds', 'staging', 'refunds-next', 'team-x', 'company-x', 'org', 'people', 'portal', '../company-org', 'a--b', '']) assert.equal((await ask('leila-haddad', { name }))[0], 400, name)

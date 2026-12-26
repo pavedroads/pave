@@ -221,7 +221,7 @@ test('Who may ask, and when: the first version is made by hand, one at a time, o
 })
 
 test('Porthos looks at each image of a tool, and platform-clusters gets one pull request with the new digests', async t => {
-  const { w, it, program, toTheYes, ends } = await begun(t, 'platform-clusters', { images: ['letterbox', 'outward', 'nobody-runs-it'] }), old = `sha256:${'1'.repeat(64)}`
+  const { w, it, program, toTheYes, ends } = await begun(t, 'platform-clusters', { images: ['letterbox', 'outward', 'look', 'nobody-runs-it'] }), old = `sha256:${'1'.repeat(64)}`
   w.github.commit('platform-clusters', { 'programs/letterbox-nonprod.yaml': `image: store.pavedroads.internal/pavedroads/letterbox@${old}\nimage: store.pavedroads.internal/pavedroads/letterbox@${old}\n`, 'programs/outward.yaml': `# outward\nimage: ghcr.io/pavedroads/outward:0.0.3@${old} # ours\n`, 'programs/other.yaml': `image: quay.io/else/letterbox@${old}\n`, 'docs/outward.md': `ghcr.io/pavedroads/outward@${old}` })
   it.merge('Take less memory')
   const { record } = await toTheYes(), [page] = await asks(w, program), digest = (name: string) => page.images.find((one: any) => one.name === name).digest
@@ -232,6 +232,8 @@ test('Porthos looks at each image of a tool, and platform-clusters gets one pull
   assert.deepEqual(await words(program, record), ['asked', 'signed', 'compared', 'asked-porthos', 'ready', 'agreed', 'published', 'told-users', 'done'])
   const pull = await w.until('the pull request', () => w.github.repo('platform-clusters').pulls[0]), at = (path: string) => w.github.file('platform-clusters', path, pull.head)
   assert.deepEqual([pull.title, w.github.changes(w.github.repo('platform-clusters'), pull).map(one => one.filename)], ['Take platform-clusters v1.0.1', ['programs/letterbox-nonprod.yaml', 'programs/outward.yaml']])
+  assert.ok((await w.call(program, 'an-auditor', 'GET', '/v1/records?about=platform-clusters')).body.parts[0].records.includes(record), 'whoever audits us finds the versions of a tool by its name')
+  assert.match(pull.body, /The approval machine names the image `look` too: `lookTool` in `approval\/settings\.json` of `security-guardrails`/)
   assert.equal(at('programs/letterbox-nonprod.yaml'), `image: store.pavedroads.internal/pavedroads/letterbox@${digest('letterbox')}\n`.repeat(2))
   assert.equal(at('programs/outward.yaml'), `# outward\nimage: ghcr.io/pavedroads/outward@${digest('outward')} # ours\n`)
 })

@@ -103,6 +103,7 @@ export function read(typed: string[]): Typed & { topic?: string } {
     if (flag.value && !value) throw yours(`--${flag.name} needs a value: --${flag.name} ${flag.words?.[0] ?? flag.value}`)
     if (!flag.value && value !== undefined) throw yours(`--${flag.name} takes no value.`)
     if (flag.words && !flag.words.includes(value!)) {
+      if (flag.name === 'type' && value === 'custom') throw yours('The type custom, with a Dockerfile of your own, is not built yet.', 'Until then take api, web, worker or job.', no('not-a-word'))
       if (flag.name === 'type') throw yours(`${value} is not a type.`, 'Does a message start it? Use worker. The clock? Use job.\nAnother program? Use api. A person in a browser? Use web.', no('not-a-word'))
       const hint = meant(value!, [...flag.words])
       throw yours(`--${flag.name}: ${value} does not exist.${hint ? ` Did you mean ${hint}?` : ''}`, `Use ${flag.words.join(', ')}.`, no('not-a-word'))

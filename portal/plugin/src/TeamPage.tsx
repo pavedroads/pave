@@ -7,7 +7,7 @@ import { Aside } from './Aside'
 import { usePave } from './ask'
 import { appPage, teamPage } from './entity'
 import { Answered, Card, Cards, Code, Figures, Line, Marked, Note, Quiet, RecordLink, Rows, Used } from './look'
-import { clock, date, large, moment, plain, pounds, sentence, title, waits, whoSays } from './words'
+import { clock, date, isOurs, large, moment, plain, pounds, sentence, title, waits, whoSays } from './words'
 
 export const TeamPages = () => (
   <Routes>
@@ -119,7 +119,7 @@ function Overview({ answer }: { answer: Team }) {
                   <Quiet>{kinds[kind]}</Quiet>
                   {lines.map(l => (
                     <div key={l.what}>
-                      <Typography>{l.app && <Link to={appPage(l.app)}>{plain(l.app)}</Link>}{l.app && ': '}{l.link ? <Link to={l.link}>{l.what}</Link> : l.what}</Typography>
+                      <Typography>{l.app && (isOurs(l.app) ? l.app : <Link to={appPage(l.app)}>{plain(l.app)}</Link>)}{l.app && ': '}{l.link ? <Link to={l.link}>{l.what}</Link> : l.what}</Typography>
                       {l.message && <Aside message={l.message} />}
                     </div>
                   ))}

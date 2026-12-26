@@ -159,6 +159,16 @@ test('No type called background-worker', async t => {
   assert.equal(readFileSync(join(folder, 'app.yaml'), 'utf8'), file)
 })
 
+test('The type custom is not built yet, and the command says so before it writes or asks anything', async t => {
+  const { it, pave, folder, write } = await platform(t)
+  write('app.yaml', file)
+  for (const typed of ['app add scan --type custom', 'app create letters --type custom']) {
+    const ran = await pave(typed)
+    assert.deepEqual([ran.exit, ran.err], [3, 'The type custom, with a Dockerfile of your own, is not built yet.\nUntil then take api, web, worker or job.'], typed)
+  }
+  assert.deepEqual([it.asked.length, readFileSync(join(folder, 'app.yaml'), 'utf8')], [0, file])
+})
+
 test('fees is still called', async t => {
   const { pave } = await platform(t)
   await pave('login')

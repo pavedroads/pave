@@ -53,7 +53,7 @@ pave app add payout-file --type job --schedule "30 2 * * 1-5"
 | | |
 |---|---|
 | `name` | the name of the new part |
-| `--type TYPE` | leave it out, and pave asks you who starts the work. One of: api, web, worker, job, custom, database, topic, files |
+| `--type TYPE` | leave it out, and pave asks you who starts the work. One of: api, web, worker, job, database, topic, files |
 | `--schedule TIMES` | for a job: the five fields of cron in quotes, London time, or: by hand |
 | `--topic TOPIC` | for a worker: the topic whose messages start its work |
 | `--purpose TEXT` | for a database or files: why it exists |
