@@ -280,7 +280,7 @@ test('Nobody adds a source to the catalogue or starts a form, and the server mak
     const answer = await fetch('${path}', { method: '${method}', headers, body: ${JSON.stringify(body && JSON.stringify(body))} })
     return answer.status + ' ' + await answer.text()
   })()`)
-  const source = { type: 'url', target: 'https://github.com/pavedroads/platform-pave/blob/main/catalog-info.yaml' }
+  const source = { type: 'url', target: 'https://github.com/pavedroads/platform-cli/blob/main/catalog-info.yaml' }
   assert.match(await ask('POST', '/api/catalog/locations', source), /^403 /)
   assert.match(await ask('POST', '/api/catalog/locations?dryRun=true', source), /^400 .*No processor was able to handle reading/)
   assert.match(await ask('POST', '/api/scaffolder/v2/dry-run', { template: {}, values: {}, directoryContents: [] }), /^403 /)

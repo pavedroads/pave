@@ -31,7 +31,7 @@ async function under(pave: Pave, app: string): Promise<string[]> {
 
 /** image -> the apps on it: by their Dockerfile, and by the types behind their database, topic and files. */
 async function standing(pave: Pave, apps: App[]): Promise<Map<string, App[]>> {
-  const types = (await pave.ours.main('platform-golden-paths')).files, cells = (await Promise.all((['development', 'staging', 'production'] as const).map(place => pave.cells(place)))).flat(), on = new Map<string, App[]>()
+  const types = (await pave.ours.main('platform-archetypes')).files, cells = (await Promise.all((['development', 'staging', 'production'] as const).map(place => pave.cells(place)))).flat(), on = new Map<string, App[]>()
   await Promise.all(apps.map(async one => {
     const used = cells.filter(cell => cell.app === one.app).flatMap(cell => [...Object.values(cell.components), ...Object.values(cell.resources ?? {})]).flatMap(({ type }) => named(types.get(`types/${type.replace(' ', '-')}.yaml`)))
     for (const name of new Set([...await under(pave, one.app), ...used])) on.set(name, [...on.get(name) ?? [], one])

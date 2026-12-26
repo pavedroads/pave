@@ -43,7 +43,7 @@ export function checkName(name: unknown): asserts name is string {
 type Keeps = NonNullable<AppFile['resources']>
 /** What the starter code keeps besides its one component: a job and a worker bring a database. While GitHub is silent nobody knows it, and the step `line` counts once more. */
 async function comesWith(pave: Pave): Promise<(app: NewApp) => Keeps> {
-  const start = await pave.ours.main('platform-golden-paths').catch(() => undefined)
+  const start = await pave.ours.main('platform-archetypes').catch(() => undefined)
   return app => (start && parse(starter(start.files, app).get('app.yaml')!).resources) ?? {}
 }
 
@@ -119,7 +119,7 @@ export function createSteps(pave: Pave): Record<string, Handler> {
     if (await repo.file('app.yaml', top) !== undefined) { job.say('pave', 'first-files', { commit: top }); return { done: { commit: top } } }
     const head = await repo.get(`/git/commits/${top}`)
     if (head.parents.length > 0) throw new End('refused', `There is code in ${await repo.called()} already. Pave writes only into an empty repository`)
-    const start = await withCopy(pave, app.name, starter(await pave.ours.main('platform-golden-paths').then(tree => tree.files), app)), tree = await repo.post('/git/trees', { base_tree: head.tree.sha, tree: [...start].map(([path, content]) => ({ path, mode: modeOf(path, content), type: 'blob', content })) })
+    const start = await withCopy(pave, app.name, starter(await pave.ours.main('platform-archetypes').then(tree => tree.files), app)), tree = await repo.post('/git/trees', { base_tree: head.tree.sha, tree: [...start].map(([path, content]) => ({ path, mode: modeOf(path, content), type: 'blob', content })) })
     const commit = await repo.post('/git/commits', { message: `Start ${app.name}\n\n${app.purpose}\n\nRun record: ${job.record}`, tree: tree.sha, parents: [top] })
     await repo.patch('/git/refs/heads/main', { sha: commit.sha, force: false })
     job.say('pave', 'first-files', { commit: commit.sha })
@@ -137,15 +137,15 @@ export function createSteps(pave: Pave): Record<string, Handler> {
 }
 const modeOf = (path: string, text: string): string => (text.startsWith('#!') ? '100755' : '100644')
 
-/** Starter code from platform-golden-paths, with the answers in the place of its words. */
+/** Starter code from platform-archetypes, with the answers in the place of its words. */
 export function starter(files: Map<string, string>, app: NewApp): Map<string, string> {
   const top = `start/${app.language}/`, kind = `${top}types/${app.type}/`, taken = new Map<string, string>()
   for (const from of [top, kind]) for (const [path, text] of files) {
     if (!path.startsWith(from) || (from === top && /^(types|node_modules|build|target)\//.test(path.slice(from.length)))) continue
     taken.set(path.slice(from.length), text)
   }
-  if (!taken.has('app.yaml')) throw new Error(`platform-golden-paths has no start/${app.language} with an app.yaml for ${app.type}`)
-  // As in `start/make.js` of platform-golden-paths: all words at once, and in YAML a sentence with a colon, a quote or a # stands in quotes.
+  if (!taken.has('app.yaml')) throw new Error(`platform-archetypes has no start/${app.language} with an app.yaml for ${app.type}`)
+  // As in `start/make.js` of platform-archetypes: all words at once, and in YAML a sentence with a colon, a quote or a # stands in quotes.
   const words: Record<string, string> = { 'starter-app': app.name, 'starter-team': app.team, 'starter-tier': app.tier, 'starter-data': app.data, 'starter-type': app.type, 'Purpose of the app': app.purpose }
   const quoted = /^[A-Za-z][\w ,.;()/'’-]*$/.test(app.purpose) ? app.purpose : JSON.stringify(app.purpose), form = new RegExp(Object.keys(words).join('|'), 'g')
   return new Map([...taken].map(([path, text]) => [path, text.replace(form, word => (word === 'Purpose of the app' && path.endsWith('.yaml') ? quoted : words[word]!))]))

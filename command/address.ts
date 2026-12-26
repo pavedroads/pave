@@ -15,4 +15,4 @@ const handbook = 'https://pavedroads.github.io/handbook'
 /** Where a page of the handbook can be read today. */
 export const pageAt = (page: string) => page.replace(/^https:\/\/pavedroads\.dev(?=\/)/, handbook)
 /** The page about running an app on a laptop. */
-export const laptop = 'https://github.com/pavedroads/platform-pave/blob/main/docs/run.md'
+export const laptop = 'https://github.com/pavedroads/platform-cli/blob/main/docs/run.md'

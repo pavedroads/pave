@@ -40,7 +40,7 @@ After it was down, Pave SHALL start each missed run once, however many times it 
 - **THEN** at 06:00 it starts the hourly checks once, not eight times, and the paths once
 
 ### Requirement: A practice app nobody uses goes
-Pave SHALL retire a practice app that nobody changed or called for 7 days, and tell whoever made it. The one of the nightly run stays (`platform-golden-paths/paths`).
+Pave SHALL retire a practice app that nobody changed or called for 7 days, and tell whoever made it. The one of the nightly run stays (`platform-archetypes/paths`).
 
 #### Scenario: Owen forgot one
 - **WHEN** nobody has changed or called `practice-owen` for 7 days

@@ -209,7 +209,7 @@ pave app retire fees
 
 ### pave release promote
 
-Put it live, or ask for it. It freezes the image and all that will change in production, then tells the people who may say yes. A new version gets more calls only after 200 of them went well. When an app has so few that this takes too long, another approver of your team can let it go on. A tool of ours goes by the name of its repository, such as platform-pave. For engineers and approvers.
+Put it live, or ask for it. It freezes the image and all that will change in production, then tells the people who may say yes. A new version gets more calls only after 200 of them went well. When an app has so few that this takes too long, another approver of your team can let it go on. A tool of ours goes by the name of its repository, such as platform-cli. For engineers and approvers.
 
 ```sh
 pave release promote refunds

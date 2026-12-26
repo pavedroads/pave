@@ -17,7 +17,7 @@ import { BUNDLE, MANIFEST, sha256 } from '../registry.ts'
 import type { Pave } from '../pave.ts'
 import type { News } from '../news.ts'
 import { wrongWithAnswer } from './contract.ts'
-import { ORG, GOLDEN, GUARDRAILS, appFile } from './company.ts'
+import { ARCHETYPES, ORG, GUARDRAILS, appFile } from './company.ts'
 import { database } from './database.ts'
 import { fakeRegistry } from './fake-registry.ts'
 import { fakeProofs } from './proofs.ts'
@@ -31,7 +31,7 @@ export async function world(t: TestContext) {
   t.after(async () => { for (const end of ends.reverse()) await end() })                 // before the database goes, so it comes first here
   const [github, kube, registry, signIn, { url: database_ }] = await Promise.all([new StandInGitHub().listen(), new StandInKube().listen(), fakeRegistry(), standInSignIn(), database(t)])
   const app = github.addApp(APPROVAL.app - 4, 'pavedroads-pave', { ...RIGHTS }), keys = await standInKeyService(app), programs: Program[] = [], made: Pave[] = []
-  github.addRepo('org', ORG); github.addRepo('platform-deployments', { 'README.md': 'What runs where' }); github.addRepo('security-guardrails', GUARDRAILS); github.addRepo('platform-golden-paths', GOLDEN); github.addRepo('security-scanning', {}); github.addRepo('security-scanning-results', {})
+  github.addRepo('org', ORG); github.addRepo('platform-deployments', { 'README.md': 'What runs where' }); github.addRepo('security-guardrails', GUARDRAILS); github.addRepo('platform-archetypes', ARCHETYPES); github.addRepo('security-scanning', {}); github.addRepo('security-scanning-results', {})
   github.rule = { check: APPROVAL.check, app: APPROVAL.app }
   // Seen at GitHub: for a package that nobody ever pushed, its store gives no pass (403). It does not say that there is none.
   const packages = new Set<string>(), put = registry.manifest, document = registry.registry.document.bind(registry.registry)

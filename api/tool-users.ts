@@ -1,5 +1,5 @@
 // Who hears of a new version of a tool. Dependabot tells everybody who names a version in their own files. Three places need more than that, and Pave opens a pull request there:
-// the list of builds that count, in `security-guardrails`, the types that an app gets with a build, in `platform-golden-paths`, and the digests of our own programs, in `platform-clusters`. Each has its own record and its own yes.
+// the list of builds that count, in `security-guardrails`, the types that an app gets with a build, in `platform-archetypes`, and the digests of our own programs, in `platform-clusters`. Each has its own record and its own yes.
 // The approval machine is not among them. It holds the only key that production trusts, so it never takes its own program from Pave (decision 149).
 import { bring, type Change } from './changes.ts'
 import type { Pave } from './pave.ts'
@@ -28,7 +28,7 @@ export const withTypes = (text: string, version: string): string => {
 
 /** What the page of the yes says about it, and where a pull request follows. */
 export async function usersOf(pave: Pave, tool: string, version: string, images: Thing[]): Promise<Use[]> {
-  if (tool === 'platform-workflows') return [{ repository: 'security-guardrails', says: `Apps and tools may build with ${version} once Security adds it to ${LIST} in security-guardrails. Pave opens that pull request` }, { repository: 'platform-golden-paths', says: `Apps that take ${version} keep their types. Pave opens a pull request in platform-golden-paths with that line` }]
+  if (tool === 'platform-workflows') return [{ repository: 'security-guardrails', says: `Apps and tools may build with ${version} once Security adds it to ${LIST} in security-guardrails. Pave opens that pull request` }, { repository: 'platform-archetypes', says: `Apps that take ${version} keep their types. Pave opens a pull request in platform-archetypes with that line` }]
   const { files } = await pave.ours.main('platform-clusters').catch(error => { if (error.status === 404 || error.status === 422) return { files: new Map<string, string>() }; throw error })
   const run = images.filter(({ name }) => [...files].some(([path, text]) => /\.(ya?ml|json)$/.test(path) && named(name).test(text)))
   return run.length > 0 ? [{ repository: 'platform-clusters', says: `Our clusters run ${run.map(one => one.name).join(', ')}. Pave opens a pull request in platform-clusters with the new digest` }] : []
@@ -42,7 +42,7 @@ function changeOf(pave: Pave, person: string, { tool, version, repository, image
     repository, title: `Let ${tool} ${version} count`, waits, text: [...text, 'From this merge on, what this version of the shared build signs or checks is ours. Please compare its commit with main first.'],
     files: async main => ({ [LIST]: withBuild(await main(LIST) ?? '', version) }),
   }
-  if (repository === 'platform-golden-paths') return {
+  if (repository === 'platform-archetypes') return {
     repository, title: `Give apps their types with ${tool} ${version}`, waits, text: [...text, 'An app that takes this version of the shared build stops at its first image when it has no line here. The line holds the types of the version before. When yours are newer, change it in this pull request.'],
     files: async main => ({ [TYPES]: withTypes(await main(TYPES) ?? '', version) }),
   }

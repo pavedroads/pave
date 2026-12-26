@@ -32,7 +32,7 @@ const files = (folder: string) => readdirSync(folder, { recursive: true, withFil
 function parts(work: string): Record<string, string> {
   const inside = (path: string) => path.slice(root.length + 1).replaceAll('\\', '/')
   const code = files(here).filter(path => !/[\\/]test[\\/]|build\.ts$/.test(path) && /\.(ts|pub)$/.test(path))
-  const start = join(root, 'node_modules', '@pavedroads', 'golden-paths')
+  const start = join(root, 'node_modules', '@pavedroads', 'archetypes')
   // What pave app add writes, how Pave counts a price, and what an app and its repository are called.
   const more = [...files(join(start, 'start')).filter(path => /[\\/]start[\\/](make\.js$|\w+[\\/]types[\\/])/.test(path)), join(start, 'package.json'), join(start, 'LICENSE'), ...['apps.ts', 'cell.ts', 'costs.ts', 'prices.yaml'].map(name => join(root, 'api', name))]
   const theirs = packages().flatMap(name => files(join(root, 'node_modules', name))).filter(path => /\.(c|m)?js$|\.json$|\.yaml$|LICEN[CS]E/i.test(path) && !/[\\/](test|company|browser|openspec|\.github)[\\/]/.test(path))
@@ -69,7 +69,7 @@ async function licences(): Promise<string> {
     return readFileSync(join(folder, file), 'utf8')
   }
   const inside = packages().map(name => [name.startsWith('@pavedroads/') ? name : `${name} ${lock[`node_modules/${name}`].version}`, of(join(root, 'node_modules', name))])
-  const all = [['pave', of(root)], ['@pavedroads/golden-paths', of(join(root, 'node_modules', '@pavedroads', 'golden-paths'))], ...inside, [`Node.js ${process.version}`, node]]
+  const all = [['pave', of(root)], ['@pavedroads/archetypes', of(join(root, 'node_modules', '@pavedroads', 'archetypes'))], ...inside, [`Node.js ${process.version}`, node]]
   return `pave is one file with all of this inside. The licence of each stands below its name.\n${all.map(([name, text]) => `\n${'='.repeat(80)}\n${name}\n${'='.repeat(80)}\n\n${text!.trim()}\n`).join('')}`
 }
 

@@ -10,7 +10,7 @@
 | Mac with an Intel chip | `pave-macos-x64.gz` |
 | Windows | `pave-windows-x64.exe` |
 
-All of them are on the page of the [newest version](https://github.com/pavedroads/platform-pave/releases/latest). It also has the lines that check whether a file is ours, and `pave-licences.txt` with the licences of Node and of the packages that are inside.
+All of them are on the page of the [newest version](https://github.com/pavedroads/platform-cli/releases/latest). It also has the lines that check whether a file is ours, and `pave-licences.txt` with the licences of Node and of the packages that are inside.
 
 ## On Linux and on a Mac
 
@@ -19,7 +19,7 @@ Put the file of your laptop into the first line:
 ```sh
 file=pave-linux-x64.gz
 mkdir -p ~/.local/bin
-curl -fsSLo ~/.local/bin/pave.gz https://github.com/pavedroads/platform-pave/releases/latest/download/$file &&
+curl -fsSLo ~/.local/bin/pave.gz https://github.com/pavedroads/platform-cli/releases/latest/download/$file &&
   gunzip -f ~/.local/bin/pave.gz && chmod +x ~/.local/bin/pave
 ```
 
@@ -52,7 +52,7 @@ Now `pave --version` answers with a number. If it does not:
 In PowerShell:
 
 ```powershell
-Invoke-WebRequest https://github.com/pavedroads/platform-pave/releases/latest/download/pave-windows-x64.exe -OutFile pave.exe
+Invoke-WebRequest https://github.com/pavedroads/platform-cli/releases/latest/download/pave-windows-x64.exe -OutFile pave.exe
 .\pave.exe --version
 ```
 
@@ -68,8 +68,8 @@ For whoever wants to change the command. On Linux and on a Mac it needs Git and 
 
 ```sh
 mkdir -p ~/.local/bin
-git clone https://github.com/pavedroads/platform-pave ~/platform-pave && npm ci --prefix ~/platform-pave --ignore-scripts
-printf '#!/bin/sh\nexec node ~/platform-pave/command/main.ts "$@"\n' > ~/.local/bin/pave && chmod +x ~/.local/bin/pave
+git clone https://github.com/pavedroads/platform-cli ~/platform-cli && npm ci --prefix ~/platform-cli --ignore-scripts
+printf '#!/bin/sh\nexec node ~/platform-cli/command/main.ts "$@"\n' > ~/.local/bin/pave && chmod +x ~/.local/bin/pave
 ```
 
 ## What your system says about it
