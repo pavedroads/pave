@@ -221,6 +221,15 @@ test('A run record shows a real account as it is, and an invented person by name
   assert.match(out, /^Agreed +Sofia Marques, today .+, rehearsal$/m)
 })
 
+test('A run record shows in full what a card only hints at, because strangers read the card', async t => {
+  const { it, pave } = await platform(t), at = new Date().toISOString(), details = ['teams: a-real-account was in checkout without a line', 'organization: blog is one thing, and should be another']
+  await pave('login')
+  it.says['GET /v1/records/R-1313'] = () => ({ status: 200, body: { record: 'R-1313', ask: 'card', team: 'security', state: 'done', reason: 'people.yml saw 2 things that only Security may read', asked: { person: 'pave', at }, entries: [{ n: 1, at, who: 'pave', what: 'asked', data: { file: 'people.yml', details } }, { n: 2, at, who: 'pave', what: 'done', data: {} }] } })
+  const lines = (await pave('why R-1313')).out.split('\n')
+  assert.deepEqual(lines.slice(lines.indexOf(details[0]!), lines.indexOf(details[0]!) + 3), [...details, ''])
+  assert.ok(lines.findIndex(line => line.startsWith('Asked ')) < lines.indexOf(details[0]!), 'below who asked')
+})
+
 test('A place says what happens there, in the words of the release', async t => {
   const { it, pave } = await platform(t)
   await pave('login')

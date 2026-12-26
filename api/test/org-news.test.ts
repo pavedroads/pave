@@ -32,6 +32,7 @@ test('Somebody was in a team without a line: Security has one card, and what it 
   const program = await w.start(), read = async (who: string) => (await w.call(program, who, 'GET', `/v1/records/${row.record}`))
   assert.match(JSON.stringify((await read('daniel-okafor')).body), /somebody-else/)
   assert.doesNotMatch(JSON.stringify((await read('leila-haddad')).body), /somebody-else/)
+  assert.equal((await read('leila-haddad')).body.message, `${row.record} is for Security, and for whoever stands in it.`)
 })
 
 test('Something that Pave cannot open stops nothing: Platform hears of it once', async t => {
