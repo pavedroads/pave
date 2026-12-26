@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { about, askedBy, clock, count, date, day, duration, ending, goal, hours, large, lastDay, list, moment, noNewer, percent, person, plain, pounds, program, sentence, shortMoment, since, takenBack, title, waiting, waits, wellIn, whoSays } from '../plugin/src/words.ts'
+import { about, askedBy, clock, count, date, day, duration, ending, goal, hours, isOurs, large, lastDay, list, moment, noNewer, percent, person, plain, pounds, program, sentence, shortMoment, since, takenBack, title, waiting, waits, wellIn, whoSays } from '../plugin/src/words.ts'
 
 test('A promise that was not kept is never rounded up to one that was', () => {
   assert.equal(percent(99.982), '99.98%')
@@ -109,4 +109,9 @@ test('The times below a chart stand at their place, whatever minute the points b
   assert.equal(day[0].n, 9.5, 'noon is half way from 11:45 to 12:15')
   assert.deepEqual(hours(every('2027-06-01T07:00:00Z', 48)).map(mark => mark.says), ['12:00', '18:00', '00:00', '06:00'], 'in summer too, in London time')
   assert.deepEqual(hours([]), [])
+})
+
+test('A run record about one of our own repositories leads to no page of an app', () => {
+  assert.deepEqual(['company-org', 'platform-cli', 'security-guardrails', 'team-checkout', '.github'].map(isOurs), [true, true, true, true, true])
+  assert.deepEqual(['refunds', 'practice-letters', 'partner/card-processor'].map(isOurs), [false, false, false])
 })

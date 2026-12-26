@@ -70,6 +70,17 @@ test('The Dockerfile stands on something that is no base of ours: the bases are 
   assert.deepEqual([on('postgres-18').exit, on('postgres-18').lines[0]], [3, 'Dockerfile line 1: postgres-18 is not one of our bases.'])
 })
 
+test('A Dockerfile of a team of its own, below the type custom: the no comes here, and not only in the pull request', t => {
+  const folder = join(mkdtempSync(join(tmpdir(), 'pave-check-')), 'product-api-refunds')
+  t.after(() => rmSync(join(folder, '..'), { recursive: true }))
+  mkdirSync(folder)
+  writeFileSync(join(folder, 'Dockerfile'), `FROM ghcr.io/pavedroads/images/node-26:2026.12.25@sha256:${'a'.repeat(64)}\nRUN apt-get install -y clamav\nENTRYPOINT ["/nodejs/bin/node", "/app/main.js"]\n`)
+  const { exit, lines } = compared({ folder, text: refunds.replace(/type: api/, 'type: custom') }, company), said = lines.join('\n')
+  assert.equal(exit, 3, said)
+  assert.match(said, /Dockerfile line 2: RUN has no place here\./)
+  assert.match(said, /The type custom, with a Dockerfile of your own, is not built yet\./)
+})
+
 test('What will change', () => {
   const { exit, lines } = check(refunds.replace(/REFUND_WINDOW_DAYS: \S+?([,}\s])/, 'REFUND_WINDOW_DAYS: 150$1'))
   assert.equal(exit, 0, lines.join('\n'))

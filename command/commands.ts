@@ -65,7 +65,7 @@ export const commands: Command[] = [
   {
     words: 'app add', says: 'a component, a database, a topic or files', changes: 'here', who: 'everybody',
     args: [{ name: 'name', what: 'the name of the new part', optional: true }],
-    flags: [{ name: 'type', value: 'TYPE', words: ['api', 'web', 'worker', 'job', 'custom', 'database', 'topic', 'files'], what: 'leave it out, and pave asks you who starts the work' },
+    flags: [{ name: 'type', value: 'TYPE', words: ['api', 'web', 'worker', 'job', 'database', 'topic', 'files'], what: 'leave it out, and pave asks you who starts the work' },
       { name: 'schedule', value: 'TIMES', what: 'for a job: the five fields of cron in quotes, London time, or: by hand' }, { name: 'topic', value: 'TOPIC', what: 'for a worker: the topic whose messages start its work' },
       { name: 'purpose', value: 'TEXT', what: 'for a database or files: why it exists' }, { name: 'keep', value: 'TIME', what: 'for a database or files: how long to keep what is in it, such as 5 years' }],
     more: 'It writes one block into app.yaml. A component also gets starter code, with a test beside it. What is there already stays as it is.',

@@ -197,6 +197,13 @@ test('Our own repositories and the wikis of the teams are no apps: nobody ends o
   assert.equal((await call('GET', '/v1/apps/platform-cli/releases'))[0], 200, 'a tool has versions')
   assert.deepEqual((await call('GET', '/v1/apps/org')).slice(0, 2), [404, 'There is no app called org.'], 'and nobody is sent to one of ours')
   assert.equal(Number((await program.pave.records.sql`select count(*) as n from records where app = any(${['company-org', 'platform-cli', 'team-platform']})`)[0]!.n), 0)
+  // An alarm in one of ours has a run record all the same. This is the one call that finds it by name, and an auditor may ask too.
+  w.github.issue('company-org', { title: 'Alarm: a commit came past us in company-org', labels: ['alarm'], by: 'pavedroads-pave-approval[bot]', body: 'A commit came past us.' })
+  const [alarm] = await w.until('the alarm has a number', async () => { const rows = await program.pave.records.sql<{ record: string }[]>`select record from records where app = 'company-org'`; return rows.length > 0 && rows }, () => { w.people() })
+  const { status, body } = await w.call(program, 'an-auditor', 'GET', '/v1/records?about=company-org')
+  assert.deepEqual([status, body.parts.map((one: any) => [one.name, one.what, one.records])], [200, [['company-org', 'One of our own repositories', [alarm!.record]]]])
+  assert.deepEqual(await call('GET', '/v1/apps/company-org'), own, 'and it is still no app')
+  assert.equal((await call('GET', '/v1/records?about=org'))[0], 404)
 })
 
 test('A quiet connection stays open: the next question on it gets its answer, also after more than five seconds', async t => {
