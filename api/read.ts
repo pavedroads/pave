@@ -318,7 +318,7 @@ function mayRead(org: Org, who: Somebody, row: Row, entries: Entry[]): boolean {
 async function record({ pave, org, who, params }: Call): Promise<Answer> {
   const row = await pave.records.row(params[0]!), read = row && await pave.records.read(row.record)
   if (!row || !read) throw notThere(`There is no record ${params[0]}`)
-  if (!mayRead(org, who, row, read.entries) && !await usesAgent(pave, who, row.ask, read.entries[0].data.agent)) throw notYou(`${row.record} is for ${called(row.team ?? 'security')}, for Security, and for whoever stands in it`)
+  if (!mayRead(org, who, row, read.entries) && !await usesAgent(pave, who, row.ask, read.entries[0].data.agent)) throw notYou(`${row.record} is for ${row.team && row.team !== 'security' ? `${called(row.team)}, for ` : ''}Security, and for whoever stands in it`)
   const waits = row.state === 'open' ? await pave.steps.waitsFor(row.record) : undefined, address = read.entries.findLast((entry: Entry) => entry.data.address)?.data.address
   // A real account has its number beside it. Without one it is an invented person, and only then a page makes a name out of it.
   const known = (one: { person: string }): object => { const number = org.people.get(one.person)?.number; return number ? { ...one, number } : one }

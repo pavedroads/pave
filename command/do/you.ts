@@ -68,6 +68,8 @@ export async function why({ args: { thing }, flags }: Input): Promise<Output> {
 async function record(number: string): Promise<Output> {
   const it = await get<RunRecord>(`/v1/records/${number}`), start = Date.parse(it.asked.at)
   // What begins with a version is a sentence already: "v1.1.0 gets 10 of 100 calls".
+  // What a program saw and strangers may not read, line by line. Pave gives this record only to those who may.
+  const saw = it.entries.find(entry => entry.what === 'asked')?.data?.details as string[] | undefined
   const ends = { open: /^v\d/.test(it.waitsFor ?? '') ? it.waitsFor : `waits for ${it.waitsFor ?? 'its next step'}`, done: 'done', refused: 'refused', 'taken-back': 'taken back', failed: 'failed', 'gone-back': 'went back' }
   return {
     body: it,
@@ -78,6 +80,7 @@ async function record(number: string): Promise<Output> {
         ['Asked', `${person(it.asked)}, ${day(it.asked.at)} ${clock(it.asked.at)}`],
         ...(it.agreed ?? []).map(yes => ['Agreed', `${person(yes)}, ${day(yes.at)} ${clock(yes.at)}${yes.note ? `, ${yes.note}` : ''}`]),
       ]), '',
+      ...(saw?.length ? [...saw, ''] : []),
       ...it.entries.filter(entry => entry.what !== 'asked').map(entry => `${sinceStart(Date.parse(entry.at) - start)} ${step(entry)}`),
     ],
   }
