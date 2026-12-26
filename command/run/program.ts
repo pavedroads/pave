@@ -1,5 +1,5 @@
 // How the code of an app starts on a laptop: as its image does, read from the Dockerfile.
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess, type SpawnSyncOptionsWithStringEncoding } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -24,7 +24,17 @@ export function startCommand(dockerfile: string): string[] {
   return [basename(program), ...rest.map(here)]
 }
 
-const run = (folder: string, program: string, args: string[]) => spawnSync(program, args, { cwd: folder, encoding: 'utf8', shell: windows, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, npm_config_update_notifier: 'false', npm_config_fund: 'false' } })
+/** The build line of an app is written for sh. Windows has none, but Git brings one along, and npm takes the one that it is told. */
+const sh = (): Record<string, string> => {
+  const git = windows && spawnSync('git', ['--exec-path'], { encoding: 'utf8', windowsHide: true }).stdout?.trim()
+  const bash = git && join(git, '../../../bin/bash.exe')
+  return bash && existsSync(bash) ? { npm_config_script_shell: bash } : {}
+}
+const run = (folder: string, program: string, args: string[]) => {
+  const how: SpawnSyncOptionsWithStringEncoding = { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, npm_config_update_notifier: 'false', npm_config_fund: 'false', ...sh() } }
+  // npm is a script on Windows, and only a shell starts it. All the words are ours, and none has a space in it.
+  return windows ? spawnSync([program, ...args].join(' '), { ...how, shell: true }) : spawnSync(program, args, how)
+}
 
 /** Makes build/ from the code, with the same command as the shared build. */
 export function build(folder: string, say: (line: string) => void): void {

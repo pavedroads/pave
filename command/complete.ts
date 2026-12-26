@@ -28,8 +28,10 @@ export function next(words: string[]): string[] {
 const shells: Record<string, string> = {
   bash: `# pave for bash
 _pave() {
+  local -a typed
+  typed=("\${COMP_WORDS[@]:1:COMP_CWORD}")
   local IFS=$'\\n'
-  COMPREPLY=($(pave __next -- "\${COMP_WORDS[@]:1:COMP_CWORD}" 2> /dev/null))
+  COMPREPLY=($(pave __next -- "\${typed[@]}" 2> /dev/null))
 }
 complete -o default -F _pave pave`,
   zsh: `#compdef pave
