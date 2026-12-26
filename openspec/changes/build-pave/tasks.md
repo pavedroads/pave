@@ -60,6 +60,7 @@
   - Seen on 25 December in a trial: every call was back at the old version 4 seconds after the order during a release, and after 25 seconds when it had ended. Open: a person on call who does it for a real app, with GitHub switched off.
 - [ ] 6.4 "That was not me", and the messages to everybody involved. The test plays it for a practice release, and sees the calls go back, the sign-ins end, the image blocked until Security has read it, every open yes of that person asked again, and no typed reason and no `@` before an invented name on GitHub. Its page says what to do when a message about you is wrong
   - Seen on 25 December for a look into production: it ended four seconds after "that was not me", and the key of that person counted for nothing until Security had confirmed it. Open: the same with a release that is live.
+- [x] 6.5 Draw who calls whom in Pave, and how a release moves, for the README. A test compares the first drawing with `main.ts` and the second with `releases/releases.ts`. Seen on 26 December: with one more program, and with one more step, the test was red and named it.
 
 ## 7. Secrets, short access and costs
 

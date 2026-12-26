@@ -3,6 +3,8 @@
 ## Context
 Pave runs in the platform cluster. The engine is OpenRiti v1.4.0-m.4. On 25 December only the sharing of calls was tried: 4,000 calls, as asked, none lost.
 
+![The command, the portal and the approval machine call Pave's API, which opens and merges changes in platform-deployments. The API, the cell maker and the release controller never call each other. Each writes its own line into a note of the app, and OpenRiti runs what the cell maker writes.](../../../docs/drawings/programs.png)
+
 ## Goals / Non-Goals
 **Goals:** one door for people, scripts and agents. No team waits for Platform. A break-in at Pave opens no lock in front of production.
 
