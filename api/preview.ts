@@ -49,16 +49,20 @@ export const takePreview = (pave: Pave): Take => async (asked, from) => {
   return record
 }
 
-/** One comment for each pull request, changed when there is something new to say, never a second one. */
-const MARK = '<!-- pave: test copy -->', told = new Map<string, string>()
-async function tell(pave: Pave, app: string, number: number, text: string, first = true): Promise<void> {
+/** One comment for each pull request, changed when there is something new to say, never a second one. Two of us may speak at the same moment, and each would find no comment yet, so one waits for the other. */
+const MARK = '<!-- pave: test copy -->', told = new Map<string, string>(), turns = new Map<string, Promise<void>>()
+function tell(pave: Pave, app: string, number: number, text: string, first = true): Promise<void> {
   const key = `${pave.github.settings.url} ${app} ${number}`, body = `${text}\n\n${MARK}`
-  if (told.get(key) === body) return
-  const repo = pave.github.with(app, { pull_requests: 'write', issues: 'write' }), had = (await repo.all(`/issues/${number}/comments?per_page=100`)).find(one => one.user?.login === 'pavedroads-pave[bot]' && one.body?.includes(MARK))
-  if (!had && !first) return
-  if (!had) await repo.post(`/issues/${number}/comments`, { body })
-  else if (had.body !== body) await repo.patch(`/issues/comments/${had.id}`, { body })
-  told.set(key, body)
+  const turn = (turns.get(key) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    if (told.get(key) === body) return
+    const repo = pave.github.with(app, { pull_requests: 'write', issues: 'write' }), had = (await repo.all(`/issues/${number}/comments?per_page=100`)).find(one => one.user?.login === 'pavedroads-pave[bot]' && one.body?.includes(MARK))
+    if (!had && !first) return
+    if (!had) await repo.post(`/issues/${number}/comments`, { body })
+    else if (had.body !== body) await repo.patch(`/issues/comments/${had.id}`, { body })
+    told.set(key, body)
+  })
+  turns.set(key, turn)
+  return turn
 }
 
 function runs(pave: Pave, copy: Preview, commit: string, stand: Stand): string {
