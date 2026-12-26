@@ -12,6 +12,13 @@ Pave SHALL ask GitHub for news of every repository, and notice a merge, a pull r
 - **WHEN** it ends at 10:04:20
 - **THEN** by 10:05:20 Pave has found its request, and starts that version in development
 
+### Requirement: What changed a moment ago counts for a release
+Pave MAY answer from what it read on `main` in the last 15 seconds. Before a version goes live, it SHALL read what stands there at that moment, also while an older question to GitHub is still on its way.
+
+#### Scenario: Security blocks an image in the last second
+- **WHEN** the line that blocks the image of refunds v1.1.0 is merged at 10:04:20, and that release would begin at 10:04:21
+- **THEN** it does not begin: "The image of v1.1.0 is blocked. Security says why"
+
 ### Requirement: A workflow's request counts only for what its run is
 Pave SHALL read `ask` in the file that a run left behind (`company-specs/pave-api`), ask GitHub what that run is, and do no more than it may ask for: `image` for the shared build on `main`, `preview` for a branch, `version` for a tool's build, `copy` for `platform-images`, `news` for `company-org`, `site` for a team's wiki. A copy of the repository (a fork) gets nothing, whatever its branch is called. Each request is done once, also when the run starts again or its repository gets another name.
 
