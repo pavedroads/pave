@@ -35,7 +35,7 @@
     <mxCell id="starts-bar-0" value="" style="rounded=0;html=1;fillColor=#BCC7D1;strokeColor=#9AA8B5;strokeWidth=1.5;fontFamily=Helvetica;fontSize=17;fontStyle=1;fontColor=#172235;align=center;verticalAlign=middle;spacing=0;" vertex="1" parent="starts">
      <mxGeometry x="14" y="132" width="128" height="18" as="geometry" />
     </mxCell>
-    <UserObject label="&lt;b style=&quot;font-size:21px;color:#115E4F&quot;&gt;10 of 100&lt;/b&gt;&lt;br&gt;10 minutes and&lt;br&gt;200 calls at least" link="https://github.com/pavedroads/platform-cli/blob/main/releases/releases.ts" also="ten" id="ten">
+    <UserObject label="&lt;b style=&quot;font-size:21px;color:#115E4F&quot;&gt;10 of 100&lt;/b&gt;&lt;br&gt;10 minutes&lt;br&gt;and 200 calls" link="https://github.com/pavedroads/platform-cli/blob/main/releases/releases.ts" also="ten" id="ten">
      <mxCell style="rounded=1;absoluteArcSize=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#E7F4EF;strokeColor=#83B9A9;strokeWidth=2;align=center;verticalAlign=middle;spacing=10;spacingLeft=0;spacingRight=0;fontFamily=Helvetica;fontSize=17;fontColor=#3A6156;fontStyle=0;" vertex="1" parent="calls">
       <mxGeometry x="16" y="46" width="156" height="164" as="geometry" />
      </mxCell>
@@ -49,7 +49,7 @@
     <mxCell id="ten-bar-1" value="" style="rounded=0;html=1;fillColor=#BCC7D1;strokeColor=#9AA8B5;strokeWidth=1.5;fontFamily=Helvetica;fontSize=17;fontStyle=1;fontColor=#172235;align=center;verticalAlign=middle;spacing=0;" vertex="1" parent="ten">
      <mxGeometry x="26.8" y="132" width="115.2" height="18" as="geometry" />
     </mxCell>
-    <UserObject label="&lt;b style=&quot;font-size:21px;color:#115E4F&quot;&gt;50 of 100&lt;/b&gt;&lt;br&gt;10 minutes and&lt;br&gt;200 calls at least" link="https://github.com/pavedroads/platform-cli/blob/main/releases/releases.ts" also="fifty" id="fifty">
+    <UserObject label="&lt;b style=&quot;font-size:21px;color:#115E4F&quot;&gt;50 of 100&lt;/b&gt;&lt;br&gt;10 minutes&lt;br&gt;and 200 calls" link="https://github.com/pavedroads/platform-cli/blob/main/releases/releases.ts" also="fifty" id="fifty">
      <mxCell style="rounded=1;absoluteArcSize=1;arcSize=14;html=1;whiteSpace=wrap;fillColor=#E7F4EF;strokeColor=#83B9A9;strokeWidth=2;align=center;verticalAlign=middle;spacing=10;spacingLeft=0;spacingRight=0;fontFamily=Helvetica;fontSize=17;fontColor=#3A6156;fontStyle=0;" vertex="1" parent="calls">
       <mxGeometry x="200" y="46" width="156" height="164" as="geometry" />
      </mxCell>

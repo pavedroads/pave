@@ -6,7 +6,7 @@ Pave, the front door of Paved Roads: the command `pave`, the API behind it, our 
 
 *Its source is [programs.drawio](docs/drawings/programs.drawio), and [this is how to change it](https://pavedroads.github.io/company-handbook/do/change-a-drawing/).*
 
-The three programs in the middle never call each other. They meet in **the note of an app**: one small object in the cluster for each app and each environment, such as `pave-release-refunds-production`. Each of them writes its own lines there, and reads those of the others.
+The three programs with a thick edge never call each other. They meet in **the note of an app**: one small object in the cluster for each app and each environment, such as `pave-release-refunds-production`. Each of them writes its own lines there, and reads those of the others.
 
 Paved Roads is an invented payments firm on a real platform. Everything here is public.
 
@@ -74,7 +74,7 @@ node cells/show.ts ../parts refunds production
 
 *Its source is [release.drawio](docs/drawings/release.drawio), and [this is how to change it](https://pavedroads.github.io/company-handbook/do/change-a-drawing/).*
 
-A new version starts beside the old one. Once its copies are ready it gets 10 of 100 calls, then 50, then all. Each step takes at least ten minutes and 200 calls, and with every call it stays for half an hour before it is Latest. While as many apps release as the clusters can carry, the next one waits and says for whom.
+A new version starts beside the old one. Once its copies are ready it gets 10 of 100 calls, then 50, then all. Each step takes at least ten minutes and 200 calls. If the calls come too slowly, an approver may let it go on without them. With every call it stays for half an hour before it is Latest. While as many apps release as the clusters can carry, the next one waits and says for whom.
 
 Every call goes back by itself when the new version does worse than the old one, when its programs do not stay up, or when no figures arrive for five minutes. Worse means: at least 3 failed calls and more than twice the old version's share of them, or slower than its goal and more than one and a half times as slow as the old version. That is looked at for the whole step, and for the last five minutes by themselves.
 
