@@ -12,7 +12,7 @@ import { change, get, type Accepted } from '../pave.ts'
 import { line, need, yes } from '../questions.ts'
 import { bold, clock, columns, day, dim, green, moment, pounds, red, title, took, yellow } from '../say.ts'
 import { remember } from '../seen.ts'
-import { noBrowser, open as openPage, rolesOf, signedIn } from '../sign-in.ts'
+import { noBrowser, open as openPage, pass, rolesOf, signedIn } from '../sign-in.ts'
 import { whichType } from './add.ts'
 
 type Plan = { would: string[] }
@@ -37,6 +37,7 @@ export async function asked(input: Input, path: string, body: object, words: { a
 /** The team of the person, when there is only one. */
 export async function myTeam(input: Input): Promise<string> {
   if (input.flags.team) return input.flags.team
+  await pass() // Whoever is not signed in reads that, and not that they are in no team.
   const teams = Object.keys(rolesOf(signedIn()?.groups ?? []))
   if (teams.length === 1) return teams[0]
   if (!teams.length) throw new End(5, { message: 'You are in no team yet.', hint: 'Begin one: pave team create NAME. Or a team lead adds you: pave team add' })
