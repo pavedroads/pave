@@ -19,7 +19,7 @@ test('Killed after each change of a task: one commit, one pull request, one page
   const record = task.toUpperCase(), mine = repo().pulls.filter(one => one.by !== DEPENDABOT), page = () => repo().issues.find(one => one.number === mine[0]!.number)!.comments
   await w.until('a person can read it', async () => (await what(records, record)).includes('task-told'), () => {}, 40)
   assert.deepEqual([mine.length, page().length, repo().issues.find(one => one.number === theirs.number)!.comments.length], [1, 1, 0])
-  assert.deepEqual(repo().commits.get(repo().refs.get(`heads/${mine[0]!.head}`)!)!.parents, [w.github.main('practice-letters').sha])
+  assert.deepEqual(repo().commits.get(repo().refs.get(`heads/${mine[0]!.head}`)!)!.parents, [w.github.main('product-api-practice-letters').sha])
   assert.deepEqual(await what(records, record), ['asked', 'task-began', 'handed-over', 'checks', 'work-is-done', 'task-ended', 'task-told'])
   assert.equal((await records.sql`select record from records`).length, 1)
   assert.ok(life.kills >= 5, `killed ${life.kills} times: ${killed.join(', ')}`)

@@ -12,19 +12,18 @@ import { world, type World } from './world.ts'
 
 /** A merged pull request, and what our check on GitHub said about it. */
 function merged(w: World, app: string, files: Record<string, string>, title: string, said: string, by = 'a-real-account'): void {
-  const { sha } = w.github.commit(app, files, title, { branch: 'more', by }), pull = w.github.open(app, { title, head: 'more' })
-  w.github.check(app, sha, APPROVAL.check, 'neutral', APPROVAL.app, { output: { title: said, summary: '' } })
+  const repository = `product-api-${app}`, { sha } = w.github.commit(repository, files, title, { branch: 'more', by }), pull = w.github.open(repository, { title, head: 'more' })
+  w.github.check(repository, sha, APPROVAL.check, 'neutral', APPROVAL.app, { output: { title: said, summary: '' } })
   pull.state = 'closed'
-  w.github.commit(app, files, `${title} (#${pull.number})`, { by })
+  w.github.commit(repository, files, `${title} (#${pull.number})`, { by })
 }
 /** v1.0.0 runs in production, and v1.1.0 with a third copy is ready in staging. A real person plays one of the approvers. `said`: what our check said about the change. `more`: what else is new in v1.1.0. */
 async function scene(t: TestContext, app: string, team: string, plays: string, said = '', more: (w: World) => void = () => {}) {
-  const w = await world(t), old = appFile(app, team), org = (file: string) => w.github.file('org', file)!
+  const w = await world(t), repository = `product-api-${app}`, old = appFile(app, team), org = (file: string) => w.github.file('org', file)!
   const live = cellText(cellOf({ app: readApp(old), environment: 'production', version: 'v1.0.0', image: `sha256:${'1'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] }))
-  w.github.commit('org', { 'repositories.yaml': org('repositories.yaml').replace(new RegExp(`^${app}: .*\\n`, 'm'), '') + `${app}: ${team}\n`, [`teams/${team}.yaml`]: org(`teams/${team}.yaml`).replace(`${plays}: approver`, `${plays}: {role: approver, playedBy: a-real-account}`) })
-  w.github.addRepo(app, { 'app.yaml': old }).releases.push({ id: 1, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Commit: ${w.github.main(app).sha}`, draft: false, prerelease: false, target_commitish: 'main', published_at: '2026-12-21T10:00:00Z' })
+  w.github.commit('org', { 'repositories.yaml': org('repositories.yaml').replace(new RegExp(`^${repository}: .*\\n`, 'm'), '') + `${repository}: ${team}\n`, [`teams/${team}.yaml`]: org(`teams/${team}.yaml`).replace(`${plays}: approver`, `${plays}: {role: approver, playedBy: a-real-account}`) })
+  w.github.addRepo(repository, { 'app.yaml': old }).releases.push({ id: 1, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Commit: ${w.github.main(repository).sha}`, draft: false, prerelease: false, target_commitish: 'main', published_at: '2026-12-21T10:00:00Z' })
   w.github.commit('platform-deployments', { [`apps/${app}/production.yaml`]: live })
-  w.newName(app)
   w.deploy(); w.kube.healthy(app, 'production', 60)
   merged(w, app, { 'app.yaml': old.replace('    settings:', '    environments: {production: {copies: 3}}\n    settings:') }, 'A third copy', said)
   more(w)
@@ -36,7 +35,7 @@ async function scene(t: TestContext, app: string, team: string, plays: string, s
     /** What stands under the pull request with this title. */
     said: (title: string): string[] => { const { number } = pulls().find(pull => pull.title === title)!; return w.github.repo('platform-deployments').issues.find(issue => issue.number === number)!.comments.map(comment => comment.body) },
     told: async (record: string) => (await program.pave.records.entries(record)).filter(entry => entry.what === 'told' || entry.what === 'not-told'),
-    page: () => w.github.repo(app).releases.find(one => one.tag_name === 'v1.1.0')!,
+    page: () => w.github.repo(repository).releases.find(one => one.tag_name === 'v1.1.0')!,
     ask: async (who: string) => { const { status, body } = await w.call(program, who, 'POST', '/v1/releases', { app }); assert.equal(status, 202, JSON.stringify(body)); await w.until('the request', () => pulls().at(-1)!.title === `Release ${app} v1.1.0 to production`); return body.record as string },
     answer: (record: string, answer: 'yes' | 'no', by: string, more = {}) => { if (answer === 'yes') w.approve(); return w.call(program, 'pave-approval', 'POST', '/v1/approval/answers', { record, answer, by, ...more }) },
     under: async () => { await w.until('Git names v1.1.0', () => parse(w.github.file('platform-deployments', `apps/${app}/production.yaml`)!).version === 'v1.1.0'); w.deploy() },
@@ -192,7 +191,7 @@ test('GitHub does not let Pave comment: nobody claims that they were told, and g
   const s = await scene(t, 'refunds', 'checkout', 'sofia-marques'), { w } = s, record = await s.ask('leila-haddad')
   await s.answer(record, 'yes', 'sofia-marques'); await s.under()
   w.github.refuses = { method: 'POST', path: /^\/repos\/pavedroads\/platform-deployments\/issues\/\d+\/comments$/ }
-  w.github.repo('refunds').releases = []
+  w.github.repo('product-api-refunds').releases = []
   w.kube.state('refunds', 'production', { step: 'back', share: 0, held: true }, 'every call goes back to v1.0.0, because api failed 6 of 150 calls (v1.1.0)')
   await s.ends(record, 'gone-back')
   assert.equal(parse(w.github.file('platform-deployments', 'apps/refunds/production.yaml')!).version, 'v1.0.0')

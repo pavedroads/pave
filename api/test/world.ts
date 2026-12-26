@@ -85,11 +85,6 @@ export async function world(t: TestContext) {
         if (line.was && github.repos.has(line.was)) github.rename(line.was, name); else github.addRepo(name, { 'README.md': `# ${name}` }, 'Initial commit')
       }
     },
-    /** The repository of an app gets the name with its type in front: first its line in org, and then at GitHub, as `people.yml` does it. */
-    newName: (app: string, type = 'api') => {
-      github.commit('org', { 'repositories.yaml': github.file('org', 'repositories.yaml')!.replace(new RegExp(`^${app}: (?:([\\w-]+)|\\{(.+)\\})$`, 'm'), (_, team, line) => `product-${type}-${app}: {${line ?? `team: ${team}`}, was: ${app}}`) })
-      github.rename(app, `product-${type}-${app}`)
-    },
     /** Our shared build: an image with its proofs, a draft that names it, and a run that asks. All of it takes the name that the repository of this app has now, unless the name changed while it ran: `began` is the one it began with, `signed` the one in its proofs. `number`: when another repository made it. */
     build: (app: string, version = 'v1.0.0', more: { commit?: string; signer?: string; by?: string; event?: string; branch?: string; image?: string; pull?: Pull; began?: string; signed?: string; number?: string } = {}) => {
       const name = at(app), began = more.began ?? name, repo = github.repo(name), { pull } = more, commit = more.commit ?? (pull ? github.headOf(repo, pull) : github.main(name).sha), image = more.image ?? registry.manifest(`pavedroads/${began}`, { schemaVersion: 2, mediaType: MANIFEST, config: registry.blob(`pavedroads/${began}`, '{}'), layers: [], annotations: { commit, version } })

@@ -30,8 +30,8 @@ const NOT_YET = ['/v1/messages/{message}/again', '/v1/messages/{message}/drop']
 
 async function scene(t: TestContext) {
   const w = await world(t), file = appFile('refunds', 'checkout', '    settings: {REFUND_WINDOW_DAYS: 90}\n    secrets: [CARD_PROCESSOR_KEY]\n  tidy:\n    type: job\n    schedule: "0 3 * * *"\n')
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': file }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-agents', AGENTS)
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.addRepo('product-api-refunds', { 'app.yaml': file }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {}); w.github.addRepo('platform-agents', AGENTS)
   for (const environment of ['staging', 'production']) {
     const cell = cellOf({ app: readApp(file), environment, version: 'v1.0.0', image: `ghcr.io/pavedroads/refunds@sha256:${'a'.repeat(64)}`, record: 'R-1', versions: { api: '3.1.0', job: '1.3.0' } } as any)
     w.github.commit('platform-deployments', { [`apps/refunds/${environment}.yaml`]: cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', environment)

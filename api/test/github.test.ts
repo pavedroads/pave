@@ -6,7 +6,7 @@ import { GitHub, Refused, Silent, askedBy, keyService, type Rights } from '../gi
 async function scene(t: TestContext, patience?: { long: number; short: number }) {
   const world = await new StandInGitHub().listen()
   const app = world.addApp(6385407, 'pavedroads-pave', { contents: 'write', pull_requests: 'write', workflows: 'write', issues: 'write', deployments: 'write', checks: 'read', actions: 'read', attestations: 'read' })
-  world.addRepo('platform-deployments', { 'README.md': 'cells' }); world.addRepo('refunds')
+  world.addRepo('platform-deployments', { 'README.md': 'cells' }); world.addRepo('product-api-refunds')
   const keys = await standInKeyService(app)
   t.after(() => Promise.all([world.close(), keys.close()]))
   const github = new GitHub({ app: app.number, sign: keyService(keys.url, 'pave', async () => 'let-me-sign'), url: world.url, ...(patience ? { patience } : {}) })
@@ -29,7 +29,7 @@ test('one token serves the steps with the same repository and rights, until shor
   const { github, asked } = await scene(t), repo = github.with('platform-deployments', read)
   assert.deepEqual(await Promise.all([repo.file('README.md'), repo.file('README.md'), repo.file('nothing.md')]), ['cells', 'cells', undefined])
   assert.equal(asked('POST', /access_tokens/).length, 1)
-  await github.with('refunds', read).get('')
+  await github.with('product-api-refunds', read).get('')
   await github.with('platform-deployments', write).get('')
   assert.equal(asked('POST', /access_tokens/).length, 3)
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 56 * 60_000 })
@@ -48,7 +48,7 @@ test('a token that GitHub took back is replaced once', async t => {
 test('a right that the App does not have is refused, and so is a repository that is not there yet', async t => {
   const { github } = await scene(t)
   await assert.rejects(github.with('platform-deployments', { checks: 'write' }).get(''), (e: any) => e instanceof Refused && e.status === 422 && /not granted/.test(e.message))
-  await assert.rejects(github.with('fees', read).get(''), (e: any) => e instanceof Refused && e.status === 422 && /does not exist/.test(e.message))
+  await assert.rejects(github.with('product-api-fees', read).get(''), (e: any) => e instanceof Refused && e.status === 422 && /does not exist/.test(e.message))
   await assert.rejects(github.with('platform-deployments', read).post('/pulls', {}), (e: any) => e instanceof Refused && e.status === 403)
 })
 
@@ -65,8 +65,8 @@ test('only what is new counts', async t => {
 })
 
 test('half a list counts as none', async t => {
-  const { world, github } = await scene(t), repo = github.with('refunds', { issues: 'read' })
-  for (let i = 0; i < 5; i++) world.issue('refunds', { title: `Issue ${i}` })
+  const { world, github } = await scene(t), repo = github.with('product-api-refunds', { issues: 'read' })
+  for (let i = 0; i < 5; i++) world.issue('product-api-refunds', { title: `Issue ${i}` })
   assert.equal((await repo.all('/issues?per_page=2')).length, 5)
   world.loses = { method: 'GET', path: /issues$/ }
   let pages = 0
@@ -123,18 +123,18 @@ test('when we asked too often, we wait and do not go on asking', async t => {
 })
 
 test('what a run left comes from GitHub\'s store, and our token does not go there', async t => {
-  const { world, github } = await scene(t), run = world.run('refunds', { artifacts: { 'pave-request': { 'pave-request.json': '{"ask":"image"}' } } })
-  const repo = github.with('refunds', { actions: 'read' }), [left] = await repo.all(`/actions/runs/${run.id}/artifacts`)
+  const { world, github } = await scene(t), run = world.run('product-api-refunds', { artifacts: { 'pave-request': { 'pave-request.json': '{"ask":"image"}' } } })
+  const repo = github.with('product-api-refunds', { actions: 'read' }), [left] = await repo.all(`/actions/runs/${run.id}/artifacts`)
   const packed = await repo.bytes(`/actions/artifacts/${left.id}/zip`)
   assert.equal(packed!.subarray(0, 2).toString(), 'PK')
 })
 
 /** What `org` says about payments, as this Pave has it and as it is on main by now. */
 async function renamed(t: TestContext) {
-  const s = await scene(t), { world, github } = s, org = { known: ['payments'], newest: ['payments'], looks: 0 }
-  world.addRepo('payments', { 'app.yaml': 'name: payments\n' })
+  const s = await scene(t), { world, github } = s, org = { known: ['app-api-payments'], newest: ['app-api-payments'], looks: 0 }
+  world.addRepo('app-api-payments', { 'app.yaml': 'name: payments\n' })
   github.names = async (name, newest) => { if (name !== 'payments') return [name]; if (newest) { org.looks++; org.known = org.newest } return org.known }
-  const both = ['product-api-payments', 'payments']
+  const both = ['product-api-payments', 'app-api-payments']
   /** Time enough that nobody remembers under which name it opened. The passes of an hour stay. */
   const later = () => github.opened.clear()
   return { ...s, org, both, later, repo: github.with('payments', { contents: 'write', pull_requests: 'write', issues: 'write' }) }
@@ -142,11 +142,11 @@ async function renamed(t: TestContext) {
 
 test('payments gets its new repository name: org says it a minute before GitHub does, and nothing is refused in between', async t => {
   const { world, github, org, both, later, repo, asked } = await renamed(t)
-  assert.equal((await repo.get('')).name, 'payments')
+  assert.equal((await repo.get('')).name, 'app-api-payments')
   org.known = org.newest = both; later()
   assert.equal(await repo.file('app.yaml'), 'name: payments\n', 'GitHub has only the name from before')
   assert.equal((await repo.post('/issues', { title: 'one' })).number, 1)
-  world.rename('payments', 'product-api-payments'); later()
+  world.rename('app-api-payments', 'product-api-payments'); later()
   assert.equal((await repo.get('')).name, 'product-api-payments')
   assert.equal((await repo.post('/issues', { title: 'two' })).number, 2)
   assert.equal(asked('POST', /payments\/issues$/).at(-1)!.path, '/repos/pavedroads/product-api-payments/issues', 'from now on everything goes there by its new name')
@@ -156,7 +156,7 @@ test('payments gets its new repository name: org says it a minute before GitHub 
 test('payments has its new name, and Pave reads that in org only later: the pass from before stays good, a question goes on, and a change is done once', async t => {
   const { world, org, both, repo, asked } = await renamed(t)
   await repo.get('')
-  org.newest = both; world.rename('payments', 'product-api-payments')
+  org.newest = both; world.rename('app-api-payments', 'product-api-payments')
   assert.equal((await repo.get('')).name, 'product-api-payments')
   assert.equal((await repo.post('/issues', { title: 'three', body: 'word for word' })).number, 1)
   await repo.patch('/issues/1', { state: 'closed' })
@@ -166,19 +166,19 @@ test('payments has its new name, and Pave reads that in org only later: the pass
 
 test('A new pass under the old name is refused: Pave looks into org once more before it believes a no, and a repository that nobody has stays a no', async t => {
   const { world, github, org, both, repo } = await renamed(t)
-  org.newest = both; world.rename('payments', 'product-api-payments')
+  org.newest = both; world.rename('app-api-payments', 'product-api-payments')
   assert.equal((await repo.get('')).name, 'product-api-payments')
   assert.equal(org.looks, 1)
-  github.names = async (name, newest) => { if (newest) org.looks++; return ['product-api-fees', 'fees'] }
+  github.names = async (name, newest) => { if (newest) org.looks++; return ['product-api-fees', 'app-api-fees'] }
   await assert.rejects(github.with('fees', read).get(''), (e: any) => e instanceof Refused && e.status === 422 && /does not exist/.test(e.message))
   assert.equal(org.looks, 2)
 })
 
 test('What Pave has seen counts on under the new name, and what stands at a commit is not fetched again', async t => {
-  const { world, org, both, later, repo, asked } = await renamed(t), top = world.main('payments').sha
+  const { world, org, both, later, repo, asked } = await renamed(t), top = world.main('app-api-payments').sha
   await repo.get(`/git/commits/${top}`); await repo.news('/pulls?state=all')
   const before = asked('GET', /git\/commits/).length
-  org.known = org.newest = both; world.rename('payments', 'product-api-payments'); later()
+  org.known = org.newest = both; world.rename('app-api-payments', 'product-api-payments'); later()
   assert.equal((await repo.get(`/git/commits/${top}`)).sha, top)
   assert.equal(asked('GET', /git\/commits/).length, before)
   assert.equal((await repo.news('/pulls?state=all')).changed, false)
@@ -187,8 +187,8 @@ test('What Pave has seen counts on under the new name, and what stands at a comm
 test('Somebody else wants to lead a change of ours away: it does not go there, and neither does our pass', async t => {
   const { github } = await scene(t), real = globalThis.fetch, went: string[] = []
   t.after(() => { globalThis.fetch = real })
-  await github.with('refunds', write).get('')
+  await github.with('product-api-refunds', write).get('')
   globalThis.fetch = async (url, more) => { went.push(String(url)); return more?.method === 'POST' ? new Response(null, { status: 307, headers: { location: 'http://127.0.0.2:9/repositories/1/pulls' } }) : real(url, more) }
-  await assert.rejects(github.with('refunds', write).post('/pulls', { title: 'x' }), (e: any) => e instanceof Refused && e.status === 307)
+  await assert.rejects(github.with('product-api-refunds', write).post('/pulls', { title: 'x' }), (e: any) => e instanceof Refused && e.status === 307)
   assert.equal(went.length, 1)
 })

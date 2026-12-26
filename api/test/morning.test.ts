@@ -10,18 +10,17 @@ import { appFile, world, type World } from './world.ts'
 const OUTSIDE = 'pavedroads-pave-approval[bot]', PORTHOS = 'pavedroads-porthos[bot]', image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
 async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\nplatform-clusters: platform\n`, 'accounts.yaml': 'a-real-account: 12345678\nowen-price: 23456789\n' })
-  w.github.addRepo('refunds', { 'app.yaml': appFile() }); w.github.addRepo('payments', {}); w.github.addRepo('payouts', {}); w.github.addRepo('platform-clusters', {}); if (!w.github.repos.has('security-scanning-results')) w.github.addRepo('security-scanning-results', {})
-  w.newName('refunds')
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\nplatform-clusters: platform\n`, 'accounts.yaml': 'a-real-account: 12345678\nowen-price: 23456789\n' })
+  w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }); w.github.addRepo('product-api-payments', {}); w.github.addRepo('product-api-payouts', {}); w.github.addRepo('platform-clusters', {}); if (!w.github.repos.has('security-scanning-results')) w.github.addRepo('security-scanning-results', {})
   const get = async (program: { port: number }, path: string, who = 'yuki-tanaka') => { const { status, body } = await w.call(program, who, 'GET', path); assert.equal(status, 200, JSON.stringify(body)); return body }
   const rings = (repository: string, what: string) => w.github.issue(repository, { title: `Alarm: ${what}`, labels: ['alarm'], by: OUTSIDE, body: `${what}.\n\nOn call: Chloe Dubois.\n\n<!-- pave-outside no-copy-ready production refunds -->` })
   return { w, get, rings }
 }
 
 test("An alarm's issue that was opened while Pave was off gets its number and its record once it is back, and never a second one", async t => {
-  const { w, get, rings } = await scene(t), issue = rings('refunds', 'refunds-api: no copy is ready')
+  const { w, get, rings } = await scene(t), issue = rings('product-api-refunds', 'refunds-api: no copy is ready')
   rings('platform-clusters', 'No figures arrive from production: nobody answers there')
-  w.github.issue('refunds', { title: 'Alarm: free money', labels: ['alarm'], by: 'a-stranger' })
+  w.github.issue('product-api-refunds', { title: 'Alarm: free money', labels: ['alarm'], by: 'a-stranger' })
   const first = await w.start(), numbered = () => /^Run record: (INC-\d+)$/m.exec(issue.body)?.[1]
   const number = await w.until('the issue has its number', numbered)
   assert.match(issue.body, /Run record: INC-\d+\n\n<!-- pave-outside no-copy-ready production refunds -->$/, 'the last line belongs to the program outside')
@@ -37,12 +36,12 @@ test("An alarm's issue that was opened while Pave was off gets its number and it
 })
 
 test("Marta's morning: what rings, what has a last day, which update waits and which merged by itself, and only her team sees it", async t => {
-  const { w, get, rings } = await scene(t), program = await w.start(), alarm = rings('refunds', 'refunds-api: slower than promised')
+  const { w, get, rings } = await scene(t), program = await w.start(), alarm = rings('product-api-refunds', 'refunds-api: slower than promised')
   const finding = { kind: 'flaw', what: null, id: 'CVE-2026-1234', package: 'openssl', serious: true, attacked: false, fix: '3.5.2', lastDay: '2027-01-08', holds: [], images: { [`refunds@${'a'.repeat(12)}`]: { version: 'v1.0.0', holds: false, exception: null } } }
   for (const one of [finding, { ...finding, id: 'CVE-2026-9', package: 'glibc', fix: null, lastDay: null }]) w.github.issue('security-scanning-results', { title: 'A flaw', labels: ['finding'], by: PORTHOS, body: `A flaw\n\n<!-- for programs -->\n\`\`\`json\n${JSON.stringify(one)}\n\`\`\`` })      // the second has no fix yet, so no last day
-  for (const [head, title] of [['one', 'Bump postgres from 3.4.10 to 3.4.11'], ['two', 'Bump jose from 6.3.0 to 6.3.1']] as const) { w.github.commit('refunds', { [head]: 'x' }, title, { branch: head, by: 'dependabot[bot]' }); w.github.open('refunds', { title, head, by: 'dependabot[bot]' }) }
-  const merged = w.github.repo('refunds').pulls[1]!
-  Object.assign(merged, { state: 'closed', merged: w.github.main('refunds').sha, updated: new Date().toISOString() })
+  for (const [head, title] of [['one', 'Bump postgres from 3.4.10 to 3.4.11'], ['two', 'Bump jose from 6.3.0 to 6.3.1']] as const) { w.github.commit('product-api-refunds', { [head]: 'x' }, title, { branch: head, by: 'dependabot[bot]' }); w.github.open('product-api-refunds', { title, head, by: 'dependabot[bot]' }) }
+  const merged = w.github.repo('product-api-refunds').pulls[1]!
+  Object.assign(merged, { state: 'closed', merged: w.github.main('product-api-refunds').sha, updated: new Date().toISOString() })
   const { morning } = await get(program, '/v1/teams/checkout')
   assert.deepEqual(morning.list.map((one: any) => [one.kind, one.what, one.app]), [
     ['alarm', `${/INC-\d+/.exec(morning.list[0].what)![0]}: refunds-api: slower than promised`, 'refunds'], ['finding', 'CVE-2026-1234 in openssl, a serious flaw. Last day 8 January', 'refunds'],
@@ -101,15 +100,15 @@ test('On a Monday the list goes back to Friday morning', () => {
 })
 
 test('What is new in the next version, who wrote it and who read it, and no door for a yes after the yes', async t => {
-  const { w, get } = await scene(t), old = w.github.main('refunds').sha, file = appFile()
-  const pull = (() => { w.github.commit('refunds', { a: '1' }, 'x', { branch: 'more' }); return w.github.open('refunds', { title: 'Send money back in two parts', head: 'more' }) })()
+  const { w, get } = await scene(t), old = w.github.main('product-api-refunds').sha, file = appFile()
+  const pull = (() => { w.github.commit('product-api-refunds', { a: '1' }, 'x', { branch: 'more' }); return w.github.open('product-api-refunds', { title: 'Send money back in two parts', head: 'more' }) })()
   // The yes is given on the approval page, so GitHub's own list of reviews stays empty.
-  w.github.check('refunds', w.github.repo('refunds').refs.get('heads/more') ?? w.github.repo('refunds').refs.get('more')!, 'approval', 'neutral', APPROVAL.app, { output: { title: 'Rehearsal: Leila wrote it. Owen read the rest, Yuki read the line that opens api to partner/card-processor (reply).', summary: '' } })
-  w.github.commit('refunds', { a: '1' }, `Send money back in two parts (#${pull.number})\n\nMore about it`)
+  w.github.check('product-api-refunds', w.github.repo('product-api-refunds').refs.get('heads/more') ?? w.github.repo('product-api-refunds').refs.get('more')!, 'approval', 'neutral', APPROVAL.app, { output: { title: 'Rehearsal: Leila wrote it. Owen read the rest, Yuki read the line that opens api to partner/card-processor (reply).', summary: '' } })
+  w.github.commit('product-api-refunds', { a: '1' }, `Send money back in two parts (#${pull.number})\n\nMore about it`)
   const cell = cellOf({ app: readApp(file), environment: 'production', version: 'v1.0.0', image: image('a'), record: 'R-1', versions: { api: '3.1.0' } }), body = (letter: string, commit: string) => `The change (#1; Rehearsal: Leila wrote it. Owen read the rest, Yuki read the line that opens api to partner/card-processor (reply).)\n\nImage: ${image(letter)}\nCommit: ${commit}\n`
   w.github.commit('platform-deployments', { 'apps/refunds/production.yaml': cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', 'production')
   const release = (id: number, version: string, letter: string, commit: string, draft: boolean) => ({ id, tag_name: version, name: version, body: `${body(letter, commit)}${draft ? '' : 'Run record: R-1\n'}`, draft, prerelease: false, target_commitish: 'main', published_at: draft ? null : '2026-12-20T10:00:00Z' })
-  w.github.repo('refunds').releases.push(release(2, 'v1.1.0', 'b', w.github.main('refunds').sha, true) as any, release(1, 'v1.0.0', 'a', old, false) as any)
+  w.github.repo('product-api-refunds').releases.push(release(2, 'v1.1.0', 'b', w.github.main('product-api-refunds').sha, true) as any, release(1, 'v1.0.0', 'a', old, false) as any)
   const program = await w.start(), { next, versions } = await get(program, '/v1/apps/refunds/releases')
   assert.deepEqual(next.changes, [{ what: 'Send money back in two parts', wrote: 'Leila Haddad (rehearsal)', read: 'Owen Price (rehearsal), Yuki Tanaka (rehearsal)', change: `https://github.com/pavedroads/product-api-refunds/pull/${pull.number}` }])
   assert.deepEqual([versions[0].version, versions[0].word, versions[0].what, versions[0].read], ['v1.0.0', 'Latest', 'The change', undefined], 'the title alone: who read it has a place of its own')
@@ -119,7 +118,7 @@ test('What is new in the next version, who wrote it and who read it, and no door
   await program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.0.0', wrote: ['pave', 'org-admin'] }, caller: 'leila-haddad', key: 'first', steps: [] } as any)
   assert.equal((await get(program, '/v1/apps/refunds/releases')).versions[0].wrote, 'a-real-account')
   await sql`update records set state = 'done', ended_at = now()`
-  const { record } = await program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.1.0', image: image('b'), commit: w.github.main('refunds').sha }, caller: 'leila-haddad', key: 'k', steps: [{ name: 'production', input: { waits } }] })
+  const { record } = await program.pave.records.begin({ ask: 'release', app: 'refunds', team: 'checkout', person: 'leila-haddad', what: { version: 'v1.1.0', image: image('b'), commit: w.github.main('product-api-refunds').sha }, caller: 'leila-haddad', key: 'k', steps: [{ name: 'production', input: { waits } }] })
   await sql`update steps set not_before = now() + interval '1 hour', result = ${sql.json({ for: waits })} where record = ${record}`
   const during = async () => (await get(program, '/v1/apps/refunds/releases')).next
   assert.deepEqual([(await during()).says, (await during()).yes], [`Waits for ${waits}`, program.pave.yesPage(record)])
@@ -141,10 +140,10 @@ test('Who wrote and who read a change, in the words of the approval page', async
 
 test('A first version: the starter code comes from no person, and the last change is the release, also while it is closed', async t => {
   const { w, get } = await scene(t), image = (letter: string) => `ghcr.io/pavedroads/refunds@sha256:${letter.repeat(64)}`
-  w.github.commit('refunds', { b: '1' }, 'Start refunds\n\nRun record: R-1', { by: 'pavedroads-pave[bot]' }); const to = w.github.commit('refunds', { c: '1' }, 'Give a customer their money back')
+  w.github.commit('product-api-refunds', { b: '1' }, 'Start refunds\n\nRun record: R-1', { by: 'pavedroads-pave[bot]' }); const to = w.github.commit('product-api-refunds', { c: '1' }, 'Give a customer their money back')
   const cell = cellOf({ app: readApp(appFile()), environment: 'production', version: 'v1.0.0', image: image('a'), record: 'R-1', versions: { api: '3.1.0' } })
   w.github.commit('platform-deployments', { 'apps/refunds/production.yaml': cellText(cell) }); w.kube.wish(cell); w.kube.healthy('refunds', 'production')
-  w.github.repo('refunds').releases.push({ id: 1, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Give a customer their money back\n\nImage: ${image('a')}\nCommit: ${typeof to === 'string' ? to : w.github.main('refunds').sha}\nRun record: R-2\n`, draft: false, prerelease: false, target_commitish: 'main', published_at: '2026-12-20T10:00:00Z' } as any)
+  w.github.repo('product-api-refunds').releases.push({ id: 1, tag_name: 'v1.0.0', name: 'v1.0.0', body: `Give a customer their money back\n\nImage: ${image('a')}\nCommit: ${typeof to === 'string' ? to : w.github.main('product-api-refunds').sha}\nRun record: R-2\n`, draft: false, prerelease: false, target_commitish: 'main', published_at: '2026-12-20T10:00:00Z' } as any)
   const program = await w.start(), { records } = program.pave
   const begin = async (ask: string, what: object, person: string) => (await records.begin({ ask, app: 'refunds', team: 'checkout', person, what, caller: person, key: ask, steps: [{ name: 'x', input: {} }] } as any)).record
   const made = await begin('create', {}, 'leila-haddad')
@@ -156,7 +155,7 @@ test('A first version: the starter code comes from no person, and the last chang
   await records.say(asked, 'pave', 'published', { version: 'v1.0.0' })
   const { lastChange } = await get(program, '/v1/apps/refunds')
   assert.deepEqual([lastChange.version, lastChange.record, lastChange.asked], ['v1.0.0', asked, 'Leila Haddad'])
-  const news = await changesOf(program.pave, await program.pave.org(), 'refunds', undefined, w.github.main('refunds').sha)
+  const news = await changesOf(program.pave, await program.pave.org(), 'refunds', undefined, w.github.main('product-api-refunds').sha)
   assert.deepEqual(news.slice(0, 2).map(one => [one.what, one.wrote]), [['Give a customer their money back', 'a-real-account'], ['The starter code', undefined]])
   assert.equal(names(news, 'wrote'), 'a-real-account', 'and neither Pave nor the App that made the repository')
 })

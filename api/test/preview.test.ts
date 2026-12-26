@@ -11,12 +11,12 @@ const APP = appFile('refunds', 'checkout', '    openTo: {public: [ask]}\n    use
 /** Owen changed refunds on a branch, and the checks of the pull request are green. */
 async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` })
-  w.github.addRepo('refunds', { 'app.yaml': APP }); w.newName('refunds')
-  const change = (text: string) => w.github.commit('refunds', { 'src/main.ts': text }, text, { branch: 'owen' })
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` })
+  w.github.addRepo('product-api-refunds', { 'app.yaml': APP })
+  const change = (text: string) => w.github.commit('product-api-refunds', { 'src/main.ts': text }, text, { branch: 'owen' })
   change('120 days')
-  const pull = w.github.open('refunds', { title: 'Refunds up to 120 days', head: 'owen' }), name = `pave-preview-refunds-pr-${pull.number}`
-  return { w, pull, change, name, comments: () => w.github.repo('refunds').issues.find(one => one.number === pull.number)!.comments, map: () => w.kube.maps.get(name) }
+  const pull = w.github.open('product-api-refunds', { title: 'Refunds up to 120 days', head: 'owen' }), name = `pave-preview-refunds-pr-${pull.number}`
+  return { w, pull, change, name, comments: () => w.github.repo('product-api-refunds').issues.find(one => one.number === pull.number)!.comments, map: () => w.kube.maps.get(name) }
 }
 /** Plays the cell maker and the release controller: a copy that is there becomes healthy, and one whose time is over goes with everything of it. */
 function clusters(w: World, { staff = false, ill = false } = {}): void {
@@ -62,7 +62,7 @@ test("Owen's first change: its address stands in the pull request, a new commit 
 
 test("A change from another team comes from a copy of the repository, and a stranger's from anywhere: neither gets a test copy", async t => {
   const { w, pull, comments, name } = await scene(t), { pave, news } = w.pave(), asked = async () => (await pave.records.sql`select 1 from records`).length
-  const { run } = w.build('refunds', '', { pull }), runs = w.github.repo('refunds')
+  const { run } = w.build('refunds', '', { pull }), runs = w.github.repo('product-api-refunds')
   for (const [why, change, by] of [['a fork', { from: 'somebody/refunds' }, 'a-real-account'], ['somebody without a line in org', {}, 'a-stranger'], ['a branch without a pull request', { branch: 'nobody' }, 'a-real-account'], ['another build', { shared: [] }, 'a-real-account']] as const) {
     runs.runs = [{ ...run, ...change, id: ++w.github.count } as typeof run]; pull.by = by
     await news.one('refunds', await pave.org())
@@ -79,7 +79,7 @@ test("A change from another team comes from a copy of the repository, and a stra
 })
 
 test('A branch asks for more: an image that is signed for main, or for another pull request, does not become a test copy', async t => {
-  const { w, pull, comments, map } = await scene(t), { pave, news } = w.pave(), commit = w.github.headOf(w.github.repo('refunds'), pull)
+  const { w, pull, comments, map } = await scene(t), { pave, news } = w.pave(), commit = w.github.headOf(w.github.repo('product-api-refunds'), pull)
   for (const signed of [{ pull: { ...pull, number: 99 } }, { event: 'pull_request', branch: 'owen' }]) {
     w.build('refunds', 'v1.0.0', { ...signed, commit })
     await news.one('refunds', await pave.org()); await settled(w, pave)

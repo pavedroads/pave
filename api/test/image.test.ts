@@ -6,7 +6,7 @@ import { workflow } from '../proofs.ts'
 import { appFile } from './company.ts'
 import { world, type World } from './world.ts'
 
-const withRefunds = (w: World) => { w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}refunds: checkout\n` }); w.github.addRepo('refunds', { 'app.yaml': appFile() }) }
+const withRefunds = (w: World) => { w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-refunds: checkout\n` }); w.github.addRepo('product-api-refunds', { 'app.yaml': appFile() }) }
 const turn = (w: World) => () => { w.approve(); w.deploy(); w.porthos() }
 const image = (w: World, environment: string) => parse(w.github.file('platform-deployments', `apps/refunds/${environment}.yaml`) ?? 'null')?.image
 
@@ -31,7 +31,7 @@ test('While a place changes over, Pave speaks of the version that starts, not of
   const { pave } = await w.start(), open = async () => (await pave.records.sql<{ record: string }[]>`select record from records where ask = 'image' and state = 'open'`)[0]?.record
   await w.until('v1.0.0 is in staging', async () => image(w, 'staging') && !await open(), turn(w))
   w.kube.state('refunds', 'development', {}, 'v1.0.0 is healthy')
-  w.github.commit('refunds', { 'src/main.ts': 'more' })
+  w.github.commit('product-api-refunds', { 'src/main.ts': 'more' })
   const next = w.build('refunds', 'v1.0.1'), waits = async () => { const record = await open(); return record && (await pave.steps.waitsFor(record))?.for }
   await w.until('Git names it', () => image(w, 'development') === next.image, () => w.approve())
   await w.until('v1.0.1 is spoken of', async () => await waits() === 'v1.0.1 starts in development')
@@ -87,7 +87,7 @@ test('A workflow can ask only for what its run is: a fork, a branch, another bui
   const { pave, news } = w.pave(), asked = async () => (await pave.records.sql<{ ask: string }[]>`select ask from records`).map(row => row.ask)
   const { run } = w.build('refunds')
   for (const change of [{ from: 'somebody/refunds' }, { branch: 'leila' }, { event: 'workflow_dispatch' }, { shared: [] }, { shared: [{ path: 'pavedroads/platform-workflows/.github/workflows/app.yml@refs/tags/v0.9.0', ref: 'refs/tags/v0.9.0' }] }, { shared: [{ path: 'somebody/platform-workflows/.github/workflows/app.yml@refs/tags/v1.3.0', ref: '' }] }, { path: '.github/workflows/other.yml' }]) {
-    w.github.repo('refunds').runs = [{ ...run, ...change, id: ++w.github.count } as typeof run]
+    w.github.repo('product-api-refunds').runs = [{ ...run, ...change, id: ++w.github.count } as typeof run]
     await news.one('refunds', await pave.org())
     assert.deepEqual(await asked(), [], JSON.stringify(change))
   }
@@ -119,7 +119,7 @@ test('It does not answer in development: staging does not follow, and a newer bu
   const old = w.build('refunds'), { pave } = await w.start()
   await w.until('it waits for an answer', async () => (await pave.records.sql`select 1 from steps where name = 'runs-in-development' and state = 'waiting' and result->>'for' like 'an answer%'`)[0], turn(w))
   assert.equal(image(w, 'staging'), undefined)
-  w.github.commit('refunds', { 'src/main.ts': 'mended' })
+  w.github.commit('product-api-refunds', { 'src/main.ts': 'mended' })
   w.doors.ill.clear()
   const mended = w.build('refunds')
   assert.notEqual(old.image, mended.image)
@@ -139,7 +139,7 @@ test('A check on the change is red for ever: a newer build overtakes it, and its
   await w.until('it says so', async () => /^Platform, because the check "tool \/ check"/.test((await pave.steps.waitsFor(first.record))?.for ?? ''))
   await w.until('Platform hears of it', async () => (await pave.records.sql`select 1 from steps where name = 'alarm' and input->>'text' like 'A check on a change of Pave is red%'`).length === 1)
 
-  w.github.commit('refunds', { 'src/new.ts': 'export {}\n' }, 'Something new')
+  w.github.commit('product-api-refunds', { 'src/new.ts': 'export {}\n' }, 'Something new')
   const { image: next } = w.build('refunds')
   await w.until('the second one goes on', async () => (await record(1))?.state === 'done', turn(w))
   assert.deepEqual([(await record(0)).state, old.state, old.merged, image(w, 'development')], ['taken-back', 'closed', null, next])
@@ -161,8 +161,8 @@ test('A request whose record has ended does not stay open for ever, and one of a
 test('Two merges side by side, and the build of the newer one is ready first: it goes on, and the older one ends at once', async t => {
   const w = await world(t)
   withRefunds(w)
-  const { pave } = await w.start(), repo = w.github.repo('refunds'), seven = w.github.main('refunds').sha, rows = () => pave.records.sql<{ record: string; state: string }[]>`select record, state from records where ask = 'image' order by asked_at`
-  w.github.commit('refunds', { 'src/main.ts': 'eight' }, 'Eight')
+  const { pave } = await w.start(), repo = w.github.repo('product-api-refunds'), seven = w.github.main('product-api-refunds').sha, rows = () => pave.records.sql<{ record: string; state: string }[]>`select record, state from records where ask = 'image' order by asked_at`
+  w.github.commit('product-api-refunds', { 'src/main.ts': 'eight' }, 'Eight')
   const eight = w.build('refunds'), draft = repo.releases.find(one => one.draft)!
   await w.until('Pave heard of 8', async () => (await rows()).length === 1)
   // The build of 7 leaves the draft of 8 alone, and asks Pave all the same.

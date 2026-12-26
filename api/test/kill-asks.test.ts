@@ -13,8 +13,8 @@ const FEES = 'apiVersion: pavedroads.dev/v1\nkind: App\nname: fees\nowner: settl
 
 async function scene(t: TestContext) {
   const w = await world(t)
-  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}fees: settlement\n` })
-  w.github.addRepo('fees', { 'app.yaml': FEES })
+  w.github.commit('org', { 'repositories.yaml': `${w.github.file('org', 'repositories.yaml')}product-api-fees: settlement\n` })
+  w.github.addRepo('product-api-fees', { 'app.yaml': FEES })
   w.github.commit('platform-deployments', { 'apps/fees/production.yaml': cellText(cellOf({ app: readApp(FEES), environment: 'production', version: 'v1.0.0', image: `sha256:${'1'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] })) })
   w.deploy(); w.kube.healthy('fees', 'production', 60)
   const life = await w.lives(), { records } = w.pave().pave, killed = afterEachChange(w, life, /pulls$|merge$|^PATCH pave-release|dispatches$/)     // how a commit is made is killed in the other files
@@ -70,9 +70,9 @@ test('Pause, resume, a secret, a move and the end of an app, killed after each c
   assert.deepEqual([...await records.sql`select sealed from letters where sealed is not null`], [])
 
   await goes('ravi-shah', '/v1/apps/fees/move', { team: 'checkout' }, ['moved'])
-  assert.deepEqual([file(w, 'org', 'repositories.yaml').fees, file(w, 'fees', 'app.yaml').owner], ['checkout', 'checkout'])
+  assert.deepEqual([file(w, 'org', 'repositories.yaml')['product-api-fees'], file(w, 'product-api-fees', 'app.yaml').owner], ['checkout', 'checkout'])
   await goes('leila-haddad', '/v1/apps/fees/retire', {}, ['agreed', 'closed', 'retired'], { by: 'sofia-marques' })
-  assert.deepEqual([cell(), file(w, 'org', 'repositories.yaml').fees], [null, { team: 'checkout', retired: day(0) }])
+  assert.deepEqual([cell(), file(w, 'org', 'repositories.yaml')['product-api-fees']], [null, { team: 'checkout', retired: day(0) }])
   const all = titles(w, 'platform-deployments')
   assert.equal(new Set(all).size, all.length, all.join('\n'))
   assert.ok(killed.length >= 14, `killed ${killed.length} times: ${killed.join(', ')}`)

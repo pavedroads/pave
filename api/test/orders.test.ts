@@ -10,7 +10,7 @@ const PAYOUTS = 'apiVersion: pavedroads.dev/v1\nkind: App\nname: payouts\nowner:
 /** payouts runs in production, with a job that sends the file to the bank. */
 async function scene(t: TestContext) {
   const w = await world(t), cell = cellOf({ app: readApp(PAYOUTS), environment: 'production', version: 'v1.4.0', image: `sha256:${'4'.repeat(64)}`, record: 'R-900', versions: parse(VERSIONS)['v1.3.0'] })
-  w.github.addRepo('payouts', { 'app.yaml': PAYOUTS })
+  w.github.addRepo('product-api-payouts', { 'app.yaml': PAYOUTS })
   w.github.commit('platform-deployments', { 'apps/payouts/production.yaml': cellText(cell) })
   w.deploy(); w.kube.healthy('payouts', 'production', 60)
   const program = await w.start(), hear = () => { const ask = w.kube.order('payouts', 'production'); if (ask) w.kube.state('payouts', 'production', state => ({ asked: ask.id, paused: ask.do === 'pause' ? [...new Set([...state.paused, ask.part ?? '*'])] : ask.do === 'resume' ? state.paused.filter(part => ask.part && part !== ask.part) : state.paused })) }, obey = () => { w.approve(); hear() }
