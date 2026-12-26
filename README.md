@@ -48,10 +48,11 @@ That checks the types and runs every test, in one or two minutes. No test needs 
 
 The tests of `api/` share one small database on your computer. Two runs at the same time disturb each other there: give the second one `TEST_DATABASE=another-name`.
 
-To see what the cell maker makes of a cell file, give it a folder with `apps/`, `partners/` and `types/`:
+To see what the cell maker makes of a cell file, give it a folder with `apps/`, `partners/` and `types/`. They come from three repositories: [`platform-deployments`](https://github.com/pavedroads/platform-deployments), [`security-guardrails`](https://github.com/pavedroads/security-guardrails) and [`platform-golden-paths`](https://github.com/pavedroads/platform-golden-paths). With a clone of each beside this one:
 
 ```
-node cells/show.ts FOLDER refunds production
+mkdir ../parts && cp -r ../platform-deployments/apps ../security-guardrails/partners ../platform-golden-paths/types ../parts
+node cells/show.ts ../parts refunds production
 ```
 
 ## What it can't do yet
