@@ -222,6 +222,17 @@ test('While a first version is closed, no customer has it, and only one sentence
   assert.deepEqual((await pave('release status refunds')).out.split('\n').slice(0, 3), ['No customer has refunds yet.', says, 'Run record R-1068'])
 })
 
+test('One of our own repositories is no app, so nothing here is called live: its run records are the answer', async t => {
+  const { it, pave } = await platform(t)
+  await pave('login')
+  it.says['GET /v1/records'] = () => ({ status: 200, body: { parts: [{ name: 'company-org', what: 'One of our own repositories', why: '', asked: { by: 'before Pave', at: '2024-03-04T03:41:00Z' }, records: ['INC-5', 'INC-19'] }] } })
+  assert.equal((await pave('why company-org')).out, `One of our own repositories
+
+Asked  before Pave, 4 March 2024
+
+Run records INC-5, INC-19`)
+})
+
 test('Why an app is here: each part begins with its name, and what never went to customers says so', async t => {
   const { it, pave } = await platform(t), asked = { by: 'Ines Carvalho', at: '2024-03-04T03:41:00Z' }, records = ['R-1012']
   await pave('login')

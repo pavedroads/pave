@@ -1,5 +1,5 @@
 // The commands about yourself.
-import { ownName } from '../../api/apps.ts'
+import { isApp, ownName } from '../../api/apps.ts'
 import type { Input, Output } from '../commands.ts'
 import { yours } from '../ends.ts'
 import { step, type RunRecord } from '../follow.ts'
@@ -86,13 +86,13 @@ async function record(number: string): Promise<Output> {
   }
 }
 
-/** With several parts below each other, each one begins with its name. */
+/** With several parts below each other, each one begins with its name. One of our own repositories never goes live, and nothing here says why it exists: its run records are the answer. */
 function reason(r: Reason, named: boolean): string[] {
   const rows: string[][] = [
-    ['Why', r.why],
+    ...(r.why ? [['Why', r.why]] : []),
     ['Asked', `${r.asked.by}, ${day(r.asked.at)}${r.asked.with ? `, with ${r.asked.with}` : ''}`],
     ...(r.agreed ? [['Agreed', [r.agreed.by, r.agreed.change].filter(Boolean).join(', ')]] : []),
-    ...(r.live ? [['Live', `${r.live.version}, asked by ${r.live.asked}`], ...(r.live.agreed ? [['', `approved by ${r.live.agreed}`]] : [])] : [['Live', 'not yet']]),
+    ...(r.live ? [['Live', `${r.live.version}, asked by ${r.live.asked}`], ...(r.live.agreed ? [['', `approved by ${r.live.agreed}`]] : [])] : isApp(r.name) ? [['Live', 'not yet']] : []),
     ...(r.rules ? [['Rules', `${r.rules.passed} passed, ${r.rules.exceptions} exceptions`]] : []),
     ...(r.cost === undefined ? [] : [['Cost', `${pounds(r.cost)} a month${r.team ? `, paid by ${title(r.team)}` : ''}`]]),
     ...(r.backup ? [['Backup', `every ${r.backup.every}${r.backup.tested ? `, last restore test ${day(r.backup.tested)}` : ''}`]] : []),
