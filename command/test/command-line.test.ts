@@ -146,3 +146,11 @@ test('Something that can\'t be the name of an app: the command says so by itself
   const before = it.asked.length, ran = await pave('app status "refunds; rm -rf x"')
   assert.deepEqual([ran.exit, ran.err.split('\n')[0], it.asked.length], [3, 'refunds; rm -rf x is not the name of an app.', before])
 })
+
+test('A word is missing: the command says which one, and none of them breaks', async t => {
+  const { pave } = await platform(t)
+  await pave('login')
+  assert.deepEqual((await pave('why')).err.split('\n'), ['About what?', 'Type an app, a part of it or a run record. For example: pave why refunds/db'])
+  const ran = await Promise.all(commands.filter(({ args, words }) => args?.length && words !== 'app run').map(async ({ words }) => [words, (await pave(words)).exit] as const))
+  assert.deepEqual(ran.filter(([, exit]) => exit === 9), [])
+})
