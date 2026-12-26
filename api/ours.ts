@@ -18,19 +18,15 @@ export class Ours {
   readonly github: GitHub
   readonly fresh: number
   readonly kept = new Map<string, Kept>()
-  readonly asking = new Map<string, Promise<Tree>>()
+  readonly asking = new Map<string, { answer: Promise<Tree>; began: number }>()
   readonly shelf: Shelf | undefined
   constructor(github: GitHub, fresh = 15_000, shelf?: Shelf) { this.github = github; this.fresh = fresh; this.shelf = shelf }
 
-  /** Everything on `main`. `newest`: ask now, also when we asked a second ago. */
+  /** Everything on `main`. `newest`: as it stands now, also when we asked a second ago. */
   async main(repository: string, newest = false): Promise<Tree> {
     const had = this.kept.get(repository)
     if (had && !newest && Date.now() - had.at < this.fresh) return had.tree
-    let asked = this.asking.get(repository)
-    if (!asked) {
-      asked = this.ask(repository).finally(() => this.asking.delete(repository))
-      this.asking.set(repository, asked)
-    }
+    const asked = this.question(repository, newest)
     // Whoever has something older does not wait long for GitHub. The question goes on, and its answer counts for the next one.
     const enough = had && !newest ? [new Promise<never>((_, no) => setTimeout(() => no(new Silent('GitHub does not answer')), this.github.settings.patience.short).unref())] : []
     try { return await Promise.race([asked, ...enough]) } catch (error) {
@@ -43,6 +39,18 @@ export class Ours {
   }
 
   async file(repository: string, path: string): Promise<string | undefined> { return (await this.main(repository)).files.get(path) }
+
+  /** One question at a time. Its answer can be as old as its beginning, so whoever has just changed something waits for its end and asks again. */
+  private async question(repository: string, newest: boolean): Promise<Tree> {
+    const running = this.asking.get(repository)
+    if (running && !newest && Date.now() - running.began < this.fresh) return running.answer
+    await running?.answer.catch(() => undefined)
+    const next = this.asking.get(repository)                                                    // somebody else waited too and was quicker: that one began after us
+    if (next) return next.answer
+    const answer = this.ask(repository).finally(() => this.asking.delete(repository))
+    this.asking.set(repository, { answer, began: Date.now() })
+    return answer
+  }
 
   private async ask(repository: string): Promise<Tree> {
     const repo = this.github.with(repository, { contents: 'read' }), head = (await repo.news('/git/ref/heads/main')).data?.object.sha as string | undefined

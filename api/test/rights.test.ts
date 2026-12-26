@@ -24,6 +24,28 @@ test('Somebody leaves a team, and what stands on a branch counts for nothing', a
   await assert.rejects(ours.main('company-org', true), Silent)
 })
 
+test('Whoever asks right after a change gets what stands there now, also while an older question is still on its way', async t => {
+  const world = await new StandInGitHub().listen(), app = world.addApp(6385407, 'pavedroads-pave', { contents: 'write' }), keys = await standInKeyService(app)
+  t.after(() => Promise.all([world.close(), keys.close()]))
+  world.addRepo('company-org', ORG)
+  const file = 'teams/checkout.yaml', github = () => new GitHub({ app: app.number, sign: keyService(keys.url, 'pave', async () => 'let-me-sign'), url: world.url })
+  for (const fresh of [0, 15_000]) {
+    const ours = new Ours(github(), fresh), ask = ours['ask'].bind(ours), text = world.file('company-org', file)!, changed = `${text}# changed ${fresh}\n`
+    let go = () => {}, asked = 0
+    const held = new Promise<void>(open => { go = open }), says = async (newest?: boolean) => (await ours.main('company-org', newest)).files.get(file)
+    // The first question has its answer, and is slow to bring it.
+    ours['ask'] = async repository => { asked++; const tree = await ask(repository); if (asked === 1) await held; return tree }
+    const first = says()
+    while (!ours.kept.has('company-org')) await new Promise(next => setTimeout(next, 5))
+    ours.kept.clear()
+    world.commit('company-org', { [file]: changed })
+    const after = [says(true), says(true), says()]
+    go()
+    assert.deepEqual([await first, ...await Promise.all(after)], [text, changed, changed, fresh ? text : changed], fresh ? 'a few seconds may pass, but not for whoever wants the newest' : 'nothing may be old')
+    assert.equal(asked, 2, 'one more question is enough for everybody who waits')
+  }
+})
+
 test('who may do what: roles, on call, a guest, and the owners while Platform is invented', () => {
   const org = orgOf({ commit: 'abc', files: new Map(Object.entries(ORG)) }, new Date('2026-12-29T10:00:00Z')), who = (name: string) => somebody(org, name)
   assert.equal(who('chloe-dubois')!.onCall, true)
