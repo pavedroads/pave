@@ -125,7 +125,7 @@ async function app(call: Call): Promise<Answer> {
     lastChange: last ? await changeOf(pave, org, last) : { waitsFor: 'the first release' },
     porthos: await porthosOn(pave, app),
     partners: [...new Set(Object.values(cell?.components ?? {}).flatMap(part => part.calls ?? []))].filter(to => to.startsWith('partner/')).map(to => ({ name: to })), addresses: await addressesOf(pave, app),
-    links: { code: at(), wiki: `https://github.com/pavedroads/team-${team}/wiki`, runbook: at('/blob/main/docs/when-it-fails.md') }, open: await openAsks(pave, app),
+    links: { code: at(), wiki: `https://github.com/pavedroads/team-${team}`, runbook: at('/blob/main/docs/when-it-fails.md') }, open: await openAsks(pave, app),
     ...(mayReadLogs(call, team) ? {} : { logs: { no: notForYou(call, app, team) } }),
   } }
 }
@@ -198,7 +198,7 @@ async function howItGoes(pave: Pave, { state, wish }: Stand, said: string): Prom
 
 /** One of our own tools has no cell and no customers: its newest version is the one that others install, and the next one waits for a person who asks for it. */
 async function releases({ pave, org, params }: Call): Promise<Answer> {
-  const app = params[0]!, tool = isTool(app), team = teamOf(org, app), all = await versions(pave, app), rows = await pave.records.sql<Row[]>`select * from records where app = ${app} and ask = ${tool ? 'version' : 'release'} order by asked_at desc limit 50`
+  const app = params[0]!, tool = isTool(app), team = teamOf(org, app, { tools: true }), all = await versions(pave, app), rows = await pave.records.sql<Row[]>`select * from records where app = ${app} and ask = ${tool ? 'version' : 'release'} order by asked_at desc limit 50`
   const told = await Promise.all(rows.map(async row => ({ row, entries: await pave.records.entries(row.record) }))), byVersion = (version: string) => told.find(({ entries, row }) => entries[0]!.data.version === version && row.state !== 'refused')
   const out = all.filter(one => !one.draft), stand = tool ? undefined : await pave.maps.read(app, 'production'), live = stand?.state, shares = sharesOf(stand), latest = tool ? newest(all)?.version : latestOf(live), next = all.filter(one => one.draft).sort((a, b) => (a.image === undefined ? 1 : 0) - (b.image === undefined ? 1 : 0))[0], staging = tool ? undefined : await pave.cell(app, 'staging')
   // Somebody went back by hand: that stands in a record of its own, also when the release had ended long before.
@@ -307,7 +307,7 @@ async function team({ pave, org, params, who }: Call): Promise<Answer> {
     asOf: now(), name: one.name, purpose: one.purpose, buddy: one.buddy, people: Object.entries(one.members).map(([person, { role, away }]) => ({ name: full(org, person), account: person, role, ...(one.lead === person ? { lead: true } : {}), ...(org.first === person ? { onCall: true } : {}), ...(away ? { away } : {}) })),
     budget: { used: total, limit: one.budget }, apps: own.map(app => ({ name: app, ...runs(app), ...keeps(app), cost: apps.get(app) })),
     waits: mine ? { list: open.filter(row => /a yes/.test(row.input.waits)).map(row => ({ what: sentenceOf(org, row), since: row.asked_at.toISOString(), who: yesFrom(row.input.waits), record: row.record, yes: pave.yesPage(row.record) })) } : { no: `Only ${called(one.name)} sees what waits for its yes` },
-    morning: mine ? await morningOf(pave, one.name, own) : { no: `Only ${called(one.name)} sees its morning list` }, links: { board: 'https://github.com/orgs/pavedroads/projects', wiki: `https://github.com/pavedroads/team-${one.name}/wiki` },
+    morning: mine ? await morningOf(pave, one.name, own) : { no: `Only ${called(one.name)} sees its morning list` }, links: { board: 'https://github.com/orgs/pavedroads/projects', wiki: `https://github.com/pavedroads/team-${one.name}` },
   } }
 }
 

@@ -4,7 +4,7 @@ import { test, type TestContext } from 'node:test'
 import type { Program } from '../program.ts'
 import { mayAsk } from '../news.ts'
 import { compareVersions, wordsOf } from '../tools.ts'
-import { withBuild, withImages, withTypes } from '../tool-users.ts'
+import { usersOf, withBuild, withImages, withTypes } from '../tool-users.ts'
 import { sum, tool } from './tool-build.ts'
 import { world, type World } from './world.ts'
 
@@ -263,5 +263,15 @@ test('The words of a draft, the newer of two versions, and the files that name o
   assert.equal(withBuild('# words stay\napp: [v1.0.0]\ntool: []\nrepository: [v1.0.1]\n', 'v1.0.1'), '# words stay\napp: [v1.0.0, v1.0.1]\ntool: [v1.0.1]\nrepository: [v1.0.1]\n')
   assert.equal(withTypes('# words stay\nv1.0.0: {api: 3.0.0}\nv1.0.1: {api: 3.1.0}\n', 'v1.0.2'), '# words stay\nv1.0.0: {api: 3.0.0}\nv1.0.1: {api: 3.1.0}\nv1.0.2: {api: 3.1.0}\n')
   assert.equal(withTypes('v1.0.1: {api: 3.1.0}\nv1.0.2: {api: 4.0.0}\n', 'v1.0.1'), 'v1.0.1: {api: 3.1.0}\nv1.0.2: {api: 4.0.0}\n', 'a line that is there stays as it is')
-  assert.equal(withImages('ghcr.io/pavedroads/pave-more:1@sha256:' + '1'.repeat(64), [{ name: 'pave', digest: 'x' }]), 'ghcr.io/pavedroads/pave-more:1@sha256:' + '1'.repeat(64), 'another name that begins the same')
+  assert.equal(withImages('ghcr.io/pavedroads/pave-more:1@sha256:' + '1'.repeat(64), [{ name: 'pave', digest: 'x' }], 'v1.0.1'), 'ghcr.io/pavedroads/pave-more:1@sha256:' + '1'.repeat(64), 'another name that begins the same')
+})
+
+test('A chart wants the address and the digest in two lines: the portal is found there too, and the version is the word before its digest', async t => {
+  const portal = (tag: string) => `backstage:\n  image:\n    # Only the digest counts.\n    repository: store.pavedroads.internal/pavedroads/portal\n    tag: ${tag}\n  podSecurityContext: {}\n`, old = `6e553f6@sha256:${'1'.repeat(64)}`, fresh = `sha256:${'2'.repeat(64)}`
+  assert.equal(withImages(portal(old), [{ name: 'portal', digest: fresh }], 'v1.0.1'), portal(`v1.0.1@${fresh}`))
+  assert.equal(withImages(portal(old), [{ name: 'port', digest: fresh }], 'v1.0.1'), portal(old), 'another name that begins the same')
+
+  const w = await world(t), program = await w.start()
+  w.github.addRepo('platform-clusters', { 'programs/portal.yaml': portal(old), 'programs/pave.yaml': `image: store.pavedroads.internal/pavedroads/pave@sha256:${'1'.repeat(64)}\n` })
+  assert.deepEqual((await usersOf(program.pave, 'platform-cli', 'v1.0.1', [{ name: 'pave', digest: fresh }, { name: 'portal', digest: fresh }])).map(use => use.says), ['Our clusters run pave, portal. Pave opens a pull request in platform-clusters with the new digest'])
 })

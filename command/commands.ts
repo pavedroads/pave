@@ -41,7 +41,7 @@ export const places = ['development', 'staging', 'production'] as const
 const app: Arg = { name: 'app', what: 'the app. Leave it out in its own folder', optional: true, next: 'apps' }
 const env = (what: string): Flag => ({ name: 'env', value: 'PLACE', words: places, what })
 const team = (what: string): Flag => ({ name: 'team', value: 'TEAM', what })
-const type: Flag = { name: 'type', value: 'TYPE', words: ['api', 'web', 'worker', 'job', 'custom'], what: 'who starts the work: another program (api), a person in a browser (web), a message (worker), the clock or one of us (job)' }
+const type: Flag = { name: 'type', value: 'TYPE', words: ['api', 'web', 'worker', 'job'], what: 'who starts the work: another program (api), a person in a browser (web), a message (worker), the clock or one of us (job)' }
 
 const you = () => import('./do/you.ts')
 const apps = () => import('./do/app.ts')

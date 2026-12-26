@@ -58,7 +58,7 @@ function overview(name: string, moment: Moment, asOf: string): App {
     porthos: { ready: true, looked: lookedAt(asOf), open: app.findings.length },
     partners: app.partners,
     links: {
-      board: `https://github.com/orgs/pavedroads/projects?query=${app.team}`, wiki: `https://github.com/pavedroads/team-${app.team}/wiki`,
+      board: `https://github.com/orgs/pavedroads/projects?query=${app.team}`, wiki: `https://github.com/pavedroads/team-${app.team}`,
       runbook: codeOf(name, '/blob/main/docs/when-it-fails.md'), code: codeOf(name),
     },
   }
@@ -241,7 +241,7 @@ function teamPage(name: keyof typeof teams, moment: Moment, asOf: string, who: {
     morning: mine
       ? moment === 'first-minutes' ? { waitsFor: 'its first morning, at 09:00' } : { list: lists[name] ?? [] }
       : { no: `Only ${teamName(name)} sees its morning list` },
-    links: { board: 'https://github.com/orgs/pavedroads/projects', wiki: `https://github.com/pavedroads/team-${name}/wiki` },
+    links: { board: 'https://github.com/orgs/pavedroads/projects', wiki: `https://github.com/pavedroads/team-${name}` },
   }
 }
 
