@@ -26,6 +26,7 @@ export function newApp(body: any): NewApp {
     if (!list.includes(String(value))) throw wrong(`${what} is ${list.slice(0, -1).join(', ')} or ${list.at(-1)}`)
   }
   checkName(name)
+  if (type === 'custom') throw wrong('A new app begins with api, web, worker or job. A custom component comes after that, with pave app add')
   one('The type', type, TYPES); one('The language', language, LANGUAGES); one('The tier', tier, TIERS); one('The data', data, DATA)
   if (type === 'web' && language === 'java') throw wrong('There are no pages (web) in Java. Take Node for them')
   const why = sentence(purpose, 'why the app exists', 100)

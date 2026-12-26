@@ -2,7 +2,7 @@
 
 You start an app, change it, and bring it to every customer. It takes about an hour, and most of that is waiting for machines.
 
-You need [git](https://git-scm.com/downloads) and [Node 26](https://nodejs.org/en/download) on your laptop, and a team. Whoever leads the team adds you with `pave team add your-name-on-github`.
+You need [git](https://git-scm.com/downloads) and [Node 26](https://nodejs.org/en/download) on your laptop, and a team. Whoever leads the team adds you with `pave team add your-name-on-github`. Today all five teams are invented, and nobody has joined that way yet: a real person plays one of the invented people, and [their line](https://github.com/pavedroads/company-org/blob/main/docs/somebody-joins.md) is one pull request.
 
 What you type stands behind a `$`. The lines below it are the answer.
 
