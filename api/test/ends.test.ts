@@ -2,14 +2,18 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { BEFORE, tellEnds } from '../ends.ts'
 import { Silent } from '../github.ts'
+import { PARTNER_ENDS } from './company.ts'
 import { world } from './world.ts'
 
 const IMAGE = (name: string, use: string, ends: string) => `apiVersion: pavedroads.dev/v1\nkind: Image\nname: ${name}\nowner: platform\nuse: ${use}\nends: ${ends}\n`
 const at = (day: string) => Date.parse(`${day}T08:00:00Z`)
 async function scene(t: TestContext, day: string) {
-  const w = await world(t), { github } = w
   t.mock.timers.enable({ apis: ['Date'], now: at(day) })
-  github.commit('org', { 'repositories.yaml': `${github.file('org', 'repositories.yaml')}platform-images: platform\nplatform-agents: platform\nteam-platform: platform\n` })
+  const w = await world(t), { github } = w
+  // These tests play the days before an end, so the ends of the example company stand still here.
+  const processor = 'partners/card-processor.yaml', guest = 'an-auditor: {reason: yearly audit, until: 2027-01-20}\n'
+  github.commit('org', { 'guests.yaml': guest, 'repositories.yaml': `${github.file('org', 'repositories.yaml')}platform-images: platform\nplatform-agents: platform\nteam-platform: platform\n` })
+  github.commit('security-guardrails', { [processor]: github.file('security-guardrails', processor)!.replace(PARTNER_ENDS, '2027-12-24') })
   github.addRepo('platform-images', { 'java-25.yaml': IMAGE('java-25', 'base', '2027-09'), 'node-26.yaml': IMAGE('node-26', 'base', '2028-04'), 'nats.yaml': IMAGE('nats', 'server', '2027-09'), 'tests.yaml': 'nothing: {to: do, with: us' })
   github.addRepo('platform-agents'); github.addRepo('team-platform', { 'org/calendar.yaml': '# Nothing yet\n' })
   for (const [app, base] of [['payments', 'java-25'], ['payouts', 'node-26']] as const) github.addRepo(`product-api-${app}`, { 'app.yaml': `apiVersion: pavedroads.dev/v1\nkind: App\nname: ${app}\nowner: checkout\npurpose: x\ntier: standard\ndata: internal\ncomponents:\n  api: {type: api}\n`, Dockerfile: `FROM ghcr.io/pavedroads/images/${base}:2026.12.25@sha256:${'1'.repeat(64)}\nCOPY build /app\n` })

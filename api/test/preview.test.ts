@@ -30,7 +30,7 @@ function clusters(w: World, { staff = false, ill = false } = {}): void {
     if (!ill) w.kube.healthy(project, 'preview')
   }
 }
-const settled = async (w: World, pave: ReturnType<World['pave']>['pave']) => { for (let i = 0; i < 6; i++) { clusters(w); await pave.steps.look(); await Promise.all(pave.steps.busy.values()); await pave.records.sql`update steps set not_before = now() - interval '1 hour' where state <> 'done'` } }
+const settled = async (w: World, pave: ReturnType<World['pave']>['pave']) => { for (let i = 0; i < 6; i++) { clusters(w); await pave.steps.look(); await Promise.all(pave.steps.busy.values()); await pave.records.sql`update steps set not_before = 'epoch' where state <> 'done'` } }
 
 test("Owen's first change: its address stands in the pull request, a new commit replaces it, and it is gone at the merge", async t => {
   const { w, pull, change, comments, map } = await scene(t), first = w.build('refunds', '', { pull }), { pave } = await w.start(), turn = () => clusters(w)
@@ -90,8 +90,8 @@ test('A branch asks for more: an image that is signed for main, or for another p
 })
 
 test('A change that waits: after seven days the copy is gone, and the pull request says how to get a new one', async t => {
-  const { w, pull, comments, map } = await scene(t)
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-28T10:00:00Z') })
+  const { w, pull, comments, map } = await scene(t)
   w.build('refunds', '', { pull })
   const { pave, news } = w.pave()
   await news.one('refunds', await pave.org()); await settled(w, pave)
@@ -143,8 +143,8 @@ test('An app that was stopped holds no place, its database does, and the jobs of
 })
 
 test('It does not start: the pull request says why. When the sign-in comes, the same comment says that the address opens', async t => {
-  const { w, pull, comments } = await scene(t)
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-28T10:00:00Z') })
+  const { w, pull, comments } = await scene(t)
   w.build('refunds', '', { pull })
   const { pave, news } = w.pave(), look = async () => { await pave.steps.look(); await Promise.all(pave.steps.busy.values()) }
   await news.one('refunds', await pave.org()); await look()

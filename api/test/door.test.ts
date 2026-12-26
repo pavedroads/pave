@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { connect, type AddressInfo } from 'node:net'
 import { test, type TestContext } from 'node:test'
 import { broken } from '../records.ts'
-import { appFile } from './company.ts'
+import { GUEST_UNTIL, appFile } from './company.ts'
 import { carry, tellLate } from '../papers.ts'
 import { world } from './world.ts'
 
@@ -19,7 +19,7 @@ async function scene(t: TestContext) {
 test('A guest reads a run record, is refused everything else, and finds every door closed on the day after', async t => {
   const { w, program } = await scene(t), get = async (path: string) => { const { status, body } = await w.call(program, 'an-auditor', 'GET', path); return [status, body.message ?? body.record ?? body.guest] }
   assert.deepEqual(await get('/v1/records/R-1001'), [200, 'R-1001'])
-  assert.deepEqual(await get('/v1/me'), [200, '2027-01-20'])
+  assert.deepEqual(await get('/v1/me'), [200, GUEST_UNTIL])
   assert.deepEqual(await get('/v1/apps/refunds'), [403, 'A guest reads run records, and nothing else.'])
   assert.equal((await w.call(program, 'an-auditor', 'POST', '/v1/apps/refunds/pause', { reason: 'x' })).status, 403)
   w.github.commit('org', { 'guests.yaml': 'an-auditor: {reason: yearly audit, until: 2026-11-30}\n' })

@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test'
 import { parse } from 'yaml'
 import { checkFile } from '@pavedroads/specs/check'
 import { cellOf, cellText, readApp } from '../cell.ts'
-import { VERSIONS, appFile } from './company.ts'
+import { PARTNER_ENDS, VERSIONS, appFile } from './company.ts'
 import { world, type World } from './world.ts'
 
 const day = (days: number) => new Date(Date.now() + days * 24 * 3600_000).toISOString().slice(0, 10)
@@ -26,7 +26,7 @@ test('refunds wants the card processor: one line in security-guardrails, with wh
   const { w, program, ended } = await scene(t), said = await w.call(program, 'leila-haddad', 'POST', '/v1/partners', { partner: 'card-processor', app: 'refunds', reason: 'Give the money back', sends: ['amount', 'token'] })
   assert.deepEqual([said.status, said.body.record, said.body.waitsFor], [202, 'P-101', 'a yes from Security'], JSON.stringify(said.body))
   assert.equal(await ended('P-101'), 'done')
-  assert.deepEqual(parse(w.github.file('security-guardrails', 'partners/card-processor.yaml')!).openTo, { payments: { sends: ['amount', 'token'], ends: '2027-12-24', record: 'P-3' }, refunds: { sends: ['amount', 'token'], ends: day(364), record: 'P-101' } })
+  assert.deepEqual(parse(w.github.file('security-guardrails', 'partners/card-processor.yaml')!).openTo, { payments: { sends: ['amount', 'token'], ends: PARTNER_ENDS, record: 'P-3' }, refunds: { sends: ['amount', 'token'], ends: day(364), record: 'P-101' } })
   fits(w, 'security-guardrails', 'partners/card-processor.yaml')
   assert.equal(parse(w.github.file('security-guardrails', 'partners/card-processor.yaml')!).calls, undefined, 'nobody asked that it may call us')
   const back = { partner: 'card-processor', app: 'refunds', reason: 'It says how a refund ended', sends: ['amount', 'token'], answers: true }
@@ -78,7 +78,7 @@ test('Somebody new or another role is for an approver to ask for, and every othe
   const no = [403, 'Somebody new, or another role, is for an approver of Checkout to ask for, and Security decides.', 'Sofia or Yuki']
   assert.deepEqual([await ask('leila-haddad', { person: 'leila-haddad', role: 'approver' }), await ask('leila-haddad', { person: 'mateo-ruiz', role: 'engineer' })], [no, no])
   assert.deepEqual(await ask('sofia-marques', { person: 'leila-haddad', role: 'approver' }), [200, 'needs a yes from Security', undefined])
-  for (const body of [{ person: 'owen-price', to: 'settlement' }, { person: 'owen-price', away: '2027-04-05' }, { person: 'owen-price', leaves: true }]) assert.equal((await ask('leila-haddad', body))[0], 200, JSON.stringify(body))
+  for (const body of [{ person: 'owen-price', to: 'settlement' }, { person: 'owen-price', away: day(100) }, { person: 'owen-price', leaves: true }]) assert.equal((await ask('leila-haddad', body))[0], 200, JSON.stringify(body))
 })
 
 test('A way to a partner that is open already asks nobody once more, and something new about it does', async t => {

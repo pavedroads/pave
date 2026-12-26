@@ -42,10 +42,10 @@ test('A release on its way: who has the calls, how both versions do, when it goe
 test('How far is the next version of one of our own tools?', async t => {
   const { it, pave } = await platform(t)
   await pave('login')
-  const out = { version: 'v1.0.1', word: 'Latest', what: 'Give Maven more time', wrote: 'Owen', asked: '', live: '2027-09-14T01:12:00Z', share: 100 }, answers = (body: object) => { it.says['GET /v1/apps/platform-workflows/releases'] = () => ({ status: 200, body }) }
+  const out = { version: 'v1.0.1', word: 'Latest', what: 'Give Maven more time', wrote: 'Owen', asked: '', live: '2021-09-14T01:12:00Z', share: 100 }, answers = (body: object) => { it.says['GET /v1/apps/platform-workflows/releases'] = () => ({ status: 200, body }) }
   answers({ versions: [out], next: { version: 'v1.0.2', says: 'Nobody has asked for it yet' } })
-  assert.equal((await pave('release status platform-workflows')).out, 'v1.0.1 is the newest version, since 14 September 2027\nv1.0.2: Nobody has asked for it yet\nAsk for it: pave release promote platform-workflows')
-  assert.equal((await pave('release list platform-workflows')).out, 'v1.0.1  Latest  14 September 2027  Give Maven more time  by hand')
+  assert.equal((await pave('release status platform-workflows')).out, 'v1.0.1 is the newest version, since 14 September 2021\nv1.0.2: Nobody has asked for it yet\nAsk for it: pave release promote platform-workflows')
+  assert.equal((await pave('release list platform-workflows')).out, 'v1.0.1  Latest  14 September 2021  Give Maven more time  by hand')
   answers({ versions: [out], next: { version: 'v1.0.2', says: 'Waits for a yes from Tom', record: 'R-1085', yes: 'http://approve.pavedroads.localhost:7080/requests/R-1085' } })
   const waits = await pave('release status platform-workflows')
   assert.deepEqual([waits.exit, waits.out.split('\n').slice(1)], [10, ['v1.0.2: Waits for a yes from Tom', 'Run record R-1085, decide at http://approve.pavedroads.localhost:7080/requests/R-1085', 'Wait here: pave release status platform-workflows --wait']])
@@ -246,8 +246,8 @@ Run records R-1012`)
 test('02:12 on Tuesday', async t => {
   const { it, pave } = await platform(t)
   await pave('login')
-  it.says['GET /v1/apps/refunds/releases'] = () => ({ status: 200, body: { versions: [{ version: 'v1.2.0', word: 'Pre-release', what: 'Faster', wrote: 'leila-haddad', asked: 'leila-haddad', live: '2027-09-14T01:12:00Z', share: 0, record: 'R-1088', back: { at: '2027-09-14T01:21:00Z', by: 'Pave', incident: 'INC-209', record: 'R-1088' } }] } })
-  assert.equal((await pave('release list refunds')).out, 'v1.2.0  Pre-release  14 September 2027  Faster  R-1088, went back 14 September 2027, INC-209')
+  it.says['GET /v1/apps/refunds/releases'] = () => ({ status: 200, body: { versions: [{ version: 'v1.2.0', word: 'Pre-release', what: 'Faster', wrote: 'leila-haddad', asked: 'leila-haddad', live: '2021-09-14T01:12:00Z', share: 0, record: 'R-1088', back: { at: '2021-09-14T01:21:00Z', by: 'Pave', incident: 'INC-209', record: 'R-1088' } }] } })
+  assert.equal((await pave('release list refunds')).out, 'v1.2.0  Pre-release  14 September 2021  Faster  R-1088, went back 14 September 2021, INC-209')
   it.says['GET /v1/agents'] = () => ({ status: 200, body: { agents: [{ name: 'upkeep', team: 'platform', purpose: 'Keeps images current', level: 3 }, { name: 'triage', team: 'checkout', purpose: 'Sorts issues', level: 2, paused: 'R-1120' }, { name: 'walker', team: 'platform', purpose: 'Reads pages', level: 0, counts: false, why: 'nobody tested it yet' }] } })
   assert.equal((await pave('agent list')).out, 'upkeep  platform  Keeps images current  level 3\ntriage  checkout  Sorts issues          paused, R-1120\nwalker  platform  Reads pages           nobody tested it yet')
 })

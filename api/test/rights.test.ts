@@ -4,7 +4,7 @@ import { StandInGitHub, standInKeyService } from '../../test/github.ts'
 import { GitHub, Silent, keyService } from '../github.ts'
 import { Ours } from '../ours.ts'
 import { approversOf, called, list, orgOf, pounds, somebody, worksFor } from '../rights.ts'
-import { ORG } from './company.ts'
+import { GUEST_UNTIL, ORG } from './company.ts'
 
 test('Somebody leaves a team, and what stands on a branch counts for nothing', async t => {
   const world = await new StandInGitHub().listen(), app = world.addApp(6385407, 'pavedroads-pave', { contents: 'write' }), keys = await standInKeyService(app)
@@ -29,7 +29,7 @@ test('who may do what: roles, on call, a guest, and the owners while Platform is
   assert.equal(who('chloe-dubois')!.onCall, true)
   assert.equal(who('leila-haddad')!.onCall, false)
   assert.equal(worksFor(who('ben-whitfield')!, 'checkout'), false, 'product changes nothing')
-  assert.deepEqual([who('an-auditor')!.guest, who('an-auditor')!.teams], ['2027-01-20', []])
+  assert.deepEqual([who('an-auditor')!.guest, who('an-auditor')!.teams], [GUEST_UNTIL, []])
   assert.deepEqual([who('daniel-okafor')!.security, who('daniel-okafor')!.platform], [true, false])
   assert.deepEqual([who('a-real-account')!.security, who('a-real-account')!.platform], [true, true])
   assert.equal(who('somebody-else'), undefined)

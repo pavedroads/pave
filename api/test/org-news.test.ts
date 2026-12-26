@@ -44,9 +44,9 @@ test('Something that Pave cannot open stops nothing: Platform hears of it once',
 })
 
 test('An owner deletes a board: the copy of last night lies where the records go, and nobody can change it', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-28T00:20:00Z') })
   const { w, pave } = await scene(t), store = await standInStore(t), bucket = new Bucket(store.settings), boards = [{ number: 8, title: 'Checkout', cards: [{ title: 'Refunds up to 120 days' }] }]
   const night = (day: string, about = {}, bound = 'org/copy') => w.github.run('org', { path: '.github/workflows/people.yml', shared: [], event: 'repository_dispatch', updated: `${day}T00:03:00.000Z`, artifacts: { boards: { 'boards.locked': lock(JSON.stringify({ at: `${day}T00:03:00.000Z`, boards }), pair.publicKey, bound) } }, ...about })
-  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-28T00:20:00Z') })
   night('2026-12-27'); night('2026-12-28'); night('2026-12-26', { event: 'pull_request', branch: 'somebody' })
   assert.deepEqual((await keepBoards(pave, bucket, pair.privateKey)).sort(), ['boards/2026-12-27.json', 'boards/2026-12-28.json'], 'also the night that Pave missed, and nothing of a branch')
   assert.deepEqual(await keepBoards(pave, bucket, pair.privateKey), [])
