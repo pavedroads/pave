@@ -36,5 +36,5 @@ execFileSync('tar', ['-xzf', kept, '--no-same-owner', '-C', join(build, 'gh'), '
 if (process.argv[2] !== 'images') {
   fresh(release)
   execFileSync(process.execPath, [join(root, 'command', 'build.ts'), ...SYSTEMS], { stdio: 'inherit' })
-  for (const system of SYSTEMS) { const file = `pave-${system}${system.startsWith('windows') ? '.exe' : '.gz'}`; cpSync(join(root, 'dist', file), join(release, file)) }
+  for (const file of [...SYSTEMS.map(system => `pave-${system}${system.startsWith('windows') ? '.exe' : '.gz'}`), 'pave-licences.txt']) cpSync(join(root, 'dist', file), join(release, file))
 }

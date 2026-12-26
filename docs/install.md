@@ -1,26 +1,6 @@
 # Installing
 
-There is no version of `pave` to download yet (25 December 2026). Until there is one, take it from its source. That takes a minute.
-
-## From the source
-
-On Linux and on a Mac, also for whoever wants to change the command. It needs git and [Node 26](https://nodejs.org/en/download):
-
-```sh
-mkdir -p ~/.local/bin
-git clone https://github.com/pavedroads/platform-pave ~/platform-pave && npm ci --prefix ~/platform-pave --ignore-scripts
-printf '#!/bin/sh\nexec node ~/platform-pave/command/main.ts "$@"\n' > ~/.local/bin/pave && chmod +x ~/.local/bin/pave
-```
-
-"Command not found" means that your shell does not look in `~/.local/bin`. Add this line to `~/.bashrc` or `~/.zshrc`, and open a new terminal:
-
-```sh
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-## Once there is a version
-
-`pave` is one file. It needs nothing else, also no Node.
+`pave` is one file. Node is inside, so you need not install it for the command.
 
 | Your laptop | File |
 |---|---|
@@ -30,12 +10,17 @@ export PATH="$HOME/.local/bin:$PATH"
 | Mac with an Intel chip | `pave-macos-x64.gz` |
 | Windows | `pave-windows-x64.exe` |
 
-All of them are on the page of the [newest version](https://github.com/pavedroads/platform-pave/releases/latest). For Linux on Intel or AMD:
+All of them are on the page of the [newest version](https://github.com/pavedroads/platform-pave/releases/latest). It also has the lines that check whether a file is ours, and `pave-licences.txt` with the licences of Node and of the packages that are inside.
+
+## On Linux and on a Mac
+
+Put the file of your laptop into the first line:
 
 ```sh
+file=pave-linux-x64.gz
 mkdir -p ~/.local/bin
-curl -fsSLo ~/.local/bin/pave.gz https://github.com/pavedroads/platform-pave/releases/latest/download/pave-linux-x64.gz &&
-  gunzip -f ~/.local/bin/pave.gz && chmod +x ~/.local/bin/pave && pave --version
+curl -fsSLo ~/.local/bin/pave.gz https://github.com/pavedroads/platform-pave/releases/latest/download/$file &&
+  gunzip -f ~/.local/bin/pave.gz && chmod +x ~/.local/bin/pave
 ```
 
 A Mac needs one more line, because it starts only what is signed, and a signature of your own is enough:
@@ -44,7 +29,48 @@ A Mac needs one more line, because it starts only what is signed, and a signatur
 codesign --force --sign - ~/.local/bin/pave
 ```
 
-`pave doctor` tells you when there is a newer version, and what to type for it.
+Now `pave --version` answers with a number. If it does not:
+
+- **"command not found":** your shell does not look in `~/.local/bin`. Add this line to `~/.bashrc` or `~/.zshrc`, and open a new terminal:
+
+  ```sh
+  export PATH="$HOME/.local/bin:$PATH"
+  ```
+
+- **"libatomic.so.1: cannot open shared object file":** your Linux misses one small library. A desktop usually has it. A small server, a container, or Ubuntu 24.04 inside Windows (WSL) may not. Fetch it once:
+
+  | Your Linux | Type this |
+  |---|---|
+  | Debian, Ubuntu | `sudo apt-get install libatomic1` |
+  | Fedora, AlmaLinux | `sudo dnf install libatomic` |
+  | openSUSE | `sudo zypper install libatomic1` |
+
+- **"not found", and the file is there:** Alpine Linux can't start it. Take `pave` [from the source](#from-the-source).
+
+## On Windows
+
+In PowerShell:
+
+```powershell
+Invoke-WebRequest https://github.com/pavedroads/platform-pave/releases/latest/download/pave-windows-x64.exe -OutFile pave.exe
+.\pave.exe --version
+```
+
+The file lies in the folder where you are. Move it into a folder that your `Path` names, and `pave` works everywhere.
+
+## A newer version
+
+`pave doctor` tells you when there is one, and what to type for it.
+
+## From the source
+
+For whoever wants to change the command. On Linux and on a Mac it needs Git and [Node 26](https://nodejs.org/en/download):
+
+```sh
+mkdir -p ~/.local/bin
+git clone https://github.com/pavedroads/platform-pave ~/platform-pave && npm ci --prefix ~/platform-pave --ignore-scripts
+printf '#!/bin/sh\nexec node ~/platform-pave/command/main.ts "$@"\n' > ~/.local/bin/pave && chmod +x ~/.local/bin/pave
+```
 
 ## What your system says about it
 

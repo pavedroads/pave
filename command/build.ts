@@ -57,11 +57,28 @@ async function nodeFor(system: string): Promise<string> {
   return kept
 }
 
+/** Node and our packages belong to others, and each of them asks that its licence goes along. So all of them stand in one file beside ours. */
+async function licences(): Promise<string> {
+  const beside = join(dirname(process.execPath), '..', 'LICENSE')
+  const node = existsSync(beside) ? readFileSync(beside, 'utf8') : await fetch(`https://raw.githubusercontent.com/nodejs/node/${process.version}/LICENSE`).then(answer => answer.ok ? answer.text() : '')
+  if (!node.startsWith('Node.js is licensed')) throw new Error(`The licence of Node ${process.version} was not found`)
+  const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages
+  const of = (folder: string) => {
+    const file = readdirSync(folder).find(name => /^licen[cs]e(\.\w+)?$/i.test(name))
+    if (!file) throw new Error(`${folder} has no licence`)
+    return readFileSync(join(folder, file), 'utf8')
+  }
+  const inside = packages().map(name => [name.startsWith('@pavedroads/') ? name : `${name} ${lock[`node_modules/${name}`].version}`, of(join(root, 'node_modules', name))])
+  const all = [['pave', of(root)], ['@pavedroads/golden-paths', of(join(root, 'node_modules', '@pavedroads', 'golden-paths'))], ...inside, [`Node.js ${process.version}`, node]]
+  return `pave is one file with all of this inside. The licence of each stands below its name.\n${all.map(([name, text]) => `\n${'='.repeat(80)}\n${name}\n${'='.repeat(80)}\n\n${text!.trim()}\n`).join('')}`
+}
+
 const work = mkdtempSync(join(tmpdir(), 'pave-build-'))
 try {
   mkdirSync(dist, { recursive: true })
   writeFileSync(join(work, 'main.mjs'), "await import('./command/main.ts')\n")
   const assets = parts(work)
+  writeFileSync(join(dist, 'pave-licences.txt'), await licences())
   for (const system of wanted) {
     const file = join(dist, `pave-${system}${system.startsWith('windows') ? '.exe' : ''}`)
     writeFileSync(join(work, 'sea.json'), JSON.stringify({ main: join(work, 'main.mjs'), mainFormat: 'module', executable: await nodeFor(system), output: file, disableExperimentalSEAWarning: true, useVfs: true, execArgvExtension: 'none', assets }))

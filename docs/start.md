@@ -8,15 +8,15 @@ What you type stands behind a `$`. The lines below it are the answer.
 
 ## 1. Get the command
 
-There is no version to download yet (25 December 2026). So take it from its source, on Linux or on a Mac:
+It is one file. On Linux with an Intel or AMD chip:
 
 ```sh
 mkdir -p ~/.local/bin
-git clone https://github.com/pavedroads/platform-pave ~/platform-pave && npm ci --prefix ~/platform-pave --ignore-scripts
-printf '#!/bin/sh\nexec node ~/platform-pave/command/main.ts "$@"\n' > ~/.local/bin/pave && chmod +x ~/.local/bin/pave
+curl -fsSLo ~/.local/bin/pave.gz https://github.com/pavedroads/platform-pave/releases/latest/download/pave-linux-x64.gz &&
+  gunzip -f ~/.local/bin/pave.gz && chmod +x ~/.local/bin/pave
 ```
 
-"Command not found"? Then your shell does not look in `~/.local/bin` yet. [Installing](install.md) says how to tell it. Later the command is [one file to download](install.md#once-there-is-a-version), also for Windows.
+[Installing](install.md) has the lines for a Mac, for Windows and for other chips. It also says what to do when your shell does not find `pave`, or when the file does not start.
 
 Now ask whether this laptop is ready:
 
